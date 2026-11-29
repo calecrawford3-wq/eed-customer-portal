@@ -591,3 +591,20 @@ test('uploaded statements with extraction warnings or incomplete month coverage 
    assert.equal(h.data.EngineAssistanceBankStatement[0].status,'needs_review');
  });
 });
+test('PDF review includes flagged transactions, categorizes them and excludes overlapping statements from cash flow',async()=>{
+ const a={...readyStatements()[0],status:'needs_review',transactions_complete:false,transactions:[normalizedTransaction('pdf-a',200000,{description:'PAYROLL DIRECT DEP',source:'statement',date:'2026-08-12'})]};
+ const b={...readyStatements()[1],status:'needs_review',transactions_complete:false,transactions:[normalizedTransaction('pdf-b',-5000,{description:'GROCERY STORE',source:'statement',date:'2026-09-12'})]};
+ const dup={...a,id:'duplicate-pdf',transactions:[normalizedTransaction('pdf-duplicate',200000,{description:'PAYROLL DIRECT DEP',source:'statement',date:'2026-08-12'})]};
+ await withHarness({statements:[a,b,dup]},async h=>{
+  const r=await invoke(reviewApi,{action:'get',application_id:'applicationA'});
+  assert.equal(r.status,200);assert.equal(r.body.review.transactions.length,3);
+  assert.equal(r.body.review.summary.availability,'partial');assert.equal(r.body.review.summary.totals_available,true);
+  assert.equal(r.body.review.transactions.filter(t=>t.statement_included===false).length,1);
+  assert.equal(r.body.review.summary.monthly.reduce((n,m)=>n+m.inflows_cents,0),200000);
+  assert.equal(r.body.review.summary.monthly.reduce((n,m)=>n+m.outflows_cents,0),5000);
+  assert.notEqual(r.body.review.transactions.find(t=>t.id==='pdf-a').category,'unreviewed');
+  assert.equal(r.body.checklist.complete,false);
+  const save=await invoke(reviewApi,{action:'save_review',application_id:'applicationA',review_status:'unreviewed',notes:'',required_statement_months:3,confirmed_monthly_income_cents:null,corrections:[{transaction_id:'pdf-a',category:'employment_income'}]});
+  assert.equal(save.status,200);
+ });
+});
