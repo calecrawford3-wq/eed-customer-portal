@@ -671,3 +671,14 @@ test('Stage 1 award applies only to staff-confirmed base and preserves legacy of
  assert.equal(h.a.computeOfferTotals({...offer,assistance_percent:50}).assistance_amount,0);
  assert.equal(h.a.computeOfferTotals({...offer,award_policy_version:undefined}).assistance_amount,1250);
 });
+test('invoice-style assistance totals include allowance, tax, shipping, and preserve the Stage 1 award',()=>{
+ const h=assistance();
+ const offer={...h.offer,billing_version:'invoice-v1',award_policy_version:'stage1-v1',stage1_base_amount:3800,assistance_type:'percent',assistance_percent:25,tax_rate:8.5,pricing_allowance_rate:5,shipping_cost:100,line_items:[{quantity:1,unit_price:2000}],labor_items:[{price:1800}],machining_items:[{price:200,quantity:1}]};
+ const t=h.a.computeOfferTotals(offer);
+ assert.equal(t.subtotal,4200);assert.equal(t.pricing_allowance_amount,200);assert.equal(t.tax_amount,178.5);assert.equal(t.assistance_amount,950);assert.equal(t.total,3528.5);
+ assert.equal(h.a.offerPaymentPlan(offer,h.settings).deposit_amount,1764.25);
+ const exempt=h.a.computeOfferTotals({...offer,tax_exempt_snapshot:true});
+ assert.equal(exempt.tax_amount,0);assert.equal(exempt.total,3350);
+ const legacy=h.a.computeOfferTotals({...offer,billing_version:undefined});
+ assert.equal(legacy.tax_amount,0);assert.equal(legacy.total,3050);
+});
