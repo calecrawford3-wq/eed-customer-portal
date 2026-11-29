@@ -81,12 +81,15 @@ export default function OfferBreakdown({ offer, showPayments = true }) {
       )}
       <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 sm:p-4">
         <Row label="Build subtotal" value={formatMoney(offer.subtotal)} />
+        {Number(offer.pricing_allowance_amount)>0&&<Row label="Pricing allowance included" value={formatMoney(offer.pricing_allowance_amount)} muted/>}
         {Number(offer.assistance_amount) > 0 && (
           <Row
             label={offer.assistance_type === "percent" ? `Fund assistance (${offer.assistance_percent}%)` : "Fund assistance"}
             value={`− ${formatMoney(offer.assistance_amount)}`}
           />
         )}
+        {offer.billing_version==="invoice-v1"&&<Row label={`Sales tax (${Number(offer.tax_rate)||0}% on parts)`} value={formatMoney(offer.tax_amount)}/>}
+        {Number(offer.shipping_cost)>0&&<Row label="Shipping" value={formatMoney(offer.shipping_cost)}/>}
         <Row label="Engine package total" value={formatMoney(offer.total)} strong />
         {Number(offer.deposit_amount) > 0 && (
           <>

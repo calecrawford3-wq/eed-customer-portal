@@ -44,19 +44,22 @@ function cleanItems(items: any, kind: 'part' | 'labor' | 'machining') {
       item_name: str(item?.item_name, 200),
       description: str(item?.description, 500),
     };
-    if (kind === 'part') return {
-      ...base,
-      part_id: str(item?.part_id, 60),
-      quantity: Math.max(0, num(item?.quantity)),
-      unit_price: round2(Math.max(0, num(item?.unit_price))),
-      total: round2(Math.max(0, num(item?.quantity)) * Math.max(0, num(item?.unit_price))),
-    };
+    if(kind==='part'){
+      const coreId=str(item?.core_id,60);
+      const coreCredit=!!coreId&&item?.is_core_credit===true;
+      const kitId=!coreId?str(item?.kit_id,60):'';
+      const price=round2(coreCredit?Math.min(0,num(item?.unit_price)):Math.max(0,num(item?.unit_price)));
+      const qty=coreCredit?1:Math.max(0,num(item?.quantity));
+      return {...base,part_id:coreId||kitId?'':str(item?.part_id,60),part_number:str(item?.part_number,120),core_id:coreId,is_core_credit:coreCredit,kit_id:kitId,is_kit:!!kitId,
+        kit_components:kitId&&Array.isArray(item?.kit_components)?item.kit_components.slice(0,100).map(c=>({part_id:str(c.part_id,60),part_number:str(c.part_number,120),name:str(c.name,200),quantity:Math.max(0,num(c.quantity)),unit_cost:round2(Math.max(0,num(c.unit_cost)))})):[],
+        unit_cost:round2(Math.max(0,num(item?.unit_cost))),quantity:qty,unit_price:price,total:round2(qty*price)};
+    }
     if (kind === 'machining') return {
-      ...base,
+      ...base,machining_item_id:str(item?.machining_item_id,60),
       quantity: Math.max(0, num(item?.quantity) || 1),
       price: round2(Math.max(0, num(item?.price))),
     };
-    return { ...base, price: round2(Math.max(0, num(item?.price))) };
+    return { ...base,labor_item_id:str(item?.labor_item_id,60), price: round2(Math.max(0, num(item?.price))) };
   }).filter((item: any) => item.item_name);
 }
 
@@ -566,6 +569,7 @@ export default async function (req) {
         if (existing) return Response.json({ offer: existing, application: app });
       }
       const customer = await resolveCustomer(base44, app, user);
+      const billingSettings=rows(await base44.asServiceRole.entities.AppSettings.filter({key:'global'}))[0];
       const settings = await ensureSettings(base44);
       const offer = await offers.create({
         offer_number: await nextOfferNumber(base44),
@@ -574,6 +578,7 @@ export default async function (req) {
         customer_engine_id: app.customer_engine_id || '',
         build_id: app.build_id || '',
         status: 'draft',
+        billing_version:'invoice-v1',tax_rate:customer.tax_exempt?0:num(billingSettings?.default_tax_rate),tax_exempt_snapshot:customer.tax_exempt===true,tax_amount:0,pricing_allowance_rate:5,pricing_allowance_amount:0,shipping_cost:0,
         line_items: [],
         labor_items: [],
         machining_items: [],
@@ -647,8 +652,14 @@ export default async function (req) {
       const offer = await loadOffer(str(data.offer_id, 60));
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
       if (offer.status !== 'draft') return Response.json({ error: 'Only a draft offer can be edited. Reopen it by revoking and creating a new offer.' }, { status: 400 });
+      const customer=rows(await base44.asServiceRole.entities.Customer.filter({id:offer.customer_id}))[0];
+      const billingSettings=rows(await base44.asServiceRole.entities.AppSettings.filter({key:'global'}))[0];
+      const taxExempt=customer?.tax_exempt===true;
+      const taxRate=taxExempt?0:Math.max(0,Math.min(100,num(data.tax_rate??offer.tax_rate??billingSettings?.default_tax_rate)));
+      const allowanceRate=Math.max(0,Math.min(100,num(data.pricing_allowance_rate??offer.pricing_allowance_rate??5)));
       const candidate: any = {
         ...offer,
+        billing_version:'invoice-v1',tax_exempt_snapshot:taxExempt,tax_rate:taxRate,pricing_allowance_rate:allowanceRate,shipping_cost:Math.max(0,round2(num(data.shipping_cost??offer.shipping_cost))),
         line_items: data.line_items !== undefined ? cleanItems(data.line_items, 'part') : offer.line_items || [],
         labor_items: data.labor_items !== undefined ? cleanItems(data.labor_items, 'labor') : offer.labor_items || [],
         machining_items: data.machining_items !== undefined ? cleanItems(data.machining_items, 'machining') : offer.machining_items || [],
@@ -673,6 +684,7 @@ export default async function (req) {
         assistance_type: candidate.assistance_type,
         assistance_percent: candidate.assistance_percent,
         requested_assistance_amount: candidate.requested_assistance_amount,
+        billing_version:candidate.billing_version,tax_exempt_snapshot:taxExempt,tax_rate:totals.tax_rate,tax_amount:totals.tax_amount,pricing_allowance_rate:totals.pricing_allowance_rate,pricing_allowance_amount:totals.pricing_allowance_amount,shipping_cost:totals.shipping_cost,
         subtotal: totals.subtotal,
         assistance_amount: totals.assistance_amount,
         total: totals.total,
@@ -701,6 +713,7 @@ export default async function (req) {
       if (offer.status !== 'draft') return Response.json({ error: 'Only a draft offer can be sent' }, { status: 400 });
       const totals = computeOfferTotals(offer);
       if (totals.subtotal <= 0) return Response.json({ error: 'Add at least one line item before sending the offer' }, { status: 400 });
+      if(offer.billing_version!=='invoice-v1')return Response.json({error:'Open and save the draft with its tax and pricing settings before sending.'},{status:400});
       if(offer.award_policy_version!=='stage1-v1'||offer.assistance_type!=='percent'||![10,15,20,25,30,35,40].includes(Number(offer.assistance_percent))||!(Number(offer.stage1_base_amount)>0)||Number(offer.stage1_base_amount)>totals.subtotal)return Response.json({error:'Save the Stage 1 award basis and percentage before sending.'},{status:400});
       const settings = await ensureSettings(base44);
       const pct = depositPercentFor(offer, settings);

@@ -203,7 +203,16 @@ export function computeOfferTotals(offer: any) {
   const partsTotal = lineItems.reduce((sum: number, l: any) => sum + cents(l.total), 0);
   const laborTotal = laborItems.reduce((sum: number, l: any) => sum + cents(l.price), 0);
   const machiningTotal = machiningItems.reduce((sum: number, m: any) => sum + cents(m.price) * (Number(m.quantity) || 1), 0);
-  const subtotalCents = partsTotal + laborTotal + machiningTotal;
+  const invoiceStyle=offer?.billing_version==='invoice-v1';
+  const baseSubtotalCents=partsTotal+laborTotal+machiningTotal;
+  const allowanceRate=invoiceStyle?Math.max(0,Math.min(100,Number(offer.pricing_allowance_rate)||0)):0;
+  const allowanceCents=Math.round(Math.max(0,baseSubtotalCents)*allowanceRate/100);
+  const subtotalCents=baseSubtotalCents+allowanceCents;
+  const taxRate=invoiceStyle&&!offer.tax_exempt_snapshot?Math.max(0,Math.min(100,Number(offer.tax_rate)||0)):0;
+  // Match existing invoice totals: tax on parts with allocated allowance,
+  // before the document-level assistance discount. No tax on separate labor.
+  const taxCents=Math.round(Math.max(0,partsTotal)*(1+allowanceRate/100)*taxRate/100);
+  const shippingCents=invoiceStyle?Math.max(0,cents(offer.shipping_cost)):0;
   const eligibleCents = offer?.award_policy_version==='stage1-v1' ? Math.max(0,Math.min(subtotalCents,cents(offer.stage1_base_amount))) : subtotalCents;
   const requested = offer?.award_policy_version==='stage1-v1'
     ? Math.round(eligibleCents * ([10,15,20,25,30,35,40].includes(Number(offer.assistance_percent)) ? Number(offer.assistance_percent)/100 : 0))
@@ -211,7 +220,7 @@ export function computeOfferTotals(offer: any) {
     ? cents(offer?.requested_assistance_amount)
     : Math.round(subtotalCents * (Math.max(0, Math.min(100, Number(offer?.assistance_percent) || 0)) / 100));
   const assistanceCents = Math.max(0, Math.min(subtotalCents, requested));
-  const totalCents = Math.max(0, subtotalCents - assistanceCents);
+  const totalCents = Math.max(0, subtotalCents - assistanceCents + taxCents + shippingCents);
   const paidCents = (offer?.payments || []).reduce((sum: number, p: any) => sum + cents(p.amount), 0);
   const balanceCents = Math.max(0, totalCents - paidCents);
   return {
@@ -219,6 +228,7 @@ export function computeOfferTotals(offer: any) {
     labor_items: laborItems,
     machining_items: machiningItems,
     subtotal: round2(subtotalCents / 100),
+    tax_rate:taxRate,tax_amount:taxCents/100,pricing_allowance_rate:allowanceRate,pricing_allowance_amount:allowanceCents/100,shipping_cost:shippingCents/100,
     assistance_amount: round2(assistanceCents / 100),
     total: round2(totalCents / 100),
     amount_due: round2(totalCents / 100),
@@ -939,6 +949,7 @@ export function publicOffer(offer: any, application: any, settings: any, loan: a
     labor_items: totals.labor_items.map((l: any) => ({ item_name: l.item_name, description: l.description || '', price: l.price })),
     machining_items: totals.machining_items.map((m: any) => ({ item_name: m.item_name, description: m.description || '', price: m.price, quantity: m.quantity })),
     subtotal: totals.subtotal,
+    billing_version:offer.billing_version||"",tax_rate:totals.tax_rate,tax_amount:totals.tax_amount,pricing_allowance_amount:totals.pricing_allowance_amount,shipping_cost:totals.shipping_cost,
     assistance_amount: totals.assistance_amount,
     total: totals.total,
     amount_due: totals.amount_due,

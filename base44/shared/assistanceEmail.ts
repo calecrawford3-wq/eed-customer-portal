@@ -106,6 +106,7 @@ export function offerEmailContent({ application, offer, fundName }: any) {
     { label: 'Assistance applied', value: money(offer?.assistance_amount) },
     { label: 'Amount due after assistance', value: money(offer?.amount_due ?? offer?.total) },
   ];
+  if(offer?.billing_version==='invoice-v1')rows.splice(2,0,{label:'Sales tax',value:money(offer.tax_amount)});
   if (Number(offer?.deposit_amount) > 0) rows.push({ label: 'Required deposit', value: money(offer.deposit_amount) });
   if (offer?.expires_on) rows.push({ label: 'Offer expires', value: formatOfferDate(offer.expires_on) });
   const heading = `Hi ${first}, your ${fundName || 'Affordable Engine Fund'} offer is ready`;

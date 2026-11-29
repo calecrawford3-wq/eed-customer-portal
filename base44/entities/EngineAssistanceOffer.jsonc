@@ -80,6 +80,14 @@
       "items": {
         "type": "object",
         "properties": {
+          "part_number":{"type": "string"},
+          "unit_cost":{"type": "number"},
+          "is_kit":{"type": "boolean"},
+          "kit_id":{"type": "string"},
+          "core_id":{"type": "string"},
+          "is_core_credit":{"type": "boolean"},
+          "kit_components":{"type": "array", "items": {"type": "object", "properties": {"part_id": {"type": "string"}, "part_number": {"type": "string"}, "name": {"type": "string"}, "quantity": {"type": "number"}, "unit_cost": {"type": "number"}}}},
+
           "part_id": {
             "type": "string"
           },
@@ -109,6 +117,7 @@
       "items": {
         "type": "object",
         "properties": {
+          "labor_item_id":{"type":"string"},
           "item_name": {
             "type": "string"
           },
@@ -127,6 +136,7 @@
       "items": {
         "type": "object",
         "properties": {
+          "machining_item_id":{"type":"string"},
           "item_name": {
             "type": "string"
           },
@@ -144,6 +154,13 @@
         }
       }
     },
+    "billing_version":{"type": "string", "description": "Versioned invoice-style tax and pricing; issued legacy offers remain unchanged."},
+    "tax_rate":{"type": "number"},
+    "tax_amount":{"type": "number"},
+    "pricing_allowance_rate":{"type": "number"},
+    "pricing_allowance_amount":{"type": "number"},
+    "shipping_cost":{"type": "number"},
+    "tax_exempt_snapshot":{"type": "boolean"},
     "subtotal": {
       "type": "number",
       "default": 0
