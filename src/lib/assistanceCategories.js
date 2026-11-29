@@ -86,3 +86,15 @@ export function averageMonthlyInflows(monthly, statements=[], source="stripe"){
   if(!monthly.length||!periods)return null;
   return Math.round(monthly.reduce((n,m)=>n+Number(m.inflows_cents||0),0)/periods);
 }
+
+// Spending estimates, not an underwriting determination. Transfers and unknown
+// expenses are separate so they are not presented as discretionary spending.
+export const NECESSITY_CATEGORIES = new Set(["housing","utilities","insurance","debt_payment","groceries","fuel"]);
+export function monthlySpendingAverages(categoryTotals, periods){
+  const totals={necessities:0,other:0,unclassified:0,transfers:0};
+  for(const row of categoryTotals||[]){
+    const key=NECESSITY_CATEGORIES.has(row.category)?"necessities":row.category==="transfer"?"transfers":row.category==="unreviewed"?"unclassified":"other";
+    totals[key]+=Number(row.outflows_cents||0);
+  }
+  return Object.fromEntries(Object.entries(totals).map(([key,cents])=>[key,periods>0?Math.round(cents/periods):null]));
+}
