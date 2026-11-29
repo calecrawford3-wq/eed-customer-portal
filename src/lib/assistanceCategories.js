@@ -55,3 +55,29 @@ export function adaptiveCategories(transactions, corrections = []) {
     return { ...t, suggested_category: learned || base, category: reviewed.get(t.id) ?? learned ?? base, learned_category: !reviewed.has(t.id) && !!learned, classification_conflict: !!rule && rule.size > 1 };
   });
 }
+// Live preview; use the same posted USD rows as the saved financial summary.
+export function liveCategoryTotals(transactions, corrections, now = new Date()) {
+  const classified = adaptiveCategories(transactions, corrections);
+  const unique = new Map(classified.filter(t => typeof t.id === "string" && t.id).map(t => [t.id,t]));
+  const totals = new Map();
+  const today = now.toISOString().slice(0,10);
+  let income = 0, debt = 0;
+  for(const t of unique.values()){
+    if(t.statement_included===false || t.status!=="posted" || String(t.currency||"").toLowerCase()!=="usd" || !Number.isSafeInteger(t.amount_cents))continue;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(t.date||"") || t.date>today)continue;
+    const date=new Date(t.date+"T00:00:00Z");
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==t.date)continue;
+    const row=totals.get(t.category)||{category:t.category,inflows_cents:0,outflows_cents:0,count:0};
+    row.inflows_cents+=Math.max(0,t.amount_cents);
+    row.outflows_cents+=Math.max(0,-t.amount_cents);
+    row.count++;
+    totals.set(t.category,row);
+    if(["income","employment_income","business_income","other_income"].includes(t.category))income+=Math.max(0,t.amount_cents);
+    if(t.category==="debt_payment")debt+=Math.max(0,-t.amount_cents);
+  }
+  return {category_totals:[...totals.values()].sort((a,b)=>a.category.localeCompare(b.category)),income_candidates_cents:income,debt_payments_cents:debt};
+}
+export function averageMonthlyInflows(monthly){
+  if(!monthly.length)return null;
+  return Math.round(monthly.reduce((n,m)=>n+Number(m.inflows_cents||0),0)/monthly.length);
+}
