@@ -148,6 +148,8 @@
       "type": "number",
       "default": 0
     },
+    "award_policy_version":{"type":"string","description":"Stage 1 award policy for newly issued offers."},
+    "stage1_base_amount":{"type":"number","description":"Staff-confirmed eligible basic Stage 1 subtotal excluding upgrades and damage parts."},
     "assistance_type": {
       "type": "string",
       "enum": [

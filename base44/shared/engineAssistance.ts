@@ -204,7 +204,10 @@ export function computeOfferTotals(offer: any) {
   const laborTotal = laborItems.reduce((sum: number, l: any) => sum + cents(l.price), 0);
   const machiningTotal = machiningItems.reduce((sum: number, m: any) => sum + cents(m.price) * (Number(m.quantity) || 1), 0);
   const subtotalCents = partsTotal + laborTotal + machiningTotal;
-  const requested = offer?.assistance_type === 'fixed'
+  const eligibleCents = offer?.award_policy_version==='stage1-v1' ? Math.max(0,Math.min(subtotalCents,cents(offer.stage1_base_amount))) : subtotalCents;
+  const requested = offer?.award_policy_version==='stage1-v1'
+    ? Math.round(eligibleCents * ([10,15,20,25,30,35,40].includes(Number(offer.assistance_percent)) ? Number(offer.assistance_percent)/100 : 0))
+    : offer?.assistance_type === 'fixed'
     ? cents(offer?.requested_assistance_amount)
     : Math.round(subtotalCents * (Math.max(0, Math.min(100, Number(offer?.assistance_percent) || 0)) / 100));
   const assistanceCents = Math.max(0, Math.min(subtotalCents, requested));

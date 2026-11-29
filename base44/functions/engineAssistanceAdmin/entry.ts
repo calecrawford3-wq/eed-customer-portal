@@ -456,14 +456,11 @@ export default async function (req) {
         audit_trail: appendAudit(app, user, decision === 'approved' ? 'approved' : 'denied', summary),
       };
       if (decision === 'approved') {
-        const type = data.assistance_type === 'fixed' ? 'fixed' : 'percent';
-        const percent = Math.min(100, Math.max(0, num(data.assistance_percent)));
-        const amount = Math.max(0, num(data.assistance_amount));
-        if (type === 'percent' && percent <= 0) return Response.json({ error: 'Enter the assistance percentage' }, { status: 400 });
-        if (type === 'fixed' && amount <= 0) return Response.json({ error: 'Enter the assistance dollar amount' }, { status: 400 });
-        patch.assistance_type = type;
-        patch.assistance_percent = percent;
-        patch.assistance_amount = amount;
+        const percent=Number(data.assistance_percent);
+        if(data.assistance_type!=='percent'||![10,15,20,25,30,35,40].includes(percent))return Response.json({error:'Choose a manual Stage 1 award percentage from 10% to 40%.'},{status:400});
+        patch.assistance_type='percent';
+        patch.assistance_percent=percent;
+        patch.assistance_amount=0;
       }
       const updated = await apps.update(app.id, patch);
       if (decision === 'approved') {
@@ -575,7 +572,9 @@ export default async function (req) {
         labor_items: [],
         machining_items: [],
         subtotal: 0,
-        assistance_type: app.assistance_type === 'fixed' ? 'fixed' : 'percent',
+        award_policy_version:'stage1-v1',
+        stage1_base_amount:0,
+        assistance_type:'percent',
         assistance_percent: num(app.assistance_percent),
         requested_assistance_amount: num(app.assistance_amount),
         assistance_amount: 0,
@@ -647,11 +646,14 @@ export default async function (req) {
         line_items: data.line_items !== undefined ? cleanItems(data.line_items, 'part') : offer.line_items || [],
         labor_items: data.labor_items !== undefined ? cleanItems(data.labor_items, 'labor') : offer.labor_items || [],
         machining_items: data.machining_items !== undefined ? cleanItems(data.machining_items, 'machining') : offer.machining_items || [],
-        assistance_type: data.assistance_type === 'fixed' ? 'fixed' : 'percent',
-        assistance_percent: Math.min(100, Math.max(0, num(data.assistance_percent))),
-        requested_assistance_amount: Math.max(0, num(data.requested_assistance_amount)),
+        award_policy_version:'stage1-v1',
+        stage1_base_amount:round2(num(data.stage1_base_amount)),
+        assistance_type:'percent',
+        assistance_percent:Number(data.assistance_percent),
+        requested_assistance_amount:0,
       };
       const totals = computeOfferTotals(candidate);
+      if(![10,15,20,25,30,35,40].includes(candidate.assistance_percent)||candidate.stage1_base_amount<=0||candidate.stage1_base_amount>totals.subtotal)return Response.json({error:'Select an award preset and enter the eligible basic Stage 1 subtotal, excluding all upgrades and additional damage parts.'},{status:400});
       const pct = data.deposit_percent !== undefined
         ? Math.min(90, Math.max(10, num(data.deposit_percent) || DEFAULT_DEPOSIT_PERCENT))
         : depositPercentFor(offer, null);
@@ -660,6 +662,8 @@ export default async function (req) {
         line_items: totals.line_items,
         labor_items: totals.labor_items,
         machining_items: totals.machining_items,
+        award_policy_version:candidate.award_policy_version,
+        stage1_base_amount:candidate.stage1_base_amount,
         assistance_type: candidate.assistance_type,
         assistance_percent: candidate.assistance_percent,
         requested_assistance_amount: candidate.requested_assistance_amount,
@@ -691,6 +695,7 @@ export default async function (req) {
       if (offer.status !== 'draft') return Response.json({ error: 'Only a draft offer can be sent' }, { status: 400 });
       const totals = computeOfferTotals(offer);
       if (totals.subtotal <= 0) return Response.json({ error: 'Add at least one line item before sending the offer' }, { status: 400 });
+      if(offer.award_policy_version!=='stage1-v1'||offer.assistance_type!=='percent'||![10,15,20,25,30,35,40].includes(Number(offer.assistance_percent))||!(Number(offer.stage1_base_amount)>0)||Number(offer.stage1_base_amount)>totals.subtotal)return Response.json({error:'Save the Stage 1 award basis and percentage before sending.'},{status:400});
       const settings = await ensureSettings(base44);
       const pct = depositPercentFor(offer, settings);
       const depositAmount = round2(totals.total * (pct / 100));

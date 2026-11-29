@@ -75,9 +75,9 @@ export default function OfferEditor({ offer, onSave, busy }) {
   const [lineItems, setLineItems] = useState([]);
   const [laborItems, setLaborItems] = useState([]);
   const [machiningItems, setMachiningItems] = useState([]);
-  const [assistanceType, setAssistanceType] = useState("percent");
+  const [stage1Base,setStage1Base]=useState("");
   const [percent, setPercent] = useState(0);
-  const [fixedAmount, setFixedAmount] = useState(0);
+
   const [expiresOn, setExpiresOn] = useState("");
   const [terms, setTerms] = useState("");
   const [depositPercent, setDepositPercent] = useState(50);
@@ -124,9 +124,9 @@ export default function OfferEditor({ offer, onSave, busy }) {
     setLineItems(offer.line_items || []);
     setLaborItems(offer.labor_items || []);
     setMachiningItems(offer.machining_items || []);
-    setAssistanceType(offer.assistance_type || "percent");
+    setStage1Base(offer.stage1_base_amount ?? "");
     setPercent(Number(offer.assistance_percent) || 0);
-    setFixedAmount(Number(offer.requested_assistance_amount) || 0);
+
     setExpiresOn(offer.expires_on || "");
     setTerms(offer.terms_text || "");
     setDepositPercent(Number(offer.deposit_percent) || 50);
@@ -136,7 +136,8 @@ export default function OfferEditor({ offer, onSave, busy }) {
   const labor = laborItems.reduce((sum, l) => sum + (Number(l.price) || 0), 0);
   const machining = machiningItems.reduce((sum, m) => sum + (Number(m.price) || 0) * (Number(m.quantity) || 1), 0);
   const subtotal = parts + labor + machining;
-  const assistance = Math.max(0, Math.min(subtotal, assistanceType === "percent" ? (subtotal * Math.max(0, Math.min(100, Number(percent) || 0))) / 100 : Number(fixedAmount) || 0));
+  const validBasis=Number(stage1Base)>0&&Number(stage1Base)<=subtotal&&[10,15,20,25,30,35,40].includes(Number(percent));
+  const assistance=locked?Number(offer.assistance_amount)||0:validBasis?Math.round(Number(stage1Base)*Number(percent))/100:0;
   const total = Math.max(0, subtotal - assistance);
 
   return (
@@ -157,27 +158,8 @@ export default function OfferEditor({ offer, onSave, busy }) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <Label className="text-xs font-medium text-slate-600">Assistance basis</Label>
-          <Select value={assistanceType} disabled={locked} onValueChange={setAssistanceType}>
-            <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="percent">Percent of build</SelectItem>
-              <SelectItem value="fixed">Fixed dollar award</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {assistanceType === "percent" ? (
-          <div>
-            <Label className="text-xs font-medium text-slate-600">Assistance percent</Label>
-            <Input type="number" min="0" max="100" step="0.5" className="mt-1" disabled={locked} value={percent} onChange={(e) => setPercent(e.target.value)} />
-          </div>
-        ) : (
-          <div>
-            <Label className="text-xs font-medium text-slate-600">Award amount</Label>
-            <Input type="number" min="0" step="0.01" className="mt-1" disabled={locked} value={fixedAmount} onChange={(e) => setFixedAmount(e.target.value)} />
-          </div>
-        )}
+        <div><Label className="text-xs font-medium text-slate-600">Basic Stage 1 eligible subtotal ($)</Label><Input type="number" min="0" max={subtotal} step="0.01" className="mt-1" value={stage1Base} disabled={locked} onChange={e=>setStage1Base(e.target.value)} placeholder="Eligible base only"/><p className="text-xs text-slate-500 mt-1">Confirm base-package price only. Exclude upgrades and damage-related extras.</p></div>
+        <div><Label className="text-xs font-medium text-slate-600">Manual award percentage</Label><Select value={String(percent||"")} disabled={locked} onValueChange={setPercent}><SelectTrigger className="mt-1"><SelectValue placeholder="Choose percentage"/></SelectTrigger><SelectContent>{[10,15,20,25,30,35,40].map(p=><SelectItem key={p} value={String(p)}>{p}%</SelectItem>)}</SelectContent></Select></div>
         <div>
           <Label className="text-xs font-medium text-slate-600">Offer expires</Label>
           <Input type="date" className="mt-1" disabled={locked} value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
@@ -209,15 +191,16 @@ export default function OfferEditor({ offer, onSave, busy }) {
         <p className="text-xs text-slate-500">This offer has been sent and can no longer be edited. Revoke it to issue a new one.</p>
       ) : (
         <Button
-          disabled={busy || importing}
+          disabled={busy || importing || !validBasis}
           onClick={() => onSave({
             offer_id: offer.id,
             line_items: lineItems,
             labor_items: laborItems,
             machining_items: machiningItems,
-            assistance_type: assistanceType,
+            assistance_type: "percent",
+            stage1_base_amount:Number(stage1Base),
             assistance_percent: percent,
-            requested_assistance_amount: fixedAmount,
+            requested_assistance_amount: 0,
             expires_on: expiresOn,
             terms_text: terms,
             deposit_percent: depositPercent,

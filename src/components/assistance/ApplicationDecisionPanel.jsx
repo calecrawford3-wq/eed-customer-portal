@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -60,9 +59,7 @@ export default function ApplicationDecisionPanel({ application, onAction, busy }
   const [infoMessage, setInfoMessage] = useState("");
   const [decision, setDecision] = useState("approved");
   const [summary, setSummary] = useState("");
-  const [assistanceType, setAssistanceType] = useState(application.assistance_type === "fixed" ? "fixed" : "percent");
-  const [percent, setPercent] = useState(application.assistance_percent || 25);
-  const [amount, setAmount] = useState(application.assistance_amount || 0);
+  const [percent,setPercent]=useState([10,15,20,25,30,35,40].includes(Number(application.assistance_percent))?String(application.assistance_percent):"");
 
   useEffect(() => { setNotes(application.internal_notes || ""); }, [application.id, application.internal_notes]);
 
@@ -109,18 +106,7 @@ export default function ApplicationDecisionPanel({ application, onAction, busy }
                 </SelectContent>
               </Select>
               {decision === "approved" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <Select value={assistanceType} onValueChange={setAssistanceType}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="percent">Percent of build</SelectItem>
-                      <SelectItem value="fixed">Fixed dollar award</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {assistanceType === "percent"
-                    ? <Input type="number" min="1" max="100" step="1" value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="%" />
-                    : <Input type="number" min="1" step="50" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Award $" />}
-                </div>
+                <div className="space-y-2"><Label className="text-xs">Manual Stage 1 assistance percentage</Label><Select value={percent} onValueChange={setPercent}><SelectTrigger><SelectValue placeholder="Select award percentage"/></SelectTrigger><SelectContent>{[10,15,20,25,30,35,40].map(p=><SelectItem key={p} value={String(p)}>{p}% · {p<=20?"Standard":p<=30?"Enhanced":"Exceptional"}</SelectItem>)}</SelectContent></Select><p className="text-xs text-slate-500">Basic Stage 1 only. Staff select the award; no automatic financial eligibility decision.</p></div>
               )}
               <Label className="text-xs">Decision template</Label>
               <Select key={decision} onValueChange={(value) => { const template = DECISION_TEMPLATES[decision].find(item => item[0] === value); if (template) setSummary(template[2]); }}>
@@ -131,14 +117,14 @@ export default function ApplicationDecisionPanel({ application, onAction, busy }
               <Textarea className="min-h-20" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Decision summary shown to the applicant" />
               <Button
                 size="sm"
-                disabled={busy || !summary.trim() || hasPlaceholder(summary)}
+                disabled={busy || !summary.trim() || hasPlaceholder(summary) || (decision==="approved"&&!percent)}
                 onClick={() => onAction("decide", {
                   application_id: application.id,
                   decision,
                   summary,
-                  assistance_type: assistanceType,
+                  assistance_type: "percent",
                   assistance_percent: Number(percent) || 0,
-                  assistance_amount: Number(amount) || 0,
+                  assistance_amount: 0,
                 })}
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Record decision
