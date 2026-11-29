@@ -120,7 +120,7 @@ export default function EngineAssistanceStatus() {
               </div>
             </div>
             <Textarea className="min-h-28" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Type your answer here" />
-            {data.income_request_pending && !incomeState?.can_submit && <p className="text-xs text-amber-800">Complete the requested income documents above before sending your reply.</p>}
+            {data.income_request_pending && !incomeState?.can_submit && <p className="text-xs text-amber-800">Attach available statement PDFs above before sending your reply.</p>}
             <Button disabled={sending || !message.trim() || (data.income_request_pending && !incomeState?.can_submit)} onClick={reply}>
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Send reply
             </Button>

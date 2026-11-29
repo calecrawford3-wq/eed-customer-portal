@@ -45,12 +45,14 @@ export function incomeStatus(app, state) {
   const bankConnected = accounts.length > 0;
   const method = app.income_method || (bankConnected ? 'bank' : '');
   const statementsRequired = !!app.income_request_pending;
-  const canSubmit = !!app.income_consent_at && (method === 'statements' ? checklist.complete : method === 'bank' && bankConnected && !statementsRequired);
+  // Submission is receipt of evidence, not automated approval. Staff retain the strict checklist.
+  const uploadedCount=state.statements.filter(s=>s.file_uri&&s.status!=='removed').length;
+  const canSubmit = !!app.income_consent_at && (method === 'statements' ? uploadedCount>0 : method === 'bank' && bankConnected && !statementsRequired);
   return {
     method, bank_connected: bankConnected, bank_account_count: accounts.length,
     bank_status: state.review?.status || app.income_verification_status || 'not_requested',
     required_statement_months: required, required_for_response: !!app.income_request_pending,
-    statements: state.statements.map(statementPublic), checklist, can_submit: !!canSubmit,
+    statements: state.statements.map(statementPublic), uploaded_count:uploadedCount, checklist, can_submit: !!canSubmit,
     application_status: app.status, application_number: app.application_number,
   };
 }
@@ -62,7 +64,7 @@ export async function requireIncomeEvidence(base44, app, revalidateBank = true) 
   }
   const income = incomeStatus(app, state);
   if (!income.can_submit) throw new IncomeError(app.income_method === 'statements'
-    ? `Upload ${income.required_statement_months} complete, recent, consecutive monthly bank statements before submitting. ${income.checklist.issues[0] || ''}`
+    ? 'Attach at least one bank statement before submitting. Elite may request additional documents during review.'
     : 'Complete a bank connection or provide the required bank statements before submitting.', 422, 'income_evidence_required');
   return income;
 }

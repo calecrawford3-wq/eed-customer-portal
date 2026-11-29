@@ -248,7 +248,7 @@ test('multipart PDF uploads are private, hashed and bound to the token-authorize
     const response = await incomeApi(uploadRequest({ application_id: 'applicationB', file_uri: 'https://attacker.example.invalid/document.pdf', period_start: '2026-01-01', status: 'ready' }));
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.equal(result.income.can_submit, false);
+    assert.equal(result.income.can_submit, true);
     assert.equal(h.uploads.length, 1); assert.equal(h.extractions.length, 0);
     const saved = h.data.EngineAssistanceBankStatement[0];
     assert.equal(saved.application_id, 'applicationA'); assert.equal(saved.status, 'uploaded');
@@ -289,7 +289,7 @@ test('statement processing uses private source extraction, not caller-provided d
     assert.equal(saved.status, 'ready'); assert.equal(saved.transactions[0].amount_cents, 500000);
     assert.equal(h.signed[0].file_uri, s.file_uri); assert.equal(h.extractions.length, 1);
     assert.equal(h.extractions[0].add_context_from_internet, false);
-    assert.equal(result.body.income.can_submit, false);
+    assert.equal(result.body.income.can_submit, true);
   });
 });
 
@@ -576,4 +576,18 @@ test('a changed ownership snapshot invalidates the completed review while preser
     assert.equal(result.body.review.notes, 'Keep the original review rationale.');
     assert.equal(h.data.EngineAssistanceApplication[0].income_verification_status, 'requested');
   });
+});
+
+test('uploaded statements with extraction warnings or incomplete month coverage permit submission but not completed verification', async()=>{
+ const statements=[{...readyStatements()[0],status:'needs_review',issues:['Page count mismatch'],transactions_complete:false}];
+ const session={id:'cs_test_flagged_fee',status:'open',url:'https://checkout.stripe.com/c/test_fixture',mode:'payment',currency:'usd',livemode:false,payment_status:'unpaid',amount_total:2000,metadata:{source:'eed_aef_submission_fee',application_id:'applicationA'}};
+ await withHarness({statements,feeStripe:{create:async()=>clone(session),retrieve:async()=>clone(session)}},async h=>{
+   const income=await invoke(incomeApi,{action:'status',status_token:TOKEN});
+   assert.equal(income.body.income.can_submit,true);assert.equal(income.body.income.checklist.complete,false);
+   assert.equal((await invoke(applyApi,{action:'pay_fee',status_token:TOKEN,fee_policy_accepted:true})).status,200);
+   session.status='complete';session.payment_status='paid';session.payment_intent='pi_test_flagged';
+   const confirmed=await invoke(applyApi,{action:'confirm_fee',status_token:TOKEN,session_id:session.id});
+   assert.equal(confirmed.body.paid,true);assert.equal(h.data.EngineAssistanceApplication[0].status,'submitted');
+   assert.equal(h.data.EngineAssistanceBankStatement[0].status,'needs_review');
+ });
 });

@@ -1,4 +1,4 @@
-import {requireIncomeEvidence,IncomeError} from './assistanceFinancial.ts';
+import {IncomeError} from './assistanceFinancial.ts';
 export const SUBMISSION_FEE_CENTS=2000;
 export const SUBMISSION_FEE_SOURCE='eed_aef_submission_fee';
 const rows=(r:any)=>Array.isArray(r)?r:r?.items||[];
@@ -13,7 +13,8 @@ export async function applyVerifiedSubmissionFee(base44:any,session:any,live:boo
   if(session.payment_status!=='paid')return {paid:false,pending:true};
   const intent=typeof session.payment_intent==='string'?session.payment_intent:session.payment_intent?.id;
   if(!intent?.startsWith('pi_'))throw new IncomeError('Payment confirmation is incomplete.',409);
-  await requireIncomeEvidence(base44,app,false);
+  // Payment was authorized only after evidence receipt was checked. Never
+  // strand a paid application because a later document review changes status.
   const now=new Date().toISOString();
   await e.updateMany({id:app.id,status:'pending_payment',submission_fee_session_id:session.id,submission_fee_status:app.submission_fee_status},{$set:{status:'submitted',income_request_pending:false,submission_fee_status:'paid',submission_fee_paid_at:now,submission_fee_payment_intent:intent,submitted_at:now,audit_trail:[...(app.audit_trail||[]),{at:now,by:'Stripe',action:'submission_deposit_verified',note:'$20 submission deposit verified through Stripe Checkout.'}]}});
   const saved=rows(await e.filter({id:app.id}))[0];
