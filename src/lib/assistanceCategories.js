@@ -77,7 +77,12 @@ export function liveCategoryTotals(transactions, corrections, now = new Date()) 
   }
   return {category_totals:[...totals.values()].sort((a,b)=>a.category.localeCompare(b.category)),income_candidates_cents:income,debt_payments_cents:debt};
 }
-export function averageMonthlyInflows(monthly){
-  if(!monthly.length)return null;
-  return Math.round(monthly.reduce((n,m)=>n+Number(m.inflows_cents||0),0)/monthly.length);
+export function monthlyInflowsPeriodCount(monthly, statements, source){
+  if(source==="statements")return new Set((statements||[]).filter(s=>s.included_in_totals===true&&s.id).map(s=>s.id)).size;
+  return monthly.length;
+}
+export function averageMonthlyInflows(monthly, statements=[], source="stripe"){
+  const periods=monthlyInflowsPeriodCount(monthly,statements,source);
+  if(!monthly.length||!periods)return null;
+  return Math.round(monthly.reduce((n,m)=>n+Number(m.inflows_cents||0),0)/periods);
 }

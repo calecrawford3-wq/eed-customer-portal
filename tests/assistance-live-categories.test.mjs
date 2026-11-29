@@ -16,3 +16,11 @@ test('monthly money in averages available month totals, including zero inflow mo
  assert.equal(averageMonthlyInflows([]),null);
  assert.equal(averageMonthlyInflows([{inflows_cents:300000},{inflows_cents:0},{inflows_cents:600000}]),300000);
 });
+
+test('statement-based average uses included statement count rather than calendar months',()=>{
+ const months=[{inflows_cents:100000},{inflows_cents:500000},{inflows_cents:400000},{inflows_cents:200000}];
+ const statements=[{id:'a',included_in_totals:true},{id:'b',included_in_totals:true},{id:'c',included_in_totals:true},{id:'duplicate',included_in_totals:false},{id:'unprocessed',included_in_totals:false}];
+ assert.equal(averageMonthlyInflows(months,statements,'statements'),400000);
+ assert.equal(averageMonthlyInflows(months,statements,'stripe'),300000);
+ assert.equal(averageMonthlyInflows(months,[],'statements'),null);
+});
