@@ -662,3 +662,12 @@ test('merchant can enable all four split methods without falsely recording provi
  assert.deepEqual(h.a.splitFinancingMethods({split_financing_enabled_methods:[],split_financing_authorizations:{affirm:'prior reference'}}),[]);
  assert.deepEqual(h.a.splitFinancingMethods({split_financing_enabled_methods:['sunbit','invalid','klarna']}),['sunbit','klarna']);
 });
+test('Stage 1 award applies only to staff-confirmed base and preserves legacy offers',()=>{
+ const h=assistance();
+ const offer={...h.offer,line_items:[{quantity:1,unit_price:3800},{quantity:1,unit_price:1200}],award_policy_version:'stage1-v1',stage1_base_amount:3800,assistance_type:'percent',assistance_percent:25};
+ const totals=h.a.computeOfferTotals(offer);
+ assert.equal(totals.subtotal,5000);assert.equal(totals.assistance_amount,950);assert.equal(totals.total,4050);
+ assert.equal(h.a.offerPaymentPlan(offer,h.settings).deposit_amount,2025);
+ assert.equal(h.a.computeOfferTotals({...offer,assistance_percent:50}).assistance_amount,0);
+ assert.equal(h.a.computeOfferTotals({...offer,award_policy_version:undefined}).assistance_amount,1250);
+});
