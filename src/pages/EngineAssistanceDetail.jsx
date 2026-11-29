@@ -241,7 +241,7 @@ export default function EngineAssistanceDetail() {
 
         <div className="space-y-4 order-1 lg:order-2">
           <NextActionPanel loan={loan} verification={verification} settings={settings} onAction={run} busy={!!busy} />
-          <ApplicationDecisionPanel application={application} onAction={run} busy={!!busy} />
+          <ApplicationDecisionPanel application={application} onAction={run} busy={!!busy} settings={settings} />
           <ApplicationDocuments application={application} onChanged={refresh} />
           <Card>
             <CardHeader className="pb-3">

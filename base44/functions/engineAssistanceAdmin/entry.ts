@@ -155,6 +155,12 @@ export default async function (req) {
     if (action === 'update_settings') {
       const settings = await ensureSettings(base44);
       const patch: any = {};
+      if(data.award_reference_mapping!==undefined){
+        const mapping=data.award_reference_mapping;
+        const allowed=['under30','30to40','40to50','50to60','60to70','70to80','80plus'];
+        if(!mapping||typeof mapping!=='object'||Array.isArray(mapping)||Object.entries(mapping).some(([key,value])=>!allowed.includes(key)||![10,15,20,25,30,35,40].includes(Number(value))))return Response.json({error:'Invalid award reference mapping.'},{status:400});
+        patch.award_reference_mapping=Object.fromEntries(Object.entries(mapping).map(([key,value])=>[key,Number(value)]));
+      }
       if (data.split_financing_enabled_methods !== undefined) {
         const requested=Array.isArray(data.split_financing_enabled_methods)?data.split_financing_enabled_methods:[];
         patch.split_financing_enabled_methods=[...new Set(requested.filter(type=>["affirm","sunbit","klarna","afterpay_clearpay"].includes(type)))];

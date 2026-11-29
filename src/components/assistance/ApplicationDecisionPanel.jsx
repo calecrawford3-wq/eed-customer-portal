@@ -9,6 +9,7 @@ import { ClipboardCheck, MessageCircleQuestion, StickyNote, Loader2 } from "luci
 import { format } from "date-fns";
 import { formatMoney } from "@/lib/money";
 import StatusBadge from "./StatusBadge";
+import AwardReferenceTable from "./AwardReferenceTable";
 
 const TRANSITIONS = {
   submitted: ["under_review", "info_requested", "withdrawn", "expired"],
@@ -52,7 +53,7 @@ const INFORMATION_TEMPLATES = [
 ];
 const hasPlaceholder = text => /\[[^\]]+\]/.test(text);
 
-export default function ApplicationDecisionPanel({ application, onAction, busy }) {
+export default function ApplicationDecisionPanel({ application, onAction, busy, settings }) {
   const [nextStatus, setNextStatus] = useState("");
   const [notes, setNotes] = useState(application.internal_notes || "");
   const [infoOpen, setInfoOpen] = useState(false);
@@ -105,6 +106,7 @@ export default function ApplicationDecisionPanel({ application, onAction, busy }
                   <SelectItem value="denied">Deny application</SelectItem>
                 </SelectContent>
               </Select>
+              {decision === "approved" && <AwardReferenceTable mapping={settings?.award_reference_mapping||{}}/>}
               {decision === "approved" && (
                 <div className="space-y-2"><Label className="text-xs">Manual Stage 1 assistance percentage</Label><Select value={percent} onValueChange={setPercent}><SelectTrigger><SelectValue placeholder="Select award percentage"/></SelectTrigger><SelectContent>{[10,15,20,25,30,35,40].map(p=><SelectItem key={p} value={String(p)}>{p}% · {p<=20?"Standard":p<=30?"Enhanced":"Exceptional"}</SelectItem>)}</SelectContent></Select><p className="text-xs text-slate-500">Basic Stage 1 only. Staff select the award; no automatic financial eligibility decision.</p></div>
               )}

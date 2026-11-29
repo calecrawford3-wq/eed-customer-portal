@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Copy, RefreshCw, Loader2, CreditCard, AlertTriangle, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import AwardReferenceTable from "./AwardReferenceTable";
 import { IDENTITY_SETUP_GUIDANCE } from "@/lib/identityCopy";
 
 export default function FundSettingsDialog({ open, onOpenChange, bootstrap, onChanged }) {
@@ -21,6 +22,7 @@ export default function FundSettingsDialog({ open, onOpenChange, bootstrap, onCh
   useEffect(() => {
     setApplyUrl(bootstrap?.apply_url || "");
     setForm({
+      award_reference_mapping:settings?.award_reference_mapping||{},
       acorn_enabled: settings?.acorn_enabled === true,
       split_financing_enabled_methods: settings?.split_financing_enabled_methods || Object.keys(settings?.split_financing_authorizations || {}).filter(type=>(settings.split_financing_authorizations[type]||"").trim().length>=5),
       split_financing_authorizations: settings?.split_financing_authorizations || {},
@@ -157,6 +159,7 @@ export default function FundSettingsDialog({ open, onOpenChange, bootstrap, onCh
           <DialogTitle>Engine Assistance settings</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          <AwardReferenceTable mapping={form.award_reference_mapping||{}} onChange={mapping=>setForm(prev=>({...prev,award_reference_mapping:mapping}))}/>
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
             <Label className="text-xs font-semibold text-slate-600">Public application link</Label>
             <p className="break-all text-xs text-slate-700">{applyUrl ? window.location.origin + applyUrl : "—"}</p>
