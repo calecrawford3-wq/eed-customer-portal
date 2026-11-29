@@ -86,6 +86,28 @@ export default function FinancialReviewPanel({ application, onChanged }) {
       return false;
     } finally { setBusy(""); }
   };
+  const processAll = async () => {
+    const queue=(data?.statements||[]).filter(s=>["uploaded","needs_review","processing"].includes(s.status)&&Number(s.extraction_attempts||0)<3&&(s.status!=="processing"||Date.now()-Date.parse(s.processing_started_at||"1970-01-01")>=180000));
+    if(!queue.length)return;
+    if(dirty){setActionError("Save your review changes before processing documents.");return;}
+    setBusy("process_all");setActionError("");
+    let failures=0,completed=0;
+    try{
+      for(const [index,statement] of queue.entries()){
+        setBusy("process_all:"+(index+1)+"/"+queue.length);
+        try{
+          const response=await base44.functions.invoke("engineAssistanceFinancialReview",{action:"process_statement",application_id:application.id,statement_id:statement.id});
+          if(response.data?.error)throw Error(response.data.error);
+          if(response.data?.review)qc.setQueryData(queryKey,trackPending(response.data));
+          completed++;
+        }catch{failures++;}
+      }
+      await refetch();
+      onChanged?.();
+      toast.message(completed+" statement checks completed"+(failures?"; "+failures+" could not be checked":"")+". Extracted transactions remain available for staff review.");
+      if(failures)setActionError("Some documents could not be processed. Open the PDFs or retry eligible files individually.");
+    }finally{setBusy("");}
+  };
   const openStatement = async (statementId) => {
     const preview = window.open("about:blank", "_blank");
     if (preview) preview.opener = null;
@@ -116,7 +138,7 @@ export default function FinancialReviewPanel({ application, onChanged }) {
   const pollingExpired = pending && pollWindow.current.startedAt > 0 && Date.now() - pollWindow.current.startedAt >= POLL_WINDOW_MS;
   const totalsAvailable = summary.totals_available ?? (monthly.length > 0);
   const availability = summary.availability || (pending ? (totalsAvailable ? "partial" : "pending") : "ready");
-  const historyText = !totalsAvailable && availability === "pending" ? retrieval.needs_sync && !providerPending ? "Loading the bank records received from Stripe. History coverage will appear once loading finishes." : "Waiting for bank records. History coverage will appear after transactions arrive."
+  const historyText = review.source==="statements"&&!totalsAvailable?"No usable USD transaction rows extracted yet. Process the uploaded PDFs or review the source files.":!totalsAvailable && availability === "pending" ? retrieval.needs_sync && !providerPending ? "Loading the bank records received from Stripe. History coverage will appear once loading finishes." : "Waiting for bank records. History coverage will appear after transactions arrive."
     : !totalsAvailable && availability === "not_requested" ? "Transaction retrieval has not been requested."
       : !totalsAvailable && availability === "failed" ? "Transaction history could not be retrieved."
         : coverage.earliest && coverage.latest ? `${coverage.earliest} – ${coverage.latest} · ${coverage.days || 0} days between first and last transaction`
@@ -142,7 +164,7 @@ export default function FinancialReviewPanel({ application, onChanged }) {
           {monthly.length > 0 && <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full text-xs text-left"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-3">Month</th><th className="p-3 text-right">Money in</th><th className="p-3 text-right">Money out</th><th className="p-3 text-right">Net cash flow</th><th className="p-3 text-right">Records</th></tr></thead><tbody>{monthly.map((month) => <tr key={month.month} className="border-t border-slate-200"><td className="p-3 whitespace-nowrap">{month.month}</td><td className="p-3 text-right whitespace-nowrap">{money(month.inflows_cents)}</td><td className="p-3 text-right whitespace-nowrap">{money(month.outflows_cents)}</td><td className={`p-3 text-right whitespace-nowrap ${month.net_cents < 0 ? "text-red-700" : "text-slate-700"}`}>{money(month.net_cents)}</td><td className="p-3 text-right">{month.count || 0}</td></tr>)}</tbody></table></div>}
           {!!summary.recurring?.length && <div className="space-y-2"><h4 className="text-xs font-semibold text-slate-700">Possible recurring deposits and payments</h4>{summary.recurring.map((item, index) => <div key={index} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 pb-2 text-xs"><span className="min-w-0 break-words text-slate-700">{item.description}</span><span className="text-slate-500">{item.count} occurrences · {money(item.average_cents)} average · {item.direction === "in" || item.direction === "inflow" ? "money in" : "money out"}</span></div>)}</div>}
         </section>
-        <FinancialReviewStatements statements={data?.statements || []} checklist={data?.checklist} busy={busy} onAction={run} onOpen={openStatement} />
+        <FinancialReviewStatements statements={data?.statements || []} checklist={data?.checklist} busy={busy} onAction={run} onOpen={openStatement} onProcessAll={processAll} dirty={dirty} />
         {!!summary.category_totals?.length && <section className="space-y-2"><h3 className="text-sm font-bold">Category totals (saved classifications)</h3><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="text-left p-2">Category</th><th className="text-right p-2">Money in</th><th className="text-right p-2">Money out</th><th className="text-right p-2">Records</th></tr></thead><tbody>{summary.category_totals.map(c=><tr key={c.category} className="border-t"><td className="p-2 capitalize">{c.category.replace(/_/g," ")}</td><td className="p-2 text-right">{money(c.inflows_cents)}</td><td className="p-2 text-right">{money(c.outflows_cents)}</td><td className="p-2 text-right">{c.count}</td></tr>)}</tbody></table></div></section>}
         <FinancialReviewTransactions transactions={review.transactions || []} corrections={draft.corrections} onCorrectionsChange={(corrections) => updateDraft({ corrections })} disabled={!!busy} />
 

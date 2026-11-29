@@ -350,7 +350,8 @@ export const STATEMENT_EXTRACTION_SCHEMA = {
 };
 export async function processStatement(base44, app, statement, actor = 'Applicant') {
   if (statement.application_id !== app.id || !statement.file_uri || statement.status === 'removed') throw new IncomeError('Statement not found.', 404);
-  if (statement.status === 'ready') return statement;
+  if (statement.status === 'ready' && (statement.transactions_complete || actor === 'Applicant' || statement.reviewed_at)) return statement;
+  if (statement.status === 'rejected') throw new IncomeError('A rejected statement needs a replacement or staff review.',409);
   if (statement.status === 'processing' && Date.now() - (Date.parse(statement.processing_started_at || '') || 0) < 180000) throw new IncomeError('This statement is still being checked. Please check its status shortly.', 409);
   if ((statement.extraction_attempts || 0) >= 3) throw new IncomeError('This statement needs a staff review. Elite can open the private PDF and confirm its details.', 409, 'extraction_limit');
   const entities = base44.asServiceRole.entities;
@@ -365,10 +366,17 @@ export async function processStatement(base44, app, statement, actor = 'Applican
     });
     const checked = validateStatementMetadata(extracted, statement.page_count);
     const normalized = checked.normalized || {};
+    // Keep existing transaction IDs stable when re-extraction returns the same
+    // dated amount and description, so saved category corrections cannot move
+    // to a different transaction merely because the row order changed.
+    const rowKey=t=>JSON.stringify([t.date,t.description,t.amount_cents]);
+    const oldIds=new Map();
+    for(const row of statement.transactions||[]){const key=rowKey(row);const ids=oldIds.get(key)||[];ids.push(row.id);oldIds.set(key,ids);}
+    const generation=(statement.extraction_attempts||0)+1;
     const result = await entities.EngineAssistanceBankStatement.update(statement.id, {
-      ...normalized, transactions: (normalized.transactions || []).map((t, index) => ({ ...t, id: `${statement.id}:${index}`, account_id: `statement:${normalized.institution_name || ''}:${normalized.account_last4 || ''}`, source: 'statement', currency: normalized.currency || 'usd', status: 'posted', category: 'unreviewed' })),
+      ...normalized, transactions: (normalized.transactions || []).map((t, index) => ({ ...t, id: oldIds.get(rowKey(t))?.shift() || `${statement.id}:g${generation}:${index}`, account_id: `statement:${normalized.institution_name || ''}:${normalized.account_last4 || ''}`, source: 'statement', currency: normalized.currency || 'unknown', status: 'posted', category: 'unreviewed' })),
       status: checked.ready ? 'ready' : 'needs_review', issues: checked.issues, processed_at: new Date().toISOString(),
-      extraction_method: 'automated_document_extraction', transactions_complete: extracted?.transactions_complete === true,
+      extraction_method: 'automated_document_extraction', transactions_complete: checked.ready && extracted?.transactions_complete === true,
     });
     await saveFinancialRecord(base44, app, { review_status: 'unreviewed', confirmed_monthly_income_cents: null, reviewed_at: '', reviewed_by: '' });
     return result;
@@ -383,15 +391,30 @@ export async function adminFinancialView(base44, app, initialState = null) {
   const record = state.review || {};
   const method = app.income_method || (record.bank_accounts?.length ? 'bank' : 'statements');
   const checklist = evaluateStatementSet(state.statements, app.income_statement_months === 6 ? 6 : 3);
-  const statementIds = new Set(checklist.statement_ids || []);
-  // Use one evidence source for each summary. Never count the same bank
-  // activity twice when an applicant both connects and uploads statements.
-  const selectedStatements = state.statements.filter(s => s.status === 'ready' && statementIds.has(s.id));
-  const transactions = method === 'bank' ? record.transactions || [] : selectedStatements.flatMap(s => s.transactions || []);
+  // Strict evidence acceptance is separate from provisional cash-flow analysis.
+  // Select one PDF per account/overlapping period, preferring accepted files.
+  // Do not merge Stripe with statement records or silently double-count overlaps.
+  const candidates=state.statements.filter(s=>!['removed','rejected'].includes(s.status)&&Array.isArray(s.transactions)&&s.transactions.length>0)
+    .sort((a,b)=>Number(b.status==='ready')-Number(a.status==='ready')||Number(!!b.transactions_complete)-Number(!!a.transactions_complete)||String(b.processed_at||b.uploaded_at||'').localeCompare(String(a.processed_at||a.uploaded_at||''))||String(a.id).localeCompare(String(b.id)));
+  const selectedStatements=[];
+  const excludedStatements=[];
+  const accountKey=s=>[s.institution_name,s.account_last4,s.account_holder_name].map(v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')).join('|');
+  const validAccount=s=>!!s.institution_name&&/^\d{4}$/.test(s.account_last4||'')&&!!s.account_holder_name;
+  const knownPeriod=s=>/^\d{4}-\d{2}-\d{2}$/.test(s.period_start||'')&&/^\d{4}-\d{2}-\d{2}$/.test(s.period_end||'');
+  for(const s of candidates){
+    const conflict=selectedStatements.some(t=>(s.sha256&&s.sha256===t.sha256)||
+      ((!validAccount(s)||!validAccount(t)||accountKey(s)===accountKey(t))&&
+       (!knownPeriod(s)||!knownPeriod(t)||(s.period_start<=t.period_end&&t.period_start<=s.period_end))));
+    if(conflict)excludedStatements.push(s);else selectedStatements.push(s);
+  }
+  const allStatementRows=candidates.flatMap(s=>s.transactions.map(t=>({...t,statement_id:s.id,statement_filename:s.filename,statement_status:s.status,statement_included:selectedStatements.some(x=>x.id===s.id)})));
+  const transactions = method === 'bank' ? record.transactions || [] : allStatementRows;
   const transactionIds = new Set(transactions.map(t => t.id));
   const corrections = (record.corrections || []).filter(c => transactionIds.has(c.transaction_id));
   const classified = adaptiveCategories(transactions, corrections);
-  const summary = summarizeTransactions(classified, corrections, Date.now(), { truncated: method === 'bank' ? !!record.truncated : selectedStatements.some(s => !s.transactions_complete), requestedDays: app.income_statement_months === 6 ? 180 : 90 });
+  const summaryRows=method==='bank'?classified:classified.filter(t=>t.statement_included);
+  const incompleteStatements=state.statements.some(s=>s.status!=='ready'||!s.transactions_complete)||excludedStatements.length>0||!checklist.complete;
+  const summary = summarizeTransactions(summaryRows, corrections, Date.now(), { truncated: method === 'bank' ? !!record.truncated : incompleteStatements, requestedDays: app.income_statement_months === 6 ? 180 : 90 });
   const retrieval = financialRetrievalState(record);
   if (method === 'bank') {
     summary.totals_available = retrieval.has_transaction_data;
@@ -408,8 +431,13 @@ export async function adminFinancialView(base44, app, initialState = null) {
     }
     if (retrieval.has_transaction_data) summary.flags.push('Bank cash-flow calculations use positive amounts as money in and negative amounts as money out. Confirm against source records before verifying income.');
   } else {
-    summary.totals_available = selectedStatements.length > 0;
-    summary.availability = selectedStatements.length ? 'ready' : 'not_requested';
+    summary.totals_available = summaryRows.some(t=>t.status==='posted'&&String(t.currency||'').toLowerCase()==='usd');
+    summary.availability = summary.totals_available ? incompleteStatements?'partial':'ready' : state.statements.some(s=>s.status==='processing')?'pending':state.statements.some(s=>s.status==='needs_review')?'failed':'not_requested';
+    if(!summary.totals_available){summary.flags=[];summary.coverage={...summary.coverage,earliest:null,latest:null,days:null};}
+    if(incompleteStatements&&state.statements.length)summary.flags.push('PDF transaction totals are provisional. Incomplete extraction, unaccepted statements or missing months require staff review.');
+    if(excludedStatements.length)summary.flags.push(excludedStatements.length+' potentially overlapping or duplicate statement(s) are excluded from totals; their extracted rows remain visible for review.');
+    if(summaryRows.some(t=>!t.currency||t.currency==='unknown'))summary.flags.push('Rows with unknown currency are excluded from USD totals.');
+
   }
   const answerValue = key => (app.answers || []).find(a => a.key === key)?.value || '';
   const allowedNames = [[app.first_name, app.last_name].filter(Boolean).join(' '), answerValue('guardian_name')].filter(Boolean).map(n => n.toLowerCase().replace(/[^a-z]/g, ''));
@@ -419,7 +447,7 @@ export async function adminFinancialView(base44, app, initialState = null) {
     else if (account.owner_names?.length && !account.owner_names.some(n => allowedNames.includes(n.toLowerCase().replace(/[^a-z]/g, '')))) summary.flags.push(`${account.institution_name || 'Bank'} owner name differs from the applicant/guardian name. Review household ownership.`);
   }
   const review = {
-    source: method === 'bank' ? 'stripe' : 'statements', status: record.status || 'not_started', last_synced_at: record.last_synced_at || '',
+    source: method === 'bank' ? 'stripe' : 'statements', status: method==='statements'?summary.availability:record.status || 'not_started', last_synced_at: record.last_synced_at || '',
     bank_accounts: record.bank_accounts || [], errors: record.errors || [], retrieval,
     transactions: classified, summary,
     review_status: record.review_status || 'unreviewed', notes: record.notes || '',
@@ -427,6 +455,6 @@ export async function adminFinancialView(base44, app, initialState = null) {
     reviewed_by: record.reviewed_by || '', reviewed_at: record.reviewed_at || '', corrections,
     required_statement_months: app.income_statement_months === 6 ? 6 : 3,
   };
-  const statements = state.statements.map(s => ({ ...statementPublic(s), account_holder_name: s.account_holder_name || '', currency: s.currency || '', reported_page_count: s.reported_page_count || 0, all_pages_present: !!s.all_pages_present, total_deposits_cents: s.total_deposits_cents, total_withdrawals_cents: s.total_withdrawals_cents, opening_balance_cents: s.opening_balance_cents, closing_balance_cents: s.closing_balance_cents, reviewed_at: s.reviewed_at || '', reviewed_by: s.reviewed_by || '', review_note: s.review_note || '', transactions_complete: !!s.transactions_complete }));
+  const statements = state.statements.map(s => ({ ...statementPublic(s), account_holder_name: s.account_holder_name || '', currency: s.currency || '', reported_page_count: s.reported_page_count || 0, all_pages_present: !!s.all_pages_present, total_deposits_cents: s.total_deposits_cents, total_withdrawals_cents: s.total_withdrawals_cents, opening_balance_cents: s.opening_balance_cents, closing_balance_cents: s.closing_balance_cents, reviewed_at: s.reviewed_at || '', reviewed_by: s.reviewed_by || '', review_note: s.review_note || '', transactions_complete: !!s.transactions_complete, transaction_count:(s.transactions||[]).length, extraction_attempts:s.extraction_attempts||0, processing_started_at:s.processing_started_at||'', included_in_totals:method==='statements'&&selectedStatements.some(x=>x.id===s.id) }));
   return { review, statements, checklist };
 }
