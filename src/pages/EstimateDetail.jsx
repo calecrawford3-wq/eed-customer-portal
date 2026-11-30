@@ -40,6 +40,7 @@ import EmailsSection from "@/components/emails/EmailsSection";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EstimateTotals from "@/components/estimates/EstimateTotals";
 import EstimateDepositSection from "@/components/estimates/EstimateDepositSection";
+import { duplicateEstimateDraft } from "@/lib/duplicateEstimate";
 import EstimateHeader from "@/components/estimates/EstimateHeader";
 import SimpleItemsTable from "@/components/estimates/SimpleItemsTable";
 import MobilePartsSection from "@/components/mobile/MobilePartsSection";
@@ -78,6 +79,8 @@ export default function EstimateDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const isMobile = useIsMobile();
+  const [duplicatingEstimate,setDuplicatingEstimate]=useState(false);
+  const duplicateInFlight=useRef(false);
   const [confirmState, setConfirmState] = useState(/** @type {Record<string, any>} */ ({ open: false }));
 
   const [form, setForm] = useState(/** @type {Record<string, any>} */ ({
@@ -387,6 +390,33 @@ export default function EstimateDetail() {
       }
     },
   });
+
+  const duplicateEstimate=async()=>{
+    if(!id||duplicateInFlight.current||saveMutation.isPending)return;
+    if(isDirty()){toast.error("Save your estimate changes before duplicating.");return;}
+    if(!window.confirm("Create a separate draft from this saved estimate? Customer, scope and pricing will be copied. Payments, approvals and existing job links will not."))return;
+    duplicateInFlight.current=true;setDuplicatingEstimate(true);
+    try{
+      const saved=await base44.entities.Estimate.filter({id});
+      const source=(Array.isArray(saved)?saved:saved?.items||[])[0];
+      if(!source)throw Error("Original estimate could not be loaded.");
+      let number="";
+      for(let attempt=0;attempt<10;attempt++){
+        const candidate="EST-"+String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,"0");
+        const matches=await base44.entities.Estimate.filter({estimate_number:candidate});
+        if(!(Array.isArray(matches)?matches:matches?.items||[]).length){number=candidate;break;}
+      }
+      if(!number)throw Error("Could not allocate a new estimate number. Retry.");
+      const draft=duplicateEstimateDraft(source,number,new Date(),settingsData?.[0]?.default_estimate_expiry_days);
+      const created=await base44.entities.Estimate.create(draft);
+      if(!created?.id)throw Error("New draft was not confirmed. Check Estimates before retrying.");
+      qc.invalidateQueries({queryKey:["estimates"]});
+      toast.success("Estimate duplicated as "+number);
+      if(!isDirty()){bypass();navigate("/EstimateDetail?id="+encodeURIComponent(created.id));}
+      else toast.info("New draft saved. Your original has unsaved changes; open the copy from Estimates.");
+    }catch(error){toast.error(error?.message||"Unable to duplicate estimate.");}
+    finally{duplicateInFlight.current=false;setDuplicatingEstimate(false);}
+  };
 
   const recalc = (lineItems, laborItems, machiningItems, taxRate, discountType = "none", discountValue = 0, shippingCost, addons = form.addons || []) => {
     const partTotal = lineItems.reduce((s, l) => s + (l.total || 0), 0);
@@ -1822,6 +1852,8 @@ export default function EstimateDetail() {
         setPoModalOpen={setPoModalOpen}
         setPrintMode={setPrintMode}
         setHistoryOpen={setHistoryOpen}
+        onDuplicate={duplicateEstimate}
+        duplicating={duplicatingEstimate}
         backTo={prefillJobId ? `/JobCard?id=${prefillJobId}&tab=billing&billing=estimate` : "/Estimates"}
         backLabel={prefillJobId ? "Back to Job" : "Back"}
         contextLabel={prefillJobId ? "Job Estimate" : "Standalone Estimate"}

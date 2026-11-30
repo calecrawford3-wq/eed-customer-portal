@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {duplicateEstimateDraft} from '../src/lib/duplicateEstimate.js';
+test('duplicate retains saved scope and pricing without operational or payment links',()=>{
+ const source={id:'old',estimate_number:'EST-old',customer_id:'cust',customer_engine_id:'eng',job_id:'job',build_id:'build',invoice_id:'invoice',status:'approved',archived:true,public_access_token:'secret',guest_payment_token:'pay',stripe_checkout_url:'url',stripe_conversion_claim:'claim',comparison_group_id:'group',comparison_public_token:'public',contains_illegal_parts:true,contains_contract_engine:true,is_engine_build:true,total:4000,tax_rate:8.5,tax_amount:100,discount_amount:200,pricing_allowance_rate:5,subtotal:4100,deposit_required:true,deposit_type:'percent',deposit_percent:50,deposit_amount:2000,deposit_paid:true,amount_paid:2000,applied_credits:200,payments:[{amount:2000}],line_items:[{part_id:'p',quantity:2,unit_price:10,total:20,build_id:'build',engine_section:'old',pricing_allowance_embedded:true}],labor_items:[{name:'Assembly',price:100,task_ids:['old']}],machining_items:[{name:'Valve job',price:500,expense_id:'old',actual_cost:50}],addons:[{uid:'a',name:'Option',price:100,selection_state:'customer_selected',selected_by_customer_at:'old',line_items:[{part_id:'part',quantity:1}]}]};
+ const d=duplicateEstimateDraft(source,'EST-new',new Date('2026-11-30T12:00:00Z'),21);
+ assert.equal(d.status,'draft');assert.equal(d.estimate_number,'EST-new');assert.equal(d.customer_id,'cust');assert.equal(d.expiry_date,'2026-12-21');
+ assert.equal(d.total,4000);assert.equal(d.balance_due,4000);assert.equal(d.deposit_amount,2000);assert.equal(d.deposit_paid,false);assert.equal(d.applied_credits,0);assert.deepEqual(d.payments,[]);
+ for(const k of ['id','job_id','public_access_token','guest_payment_token','stripe_checkout_url','stripe_conversion_claim','comparison_group_id','comparison_public_token'])assert.equal(d[k],undefined);
+ assert.equal(d.build_id,'');assert.equal(d.invoice_id,'');assert.equal(d.customer_engine_id,'');assert.equal(d.contains_contract_engine,false);assert.equal(d.contains_illegal_parts,true);
+ assert.equal(d.line_items[0].part_id,'p');assert.equal(d.line_items[0].pricing_allowance_embedded,true);assert.equal(d.line_items[0].build_id,undefined);assert.equal(d.machining_items[0].expense_id,undefined);assert.equal(d.machining_items[0].actual_cost,undefined);assert.equal(d.addons[0].selection_state,'preselected');assert.equal(d.addons[0].selected_by_customer_at,undefined);
+ assert.equal(source.status,'approved');assert.equal(source.addons[0].selection_state,'customer_selected');
+});

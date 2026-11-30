@@ -13,6 +13,7 @@ import {
   Wrench as WrenchIcon,
   Receipt,
   History,
+  Copy,
 } from "lucide-react";
 
 const STATUS_BADGE = {
@@ -37,6 +38,8 @@ export default function EstimateHeader({
   setPoModalOpen,
   setPrintMode,
   setHistoryOpen,
+  onDuplicate,
+  duplicating=false,
   backTo = "/Estimates",
   backLabel = "Back",
   contextLabel = "",
@@ -56,6 +59,7 @@ export default function EstimateHeader({
         </Badge>
       )}
 
+      {id&&onDuplicate&&<Button variant="outline" size="sm" disabled={duplicating||saveMutation.isPending} onClick={onDuplicate}><Copy className="w-4 h-4 mr-1"/>{duplicating?"Duplicating…":"Duplicate Estimate"}</Button>}
       <Button variant="outline" size="sm" onClick={() => setPoModalOpen(true)} disabled={!id}>
         <Package className="w-4 h-4 mr-1" /> Generate POs
       </Button>
