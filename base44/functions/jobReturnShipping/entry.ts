@@ -13,7 +13,7 @@ export default async function(req:Request){
  const existing=rows(await svc.entities.JobReturnShipment.filter({job_id:job.id}));
  const purchased=existing.find(x=>x.status==='purchased');
  const unresolved=existing.find(x=>['purchase_pending','purchase_review'].includes(x.status));
- if(b.action==='status')return Response.json({purchased:purchased||null,unresolved:unresolved||null,quotes:existing.filter(x=>x.status==='quoted').slice(-5)});
+ if(b.action==='status')return Response.json({purchased:purchased||null,unresolved:unresolved||null,invalidated:existing.filter(x=>x.status==='invalid_test').sort((a,b)=>String(b.purchased_at||'').localeCompare(String(a.purchased_at||'')))[0]||null,quotes:existing.filter(x=>x.status==='quoted'&&x.provider_mode==='production').slice(-5)});
  if(purchased)return fail('A return label has already been purchased for this job. Use the existing label.',409);
  if(unresolved)return fail('A previous label purchase is pending or needs review. Check EasyPost before creating another label.',409);
  const key=Deno.env.get('EASYPOST_API_KEY');if(!key)return fail('EasyPost API key not configured',503);
@@ -29,20 +29,32 @@ export default async function(req:Request){
   if(!Object.values(parcel).every(x=>Number.isFinite(x)&&x>0&&x<=1000))return fail('Valid package dimensions (inches) and weight (ounces) required',400);
   const response=await fetch('https://api.easypost.com/v2/shipments',{method:'POST',headers,body:JSON.stringify({shipment:{from_address:from,to_address:to,parcel}})});
   const data=await response.json().catch(()=>({}));if(!response.ok)return fail('EasyPost rate request failed: '+String(data?.error?.message||response.status).slice(0,150),502);
-  const record=await svc.entities.JobReturnShipment.create({job_id:job.id,customer_id:job.customer_id,shipment_id:data.id,status:'quoted',to_address:to,parcel});
+  if(data.mode!=='production')return fail('EasyPost is not in production mode. Configure the production API key before purchasing postage.',409);
+  if(!/^shp_[a-zA-Z0-9]+$/.test(String(data.id||'')))return fail('EasyPost did not return a valid shipment.',502);
+  const record=await svc.entities.JobReturnShipment.create({job_id:job.id,customer_id:job.customer_id,shipment_id:data.id,status:'quoted',provider_mode:'production',to_address:to,parcel});
   return Response.json({quote_id:record.id,rates:(data.rates||[]).map((r:any)=>({id:r.id,carrier:r.carrier,service:r.service,rate:r.rate,delivery_days:r.delivery_days}))});
  }
  if(b.action==='buy'){
-  const quote=existing.find(x=>x.id===b.quote_id&&x.status==='quoted');if(!quote)return fail('Valid quote required',409);
+  const quote=existing.find(x=>x.id===b.quote_id&&x.status==='quoted'&&x.provider_mode==='production');if(!quote)return fail('Valid quote required',409);
   const rateId=String(b.rate_id||'');if(!/^rate_[a-zA-Z0-9]+$/.test(rateId))return fail('Invalid EasyPost rate',400);
-  // A quote may be bought once only; mark processing before calling EasyPost.
-  await svc.entities.JobReturnShipment.update(quote.id,{status:'purchase_pending',rate_id:rateId});
+  // Confirm the shipment and rate still belong to the production environment.
+  const check=await fetch('https://api.easypost.com/v2/shipments/'+encodeURIComponent(quote.shipment_id),{headers});
+  const current=await check.json().catch(()=>({}));
+  if(!check.ok||current.mode!=='production'||!Array.isArray(current.rates)||!current.rates.some(r=>r.id===rateId))return fail('Production quote or rate is no longer valid. Get fresh rates.',409);
+  if(current.postage_label||current.selected_rate)return fail('This shipment may already have postage. Check EasyPost before buying again.',409);
+  // Atomic claim avoids two simultaneous purchases of the same quote.
+  const claim=await svc.entities.JobReturnShipment.updateMany({id:quote.id,status:'quoted',provider_mode:'production'},{$set:{status:'purchase_pending',rate_id:rateId}});
+  if(!Number(claim?.updated??claim?.modified_count??0))return fail('This quote is already being purchased. Refresh shipment status.',409);
   const response=await fetch(`https://api.easypost.com/v2/shipments/${encodeURIComponent(quote.shipment_id)}/buy`,{method:'POST',headers,body:JSON.stringify({rate:{id:rateId}})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok){await svc.entities.JobReturnShipment.update(quote.id,{status:'purchase_review',error:'Purchase response '+response.status});return fail('Label purchase not confirmed. Check EasyPost before retrying; no automatic retry.',502)}
   const label=data.postage_label?.label_url||data.postage_label?.label_pdf_url||'';
-  const shippingAmount=Number(data.selected_rate?.rate||0);
-  await svc.entities.JobReturnShipment.update(quote.id,{status:'purchased',carrier:data.selected_rate?.carrier||'',service:data.selected_rate?.service||'',rate_amount:shippingAmount,tracking_code:data.tracking_code||'',label_url:label,purchased_at:new Date().toISOString()});
+  if(data.mode!=='production'||!label||!data.tracking_code||!data.selected_rate||!Number.isFinite(Number(data.selected_rate.rate))){
+    await svc.entities.JobReturnShipment.update(quote.id,{status:data.mode==='test'?'invalid_test':'purchase_review',provider_mode:data.mode||'',error:'Postage response was not verified as production'});
+    return fail('No valid production label was confirmed. Check EasyPost before retrying.',502);
+  }
+  const shippingAmount=Number(data.selected_rate.rate);
+  await svc.entities.JobReturnShipment.update(quote.id,{status:'purchased',provider_mode:'production',carrier:data.selected_rate?.carrier||'',service:data.selected_rate?.service||'',rate_amount:shippingAmount,tracking_code:data.tracking_code||'',label_url:label,purchased_at:new Date().toISOString()});
   // A purchased label is the source of truth. Add its actual cost to the linked
   // estimate's shipping line exactly once, without resetting existing shipping.
   let estimateUpdated=false,estimateWarning='';
