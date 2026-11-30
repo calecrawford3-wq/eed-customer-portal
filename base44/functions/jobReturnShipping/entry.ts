@@ -13,7 +13,9 @@ export default async function(req:Request){
  const existing=rows(await svc.entities.JobReturnShipment.filter({job_id:job.id}));
  const purchased=existing.find(x=>x.status==='purchased');
  const unresolved=existing.find(x=>['purchase_pending','purchase_review'].includes(x.status));
- if(b.action==='status')return Response.json({purchased:purchased||null,unresolved:unresolved||null,invalidated:existing.filter(x=>x.status==='invalid_test').sort((a,b)=>String(b.purchased_at||'').localeCompare(String(a.purchased_at||'')))[0]||null,quotes:existing.filter(x=>x.status==='quoted'&&x.provider_mode==='production').slice(-5)});
+ const invalidated=existing.filter(x=>x.status==='invalid_test').sort((a,b)=>String(b.purchased_at||'').localeCompare(String(a.purchased_at||'')))[0];
+ const alreadyBilled=existing.some(x=>x.shipping_already_charged===true);
+ if(b.action==='status')return Response.json({purchased:purchased||null,unresolved:unresolved||null,invalidated:invalidated||null,shipping_already_charged:alreadyBilled,quotes:existing.filter(x=>x.status==='quoted'&&x.provider_mode==='production').slice(-5)});
  if(purchased)return fail('A return label has already been purchased for this job. Use the existing label.',409);
  if(unresolved)return fail('A previous label purchase is pending or needs review. Check EasyPost before creating another label.',409);
  const key=Deno.env.get('EASYPOST_API_KEY');if(!key)return fail('EasyPost API key not configured',503);
@@ -31,11 +33,12 @@ export default async function(req:Request){
   const data=await response.json().catch(()=>({}));if(!response.ok)return fail('EasyPost rate request failed: '+String(data?.error?.message||response.status).slice(0,150),502);
   if(data.mode!=='production')return fail('EasyPost is not in production mode. Configure the production API key before purchasing postage.',409);
   if(!/^shp_[a-zA-Z0-9]+$/.test(String(data.id||'')))return fail('EasyPost did not return a valid shipment.',502);
-  const record=await svc.entities.JobReturnShipment.create({job_id:job.id,customer_id:job.customer_id,shipment_id:data.id,status:'quoted',provider_mode:'production',to_address:to,parcel});
+  const record=await svc.entities.JobReturnShipment.create({job_id:job.id,customer_id:job.customer_id,shipment_id:data.id,status:'quoted',provider_mode:'production',shipping_already_charged:alreadyBilled||b.shipping_already_charged===true,replacement_for_id:invalidated?.id||'',to_address:to,parcel});
   return Response.json({quote_id:record.id,rates:(data.rates||[]).map((r:any)=>({id:r.id,carrier:r.carrier,service:r.service,rate:r.rate,delivery_days:r.delivery_days}))});
  }
  if(b.action==='buy'){
   const quote=existing.find(x=>x.id===b.quote_id&&x.status==='quoted'&&x.provider_mode==='production');if(!quote)return fail('Valid quote required',409);
+  const skipBilling=alreadyBilled||quote.shipping_already_charged===true||b.shipping_already_charged===true;
   const rateId=String(b.rate_id||'');if(!/^rate_[a-zA-Z0-9]+$/.test(rateId))return fail('Invalid EasyPost rate',400);
   // Confirm the shipment and rate still belong to the production environment.
   const check=await fetch('https://api.easypost.com/v2/shipments/'+encodeURIComponent(quote.shipment_id),{headers});
@@ -43,7 +46,7 @@ export default async function(req:Request){
   if(!check.ok||current.mode!=='production'||!Array.isArray(current.rates)||!current.rates.some(r=>r.id===rateId))return fail('Production quote or rate is no longer valid. Get fresh rates.',409);
   if(current.postage_label||current.selected_rate)return fail('This shipment may already have postage. Check EasyPost before buying again.',409);
   // Atomic claim avoids two simultaneous purchases of the same quote.
-  const claim=await svc.entities.JobReturnShipment.updateMany({id:quote.id,status:'quoted',provider_mode:'production'},{$set:{status:'purchase_pending',rate_id:rateId}});
+  const claim=await svc.entities.JobReturnShipment.updateMany({id:quote.id,status:'quoted',provider_mode:'production'},{$set:{status:'purchase_pending',rate_id:rateId,shipping_already_charged:skipBilling}});
   if(!Number(claim?.updated??claim?.modified_count??0))return fail('This quote is already being purchased. Refresh shipment status.',409);
   const response=await fetch(`https://api.easypost.com/v2/shipments/${encodeURIComponent(quote.shipment_id)}/buy`,{method:'POST',headers,body:JSON.stringify({rate:{id:rateId}})});
   const data=await response.json().catch(()=>({}));
@@ -58,7 +61,7 @@ export default async function(req:Request){
   // A purchased label is the source of truth. Add its actual cost to the linked
   // estimate's shipping line exactly once, without resetting existing shipping.
   let estimateUpdated=false,estimateWarning='';
-  if(job.estimate_id){
+  if(!skipBilling&&job.estimate_id){
    try{
     const estimate=rows(await svc.entities.Estimate.filter({id:job.estimate_id}))[0];
     if(estimate){
@@ -81,8 +84,8 @@ export default async function(req:Request){
      estimateUpdated=true;
     }else estimateWarning='Linked estimate not found';
    }catch(error){console.error('[jobReturnShipping] Estimate shipping sync failed',error);estimateWarning='Shipping label purchased, but estimate shipping could not be updated';}
-  }else estimateWarning='Job has no linked estimate';
-  return Response.json({success:true,label_url:label,tracking_code:data.tracking_code||'',estimate_updated:estimateUpdated,estimate_warning:estimateWarning});
+  }else if(!skipBilling)estimateWarning='Job has no linked estimate';
+  return Response.json({success:true,label_url:label,tracking_code:data.tracking_code||'',estimate_updated:estimateUpdated,shipping_already_charged:skipBilling,estimate_warning:estimateWarning});
  }
  return fail('Invalid action');
  }catch(e){console.error('[jobReturnShipping]',String(e?.message||e));return fail('Shipping request failed; check shipping history before retrying',503)}
