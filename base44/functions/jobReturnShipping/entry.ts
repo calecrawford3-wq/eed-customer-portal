@@ -1,3 +1,4 @@
+import {PDFDocument,degrees} from 'npm:pdf-lib@1.17.1';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 const rows=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
 const fail=(message:string,status=400)=>Response.json({error:message},{status,headers:{'Cache-Control':'no-store'}});
@@ -16,6 +17,47 @@ export default async function(req:Request){
  const invalidated=existing.filter(x=>x.status==='invalid_test').sort((a,b)=>String(b.purchased_at||'').localeCompare(String(a.purchased_at||'')))[0];
  const alreadyBilled=existing.some(x=>x.shipping_already_charged===true);
  if(b.action==='status')return Response.json({purchased:purchased||null,unresolved:unresolved||null,invalidated:invalidated||null,shipping_already_charged:alreadyBilled,quotes:existing.filter(x=>x.status==='quoted'&&x.provider_mode==='production').slice(-5)});
+ if(b.action==='print_label'){
+  if(!purchased||purchased.provider_mode!=='production')return fail('Only verified production labels can be printed.',409);
+  if(!['top','bottom'].includes(b.position))return fail('Choose top or bottom label.',400);
+  const key=Deno.env.get('EASYPOST_API_KEY');if(!key)return fail('EasyPost API key not configured',503);
+  const response=await fetch('https://api.easypost.com/v2/shipments/'+encodeURIComponent(purchased.shipment_id),{headers:{Authorization:'Basic '+btoa(key+':')}});
+  const shipment=await response.json().catch(()=>({}));
+  if(!response.ok||shipment.mode!=='production'||shipment.tracking_code!==purchased.tracking_code||shipment.refund_status&&shipment.refund_status!=='not_requested')return fail('Carrier label could not be verified as valid production postage.',409);
+  const label=shipment.postage_label||{};
+  const address=label.label_url||label.label_pdf_url;
+  if(!address||!/^https:\/\//i.test(address))return fail('Carrier label unavailable',409);
+  const asset=await fetch(address,{redirect:'error'});
+  if(!asset.ok)return fail('Carrier label could not be retrieved',502);
+  const bytes=new Uint8Array(await asset.arrayBuffer());
+  if(bytes.length>10000000)return fail('Carrier label too large',502);
+  const doc=await PDFDocument.create();
+  const page=doc.addPage([612,792]);
+  const y=b.position==='top'?450:54;
+  // Rotate a full, undistorted 4 x 6 label to landscape within the half sheet.
+  const draw={x:90+432,y,width:288,height:432,rotate:degrees(90)};
+  let embedded;
+  if(bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70){
+    const source=await PDFDocument.load(bytes);
+    if(source.getPageCount()!==1)return fail('Use the original carrier label for this multi-page document.',409);
+    embedded=await doc.embedPage(source.getPage(0));
+  }else if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71)embedded=await doc.embedPng(bytes);
+  else if(bytes[0]===255&&bytes[1]===216)embedded=await doc.embedJpg(bytes);
+  else return fail('Unsupported label format; open the original carrier label.',409);
+  const ratio=embedded.width/embedded.height;
+  if(Math.abs(ratio-2/3)<0.035){
+    const opts={...draw,x:522,y,width:288,height:432,rotate:degrees(90)};
+    // PDF positive rotation extends left of the origin.
+    if('ref' in embedded && bytes[0]===37)page.drawPage(embedded,opts);else page.drawImage(embedded,opts);
+  }else if(Math.abs(ratio-1.5)<0.06){
+    const opts={x:90,y,width:432,height:288};
+    if(bytes[0]===37)page.drawPage(embedded,opts);else page.drawImage(embedded,opts);
+  }else return fail('Carrier label is not a standard 4 x 6 layout. Open the original rather than resizing its barcode.',409);
+  const pdf=await doc.save();
+  // JSON avoids SDK binary response handling; no public storage or new purchase.
+  let binary='';for(let i=0;i<pdf.length;i+=8192)binary+=String.fromCharCode(...pdf.subarray(i,i+8192));
+  return Response.json({pdf_base64:btoa(binary)},{headers:{'Cache-Control':'no-store'}});
+ }
  if(purchased)return fail('A return label has already been purchased for this job. Use the existing label.',409);
  if(unresolved)return fail('A previous label purchase is pending or needs review. Check EasyPost before creating another label.',409);
  const key=Deno.env.get('EASYPOST_API_KEY');if(!key)return fail('EasyPost API key not configured',503);
