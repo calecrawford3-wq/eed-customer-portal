@@ -37,6 +37,12 @@ export async function moveJobStage(job, newStage, build, opts = {}) {
   // Completion / ready-for-pickup
   if (newStage === "ready_for_pickup") {
     try {
+      if(job.job_type==="machining"&&!job.build_id){
+        const tasks=await base44.entities.MachiningTask.filter({job_id:job.id});
+        if((tasks?.items||tasks||[]).some(t=>["pending","in_progress","blocked"].includes(t.status))){toast.error("Finish outstanding machining tasks first.");return {ok:false,reverted:true};}
+        await base44.entities.Job.update(job.id,{stage:"ready_for_pickup",manual_stage_override:"ready_for_pickup",is_active:true,blocking_condition:"none"});
+        await reconcile(job);toast.success("Machining job ready for pickup or shipping.");return {ok:true};
+      }
       const res = await base44.functions.invoke("completeEngineBuild", { build_id: job.build_id });
       const result = res?.data || res;
       if (result?.blocked) {
@@ -77,9 +83,9 @@ export async function moveJobStage(job, newStage, build, opts = {}) {
   // Pickup / shipping — check prerequisites
   if (newStage === "picked_up") {
     try {
-      const invRes = await base44.entities.Invoice.filter({ build_id: job.build_id });
-      const invoices = invRes || [];
-      const buildComplete = build && (build.status === "complete" || build.status === "shipped");
+      const invRes = job.build_id ? await base44.entities.Invoice.filter({ build_id: job.build_id }) : job.invoice_ids?.length ? await base44.entities.Invoice.filter({ id: { $in: job.invoice_ids } }) : [];
+      const invoices = (invRes?.items || invRes || []).filter(inv=>inv.status!=="void");
+      const buildComplete = job.job_type==="machining"&&!job.build_id ? job.stage==="ready_for_pickup" : build && (build.status === "complete" || build.status === "shipped");
       const hasInvoice = invoices.length > 0;
       const invoiceSent = invoices.some(inv => inv.status !== "draft" && inv.status !== "void");
       const balanceSettled = invoices.every(inv => (Number(inv.balance_due) || 0) < 0.01);
@@ -91,7 +97,7 @@ export async function moveJobStage(job, newStage, build, opts = {}) {
           return { ok: false, needsDialog: "pickup" };
         }
         await reconcile(job);
-        toast.success("Pickup confirmed — engine marked as picked up.");
+        toast.success(job.job_type==="machining"?"Component released — job marked Picked Up / Shipped.":"Pickup confirmed — engine marked as picked up.");
         return { ok: true };
       }
       return { ok: false, needsDialog: "pickup" };

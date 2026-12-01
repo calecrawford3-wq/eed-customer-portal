@@ -67,9 +67,9 @@ export default function JobStageMover({ job, build }) {
     if (newStage === "picked_up") {
       setMoving(true);
       try {
-        const invRes = await base44.entities.Invoice.filter({ build_id: job.build_id });
-        const invoices = invRes || [];
-        const buildComplete = build && (build.status === "complete" || build.status === "shipped");
+        const invRes = job.build_id ? await base44.entities.Invoice.filter({ build_id: job.build_id }) : job.invoice_ids?.length ? await base44.entities.Invoice.filter({ id: { $in: job.invoice_ids } }) : [];
+        const invoices = (invRes?.items || invRes || []).filter(inv=>inv.status!=="void");
+        const buildComplete = job.job_type==="machining"&&!job.build_id ? job.stage==="ready_for_pickup" : build && (build.status === "complete" || build.status === "shipped");
         const hasInvoice = invoices.length > 0;
         const invoiceSent = invoices.some(inv => inv.status !== "draft" && inv.status !== "void");
         const balanceSettled = invoices.every(inv => (Number(inv.balance_due) || 0) < 0.01);
@@ -84,7 +84,7 @@ export default function JobStageMover({ job, build }) {
           } else {
             await reconcile();
             await invalidateAll();
-            toast.success("Pickup confirmed — engine marked as picked up.");
+            toast.success(job.job_type==="machining"?"Component released — job marked Picked Up / Shipped.":"Pickup confirmed — engine marked as picked up.");
           }
         } else {
           // Show the dialog for unresolved items
@@ -103,6 +103,12 @@ export default function JobStageMover({ job, build }) {
     if (newStage === "ready_for_pickup") {
       setMoving(true);
       try {
+        if(job.job_type==="machining"&&!job.build_id){
+          const tasks=await base44.entities.MachiningTask.filter({job_id:job.id});
+          if((tasks?.items||tasks||[]).some(t=>["pending","in_progress","blocked"].includes(t.status))){toast.error("Finish outstanding machining tasks first.");return;}
+          await base44.entities.Job.update(job.id,{stage:"ready_for_pickup",manual_stage_override:"ready_for_pickup",is_active:true,blocking_condition:"none"});
+          await reconcile();await invalidateAll();toast.success("Machining job ready for pickup or shipping.");return;
+        }
         const verifyRes = await base44.functions.invoke("checkJobComponentVerification", { job_id: job.id });
         const verification = verifyRes?.data || verifyRes || {};
         if (!verification.valid) {

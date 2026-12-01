@@ -27,6 +27,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
   const [overrideReason, setOverrideReason] = useState("");
   const [deferReason, setDeferReason] = useState("");
 
+  const machiningOnly=job?.job_type==="machining"&&!job?.build_id;
   // Load fresh build data
   const { data: build } = useQuery({
     queryKey: ["pickup-check-build", job?.build_id],
@@ -41,20 +42,21 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
   const { data: invoices = [] } = useQuery({
     queryKey: ["pickup-check-invoices", job?.build_id, job?.invoice_ids],
     queryFn: async () => {
-      let res = await base44.entities.Invoice.filter({ build_id: job.build_id });
-      let items = res || [];
+      let res = job.build_id ? await base44.entities.Invoice.filter({ build_id: job.build_id }) : [];
+      let items = res?.items || res || [];
       if (items.length === 0 && job.invoice_ids?.length) {
         res = await base44.entities.Invoice.filter({ id: { $in: job.invoice_ids } });
-        items = res || [];
+        items = res?.items || res || [];
       }
-      return items;
+      if(machiningOnly&&!items.length&&job.estimate_id){res=await base44.entities.Invoice.filter({estimate_id:job.estimate_id});items=(res?.items||res||[]).filter(inv=>inv.customer_id===job.customer_id);}
+      return items.filter(inv=>inv.status!=="void");
     },
     enabled: !!open,
   });
 
   if (!open) return null;
 
-  const buildComplete = build && (build.status === "complete" || build.status === "shipped");
+  const buildComplete = machiningOnly ? ["ready_for_pickup","picked_up"].includes(job.stage) : build && (build.status === "complete" || build.status === "shipped");
   const hasInvoice = invoices.length > 0;
   const invoiceSent = invoices.some(inv => inv.status !== "draft" && inv.status !== "void");
   const totalBalance = invoices.reduce((s, inv) => s + (Number(inv.balance_due) || 0), 0);
@@ -149,7 +151,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
         queryClient.invalidateQueries({ queryKey: ["jobs"] }),
         queryClient.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", job.build_id] }),
       ]);
-      toast.success("Pickup confirmed — engine marked as picked up.");
+      toast.success(machiningOnly?"Component released — job marked Picked Up / Shipped.":"Pickup confirmed — engine marked as picked up.");
       onFinalized();
     } catch (e) {
       const data = e?.response?.data || {};
@@ -170,7 +172,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
 
         {/* Checklist */}
         <div className="space-y-2 mb-4">
-          <CheckRow ok={buildComplete} label="Build completion processed" />
+          <CheckRow ok={buildComplete} label={machiningOnly?"Machining ready for release":"Build completion processed"} />
           <CheckRow ok={hasInvoice} label="Final invoice exists" />
           <CheckRow ok={hasInvoice && invoiceSent} label="Invoice sent to customer" />
           <CheckRow ok={totalBalance < 0.01} label={`Balance settled${totalBalance > 0.01 ? ` ($${totalBalance.toFixed(2)} outstanding)` : ""}`} />
@@ -188,7 +190,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
 
         {/* Action buttons based on state */}
         <div className="space-y-2 mb-4">
-          {!buildComplete && (
+          {!buildComplete && !machiningOnly && (
             <Button className="w-full" variant="default" disabled={actionLoading} onClick={handleCompleteBuild}>
               <CheckCircle2 className="w-4 h-4 mr-1" /> Complete build (validate parts & consume inventory)
             </Button>
@@ -275,7 +277,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           {allPassed && (
             <Button className="bg-[#e20404] hover:bg-[#c00303] text-white" disabled={actionLoading} onClick={() => handleFinalize("", "")}>
-              <Truck className="w-4 h-4 mr-1" /> Confirm Pickup
+              <Truck className="w-4 h-4 mr-1" /> {machiningOnly?"Confirm Pickup / Shipping":"Confirm Pickup"}
             </Button>
           )}
         </DialogFooter>

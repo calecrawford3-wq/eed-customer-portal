@@ -50,6 +50,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Job not found" }, { status: 404 });
     }
 
+    const machiningOnly = job.job_type === "machining" && !job.build_id;
     // Load the build
     let build = null;
     if (job.build_id) {
@@ -58,11 +59,11 @@ Deno.serve(async (req) => {
     }
 
     // CHECK 1: Build completion (no override allowed)
-    if (!build || (build.status !== "complete" && build.status !== "shipped")) {
+    if (machiningOnly ? !["ready_for_pickup","picked_up"].includes(job.stage) : (!build || (build.status !== "complete" && build.status !== "shipped"))) {
       return Response.json({
         success: false,
         check: "completion",
-        error: "Build completion has not been processed. Complete the build before pickup.",
+        error: machiningOnly ? "Move the machining job to Ready for Pickup before release." : "Build completion has not been processed. Complete the build before pickup.",
       }, { status: 409 });
     }
 
@@ -77,9 +78,14 @@ Deno.serve(async (req) => {
       invoices = invRes.items || invRes || [];
     }
 
+    if(machiningOnly && invoices.length===0 && job.estimate_id){
+      const res=await base44.asServiceRole.entities.Invoice.filter({estimate_id:job.estimate_id});
+      invoices=(res.items||res||[]).filter(inv=>inv.customer_id===job.customer_id);
+    }
+    invoices=invoices.filter(inv=>inv.status!=="void");
     const hasInvoice = invoices.length > 0;
     const invoiceSent = invoices.some(inv => inv.status !== "draft" && inv.status !== "void");
-    const totalBalance = invoices.reduce((s, inv) => s + (Number(inv.balance_due) || 0), 0);
+    const totalBalance = invoices.reduce((s, inv) => s + Math.max(0, Number(inv.balance_due ?? (Number(inv.total||0)-Number(inv.amount_paid||0)-Number(inv.applied_credits||0))) || 0), 0);
 
     // CHECK 2: Invoice exists and sent (unless deferred)
     if (!deferInvoiceReason) {
