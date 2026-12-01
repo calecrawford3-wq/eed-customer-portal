@@ -27,7 +27,9 @@ export default async function(req:Request){
   const label=shipment.postage_label||{};
   const address=label.label_url||label.label_pdf_url;
   if(!address||!/^https:\/\//i.test(address))return fail('Carrier label unavailable',409);
-  const asset=await fetch(address,{redirect:'error'});
+  // Base44 supports manual redirects, not redirect:error. Reject redirects explicitly.
+  const asset=await fetch(address,{redirect:'manual'});
+  if(asset.status>=300&&asset.status<400)return fail('Carrier label URL redirects. Open the original carrier label instead.',502);
   if(!asset.ok)return fail('Carrier label could not be retrieved',502);
   const bytes=new Uint8Array(await asset.arrayBuffer());
   if(bytes.length>10000000)return fail('Carrier label too large',502);
@@ -48,7 +50,7 @@ export default async function(req:Request){
   if(Math.abs(ratio-2/3)<0.035){
     const opts={...draw,x:522,y,width:288,height:432,rotate:degrees(90)};
     // PDF positive rotation extends left of the origin.
-    if('ref' in embedded && bytes[0]===37)page.drawPage(embedded,opts);else page.drawImage(embedded,opts);
+    if(bytes[0]===37)page.drawPage(embedded,opts);else page.drawImage(embedded,opts);
   }else if(Math.abs(ratio-1.5)<0.06){
     const opts={x:90,y,width:432,height:288};
     if(bytes[0]===37)page.drawPage(embedded,opts);else page.drawImage(embedded,opts);
