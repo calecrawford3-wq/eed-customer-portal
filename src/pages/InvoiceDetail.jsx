@@ -729,6 +729,9 @@ export default function InvoiceDetail() {
     if (savedId) {
       try { await base44.functions.invoke("releaseReferralCreditForPayment", { invoice_id: savedId }); qc.invalidateQueries({queryKey:["allAccountCredits"]}); } catch { /* payment itself remains valid */ }
     }
+    if(savedId && ['cash','check','ach','bank_transfer','wire','other'].includes(String(payment.method||'').toLowerCase())){
+      try{const r=await base44.functions.invoke('syncAccounting',{});const d=r?.data||r;if(d?.error)throw Error(d.error);qc.invalidateQueries({queryKey:['virtual-ledger']});}catch(e){toast.warning('Payment saved; accounting sync pending. Use Accounting → Sync accounting now.');}
+    }
     toast.success("Payment recorded");
   };
 

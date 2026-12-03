@@ -77,6 +77,7 @@ export default async function(req:Request){
  const stripeKey=Deno.env.get('PORTAL_STRIPE_SECRET_KEY')||Deno.env.get('WEBSITE_STRIPE_SECRET_KEY')||Deno.env.get('STRIPE_SECRET_KEY');
  let payouts:any[]=[];
  if(stripeKey){
+  try {
   const stripe=new Stripe(stripeKey);
   for await(const p of stripe.payouts.list({created:{gte:Math.floor(new Date(START).getTime()/1000)},limit:100})){
    if(p.currency!=='usd')continue;
@@ -96,6 +97,7 @@ export default async function(req:Request){
     if(monthly.length)await allocateAvailable('allocation:'+p.id,at);
    }else skipped++;
   }
+  } catch(err){errors.push("Stripe payout sync: "+String(err?.message||err));}
  }
  // Manual payments are independent of Stripe payouts. Only confirmed, non-Stripe
  // receipts are credited. Pending checks and customer payment intentions are excluded.
