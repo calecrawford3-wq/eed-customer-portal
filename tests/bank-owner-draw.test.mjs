@@ -71,8 +71,8 @@ test('bank purchase posts once to Distributions with the bank date and amount', 
   assert.deepEqual([h.row.status,h.row.owner_draw_entry_id,h.entities.Expense.records.length],['owner_draw',ledger[1].id,0]);
   assert.equal((await h.post({action:'finalize',category:'other'})).status,400);
 });
-test('insufficient funds, wrong account, non-admin and ineligible rows never post', async () => {
-  for (const options of [{balance:5},{role:'user'},{transaction:{pending:true}},{transaction:{amount:-10}},{transaction:{status:'pending_po',po_id:'po'}},{transaction:{status:'ignored'}},{transaction:{status:'matched',expense_id:'e'}}]) {
+test('wrong account, non-admin and ineligible rows never post', async () => {
+  for (const options of [{role:'user'},{transaction:{pending:true}},{transaction:{amount:-10}},{transaction:{status:'pending_po',po_id:'po'}},{transaction:{status:'ignored'}},{transaction:{status:'matched',expense_id:'e'}}]) {
     const h = setup(options);
     assert.ok((await h.post()).status >= 400);
     assert.equal(h.entities.VirtualLedgerEntry.records.length,1);
@@ -82,12 +82,20 @@ test('insufficient funds, wrong account, non-admin and ineligible rows never pos
   assert.equal((await h.post({distribution_account_id:'ops'})).status,400);
   assert.equal((await h.post()).status,200);
 });
-test('concurrent withdrawals cannot spend the same distribution balance twice', async () => {
+test('concurrent withdrawals serialize ledger writes', async () => {
   const h = setup({balance:3999});
   h.entities.BankTransaction.records.push({...h.row,id:'second'});
   const attempts = await Promise.all([h.post(), h.post({transaction_id:'second'})]);
   assert.equal(attempts.filter(r => r.status === 200).length,1);
   assert.equal(h.entities.VirtualLedgerEntry.records.filter(e => e.source_type === 'owner_draw').length,1);
+});
+test('bank and manual draws can take Distributions below zero', async () => {
+  const h = setup({balance:0});
+  assert.equal((await h.post()).status,200);
+  assert.equal((await h.manual()).status,200);
+  assert.equal((await h.post()).status,200);
+  const balance = h.entities.VirtualLedgerEntry.records.reduce((sum, row) => sum + row.amount_cents, 0);
+  assert.equal(balance,-7998);
 });
 test('a manual draw can be linked once without a second withdrawal', async () => {
   const h = setup({balance:3999});

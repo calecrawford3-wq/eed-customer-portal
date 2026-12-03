@@ -17,7 +17,7 @@ export async function postOwnerDraw(entities: any, payment: DrawPayment) {
   if (!Number.isSafeInteger(cents) || cents <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))) {
     return { error: 'A positive draw amount and payment date are required.', status: 400 };
   }
-  // Serialize withdrawals from the same envelope while checking its available funds.
+  // Serialize draw postings so a retried request posts only once.
   const now = new Date();
   const until = new Date(now.getTime() + 120000).toISOString();
   const claim = await entities.VirtualAccount.updateMany({
@@ -30,12 +30,6 @@ export async function postOwnerDraw(entities: any, payment: DrawPayment) {
     const prior = await entities.VirtualLedgerEntry.filter({transaction_key:payment.key}, '-created_date', 1);
     const existing = (Array.isArray(prior) ? prior : prior.items)[0];
     if (existing) return { entry: existing };
-    const result = await entities.VirtualLedgerEntry.filter({ account_id: account.id }, '-created_date', 5000);
-    const entries = Array.isArray(result) ? result : result.items;
-    if (entries.length >= 5000) return { error: 'Ledger requires reconciliation before recording draw', status: 409 };
-    const balance = entries.reduce((total: number, entry: any) => total + Number(entry.amount_cents || 0), 0);
-    if (balance < cents) return { error: 'Insufficient distribution balance. Transfer funds to Distributions first.', status: 409 };
-
     const entry = await entities.VirtualLedgerEntry.create({
       transaction_key: payment.key,
       account_id: account.id,
