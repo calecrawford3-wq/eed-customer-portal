@@ -82,6 +82,13 @@ test('insufficient funds, wrong account, non-admin and ineligible rows never pos
   assert.equal((await h.post({distribution_account_id:'ops'})).status,400);
   assert.equal((await h.post()).status,200);
 });
+test('concurrent withdrawals cannot spend the same distribution balance twice', async () => {
+  const h = setup({balance:3999});
+  h.entities.BankTransaction.records.push({...h.row,id:'second'});
+  const attempts = await Promise.all([h.post(), h.post({transaction_id:'second'})]);
+  assert.equal(attempts.filter(r => r.status === 200).length,1);
+  assert.equal(h.entities.VirtualLedgerEntry.records.filter(e => e.source_type === 'owner_draw').length,1);
+});
 test('a manual draw can be linked once without a second withdrawal', async () => {
   const h = setup({balance:3999});
   assert.equal((await h.manual()).status,200);
