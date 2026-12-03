@@ -50,7 +50,7 @@ export default async function(req:Request){
   const now = new Date();
   const until = new Date(now.getTime() + 120000).toISOString();
   const claim = await e.BankTransaction.updateMany({
-   id: tx.id, status: tx.status,
+   id: tx.id, status: tx.status, amount: tx.amount, date: tx.date, pending: {$ne:true},
    $or: [{review_lock_until: {$exists:false}}, {review_lock_until:null}, {review_lock_until: {$lt:now.toISOString()}}],
   }, {$set: {review_lock_until:until}});
   if (claim.updated !== 1) return Response.json({error:'This transaction is being reviewed. Refresh and try again.'},{status:409});
