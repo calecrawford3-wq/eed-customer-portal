@@ -44,7 +44,8 @@ Deno.serve(async req=>{
   if(data.errors?.length)throw Error('SimpleFIN reported an account sync issue. Check the linked bank.');
   const old=rows(await svc.entities.BankTransaction.list('-created_date',5000));
   const existing=new Map(old.map((t:any)=>[t.plaid_transaction_id,t]));
-  let added=0;
+  let added=0,updated=0,unchanged=0,remaining=0;
+  const maxWrites=60;
   for(const account of data.accounts||[]){
    if(account.currency&&account.currency!=='USD')continue;
    for(const t of account.transactions||[]){
@@ -53,12 +54,14 @@ Deno.serve(async req=>{
     const date=new Date(Number(t.posted||t.transacted)*1000).toISOString().slice(0,10);
     const value={plaid_transaction_id:key,connection_id:con.id,account_id:String(account.id),merchant:String(t.payee||t.description||''),description:String(t.description||''),amount,date,pending:false};
     const found=existing.get(key);
-    if(found){await svc.entities.BankTransaction.update(found.id,value);}
+    if(found&&Object.entries(value).every(([k,v])=>found[k]===v)){unchanged++;continue;}
+    if(added+updated>=maxWrites){remaining++;continue;}
+    if(found){await svc.entities.BankTransaction.update(found.id,value);updated++;}
     else{const created=await svc.entities.BankTransaction.create({...value,status:'review'});existing.set(key,created);added++;}
    }
   }
-  await svc.entities.SimpleFinCredential.update(con.id,{last_synced_at:new Date().toISOString(),status:'active'});
-  return Response.json({added,accounts:(data.accounts||[]).map((a:any)=>({id:a.id,name:a.name,currency:a.currency}))});
+  if(!remaining)await svc.entities.SimpleFinCredential.update(con.id,{last_synced_at:new Date().toISOString(),status:'active'});
+  return Response.json({added,updated,unchanged,remaining,accounts:(data.accounts||[]).map((a:any)=>({id:a.id,name:a.name,currency:a.currency}))});
  }
  if(action==='approve')return Response.json({error:'Use bank reconciliation review to prevent duplicate expenses'},{status:409});
   if(false){
