@@ -8,7 +8,7 @@ Deno.serve(async req=>{
  const body=await req.json(),action=String(body.action||''),svc=b.asServiceRole;
  if(action==='connections'){
   const cs=rows(await svc.entities.SimpleFinCredential.list('-created_date',30));
-  return Response.json({connections:cs.map((c:any)=>({id:c.id,label:c.label,status:c.status,last_synced_at:c.last_synced_at}))});
+  return Response.json({connections:cs.map((c:any)=>({id:c.id,label:c.label,status:c.status,last_synced_at:c.last_synced_at,selected_account_ids:c.selected_account_ids||[]}))});
  }
  if(action==='connect'){
   const token=String(body.setup_token||'').trim();
@@ -26,28 +26,37 @@ Deno.serve(async req=>{
   const cred=await svc.entities.SimpleFinCredential.create({access_url:access,label:'SimpleFIN Bridge',status:'active'});
   return Response.json({connection_id:cred.id});
  }
- if(action==='sync'){
+ if(['sync','accounts','select_accounts'].includes(action)){
   const con=rows(await svc.entities.SimpleFinCredential.filter({id:body.connection_id}))[0];
   if(!con)throw Error('Connection not found');
+  if(action==='sync'&&!(con.selected_account_ids||[]).length)throw Error('Choose business accounts before syncing');
   const url=new URL(con.access_url);
   if(url.protocol!=='https:'||!['bridge.simplefin.org','beta-bridge.simplefin.org'].includes(url.hostname))throw Error('Invalid saved connection');
   const auth='Basic '+btoa(decodeURIComponent(url.username)+':'+decodeURIComponent(url.password));
   url.username='';url.password='';url.pathname=url.pathname.replace(/\/$/,'')+'/accounts';
   url.searchParams.set('version','2');
   // Fetch a rolling window to cover delayed posted transactions and corrections.
-  url.searchParams.set('start-date',String(Math.floor(Date.now()/1000)-120*86400));
+  if(action==='sync'){url.searchParams.set('start-date',String(Math.floor(Date.now()/1000)-120*86400));for(const id of con.selected_account_ids)url.searchParams.append('account',id);}else url.searchParams.set('balances-only','1');
   const response=await fetch(url.toString(),{headers:{Authorization:auth},redirect:'manual'});
   if(response.status>=300&&response.status<400)throw Error('Unexpected SimpleFIN redirect during sync');
   if(response.status===403)throw Error('SimpleFIN access expired or revoked. Reconnect.');
   if(!response.ok)throw Error('SimpleFIN sync failed (HTTP '+response.status+')');
   const data=await response.json();
   if(data.errors?.length)throw Error('SimpleFIN reported an account sync issue. Check the linked bank.');
+  const available=(data.accounts||[]).filter((a:any)=>!a.currency||a.currency==='USD').map((a:any)=>({id:String(a.id),name:a.name,organization:a.org?.name||a.org?.domain||'',currency:a.currency}));
+  if(action==='accounts')return Response.json({accounts:available,selected_account_ids:con.selected_account_ids||[]});
+  if(action==='select_accounts'){
+   const ids=body.account_ids;
+   if(!Array.isArray(ids)||ids.some((id:any)=>typeof id!=='string'||!available.some((a:any)=>a.id===id)))throw Error('Invalid account selection');
+   await svc.entities.SimpleFinCredential.update(con.id,{selected_account_ids:[...new Set(ids)]});
+   return Response.json({ok:true});
+  }
   const old=rows(await svc.entities.BankTransaction.list('-created_date',5000));
   const existing=new Map(old.map((t:any)=>[t.plaid_transaction_id,t]));
   let added=0,updated=0,unchanged=0,remaining=0;
   const maxWrites=60;
   for(const account of data.accounts||[]){
-   if(account.currency&&account.currency!=='USD')continue;
+   if(!con.selected_account_ids.includes(String(account.id))||account.currency&&account.currency!=='USD')continue;
    for(const t of account.transactions||[]){
     const key='simplefin:'+String(account.id)+':'+String(t.id);
     const amount=-Number(t.amount||0); // SimpleFIN positive = money entering account; expenses are negative bank movements.
