@@ -1,3 +1,4 @@
+import { expenseAccountKind } from '../../base44/shared/expenseCategory.ts';
 import React, { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
@@ -26,6 +27,7 @@ const CATEGORIES = [
   { value: "marketing", label: "Marketing" },
   { value: "insurance", label: "Insurance" },
   { value: "taxes", label: "Taxes & Fees" },
+  { value: "warranty_repair", label: "Warranty Repair" },
   { value: "other", label: "Other" },
 ];
 
@@ -59,7 +61,7 @@ export default function Expenses() {
     if (params.get("new") !== "1") return;
     params.delete("new");
     window.history.replaceState({}, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
-    setEditing(null); setForm({ ...emptyExpense, paid_from_account_id: defaultAccount("other")?.id || "", expense_number: `EXP-${Date.now().toString().slice(-6)}` }); setDialogOpen(true);
+    setEditing(null); setForm({ ...emptyExpense, paid_from_account_id: "", expense_number: `EXP-${Date.now().toString().slice(-6)}` }); setDialogOpen(true);
   }, []);
 
 
@@ -119,7 +121,7 @@ export default function Expenses() {
   });
 
   const {data:virtualAccounts=[]}=useQuery({queryKey:["virtualAccounts"],queryFn:()=>base44.entities.VirtualAccount.list("-created_date",100)});
-  const defaultAccount=category=>virtualAccounts.find(a=>a.kind===(category==="parts_cogs"?"reserve":"operating")&&a.active!==false);
+  const defaultAccount=category=>virtualAccounts.find(a=>a.kind===expenseAccountKind(category)&&a.active!==false);
   const accountLabel=a=>a.kind==="equity"?"Distributions":a.name;
   const { data: purchaseOrders = [] } = useQuery({
     queryKey: ["purchaseOrders"],
@@ -198,13 +200,13 @@ export default function Expenses() {
       notes: noteParts.join(" | "),
       source: "purchase_order",
       po_id: po.id,
-      paid_from_account_id: defaultAccount("parts_cogs")?.id || "",
+      paid_from_account_id: "",
     });
   };
 
   const openNew = () => {
     setEditing(null);
-    setForm({ ...emptyExpense, paid_from_account_id: defaultAccount("other")?.id || "", expense_number: `EXP-${Date.now().toString().slice(-6)}` });
+    setForm({ ...emptyExpense, paid_from_account_id: "", expense_number: `EXP-${Date.now().toString().slice(-6)}` });
     setDialogOpen(true);
   };
   const openEdit = (e) => { setEditing(e); setForm({ ...e, amount:e.tax_included_in_amount===false?Number(e.amount||0):Math.max(0,Number(e.amount||0)-Number(e.tax_amount||0)), tax_included_in_amount:false }); setDialogOpen(true); };
@@ -395,7 +397,7 @@ export default function Expenses() {
               <div><Label>Vendor</Label><Input value={form.vendor || ""} onChange={e => setForm({ ...form, vendor: e.target.value })} /></div>
               <div>
                 <Label>Category</Label>
-                <Select value={form.category} onValueChange={v => setForm({ ...form, category: v, paid_from_account_id: !editing && (!form.paid_from_account_id || form.paid_from_account_id===defaultAccount(form.category)?.id) ? (defaultAccount(v)?.id||"") : form.paid_from_account_id })}>
+                <Select value={form.category} onValueChange={v => setForm({ ...form, category: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{CATEGORIES.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
                 </Select>
@@ -417,9 +419,9 @@ export default function Expenses() {
             </div>
             <div>
               <Label>Paid From Account</Label>
-              <Select value={form.paid_from_account_id || defaultAccount(form.category)?.id || ""} onValueChange={v=>setForm({...form,paid_from_account_id:v})}>
+              <Select value={form.paid_from_account_id || "auto"} onValueChange={v=>setForm({...form,paid_from_account_id:v==="auto"?"":v})}>
                 <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
-                <SelectContent>{virtualAccounts.filter(a=>a.active!==false).map(a=><SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>)}</SelectContent>
+                <SelectContent><SelectItem value="auto">Category default · {defaultAccount(form.category)?.name || "Unassigned"}</SelectItem>{virtualAccounts.filter(a=>a.active!==false).map(a=><SelectItem key={a.id} value={a.id}>{accountLabel(a)}</SelectItem>)}</SelectContent>
               </Select>
               <p className="text-xs text-slate-500 mt-1">Debits the selected virtual account. No bank transfer occurs.</p>
             </div>

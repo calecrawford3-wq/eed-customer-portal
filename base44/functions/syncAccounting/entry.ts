@@ -1,3 +1,4 @@
+import { allRecords, reconcileOne } from '../../shared/expensePosting.ts';
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 const START='2026-11-18T08:08:00.000Z';
@@ -147,27 +148,12 @@ export default async function(req:Request){
   const amount=Math.round(Number(order.subtotal_cents||0)+Number(order.shipping_cents||0)+Number(order.tax_cents||0));
   await postManual('manual-website-order:'+order.id,amount,at,'Verified manual website order · '+(order.order_number||''),'manual_website_payment',order.id);
  }
- const expenses=list(await e.Expense.list('-date',500));
+ const [expenses,expenseLedger]=await Promise.all([allRecords(e.Expense),allRecords(e.VirtualLedgerEntry,{source_type:'expense'})]);
  for(const x of expenses){
-  const historical=typeof x.date==='string'&&x.date.slice(0,10)<'2026-11-18';
-  const at=x.created_date||x.date;
-  if(!historical&&(!at||new Date(at).getTime()<new Date(START).getTime()))continue;
-  const cents=Math.round((Number(x.amount||0)+(x.tax_included_in_amount===false?Number(x.tax_amount||0):0))*100);
-  if(cents<=0&&!historical)continue;
-  const acct=(x.paid_from_account_id?accounts.find((a:any)=>a.id===x.paid_from_account_id):null)||(x.category==='parts_cogs'?byKind('reserve'):byKind('operating'));
-  if(!acct&&!historical)continue;
-  const key='expense:'+x.id;
-  const old=ledger.filter((l:any)=>l.source_type==='expense'&&l.source_id===x.id);
-  const netByAccount=new Map<string,number>();
-  for(const l of old)netByAccount.set(l.account_id,(netByAccount.get(l.account_id)||0)+Number(l.amount_cents||0));
-  const desired=new Map<string,number>(historical?[]:[[acct.id,-cents]]);
-  const affected=new Set([...netByAccount.keys(),...desired.keys()]);
-  for(const accountId of affected){
-   const difference=(desired.get(accountId)||0)-(netByAccount.get(accountId)||0);
-   if(!difference)continue;
-   const revisionKey=key+':reconcile:'+accountId+':'+(desired.get(accountId)||0)+':'+(netByAccount.get(accountId)||0);
-   await entry(revisionKey,accountId,difference,'Expense reconciliation: '+(x.description||''),'expense',x.id,new Date().toISOString());
-  }
+  try {
+   const changes=await reconcileOne(e,x,accounts,expenseLedger);
+   for(const change of changes){ balances.set(change.account_id,(balances.get(change.account_id)||0)+change.amount_cents); posted++; }
+  } catch(error){ errors.push('Expense '+x.id+': '+String(error?.message||error)); }
  }
  // Reconcile only explicitly funded job reserves; never infer that invoice retail
  // parts revenue equals cash reserved or that an unlinked PO is complete.

@@ -5,7 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Select,SelectTrigger,SelectValue,SelectContent,SelectItem} from "@/components/ui/select";
 import {toast} from "sonner";
-const categories=["parts_cogs","supplies","tools_equipment","shipping","utilities","rent","labor","marketing","insurance","taxes","other"];
+const categories=["parts_cogs","supplies","tools_equipment","shipping","utilities","rent","labor","marketing","insurance","taxes","warranty_repair","other"];
 const invoke=async(name,body)=>{try{const r=await base44.functions.invoke(name,body);const d=r.data||r;if(d.error)throw Error(d.error);return d;}catch(e){throw Error(e?.response?.data?.error||e?.data?.error||e?.message||"Bank request failed");}};
 function BankOwnerDraw({transaction, accounts, ledger, busy, reconcile}) {
  const [accountId, setAccountId] = useState("");
@@ -48,7 +48,7 @@ export default function BankFeed({expenses=[], accounts=[], ledger=[]}){
  const overdue=visible.filter(t=>t.status==="review"&&t.amount>0&&!t.pending&&t.date&&Date.now()-Date.parse(t.date+"T00:00:00")>=Number(days)*86400000);
  const review=visible.filter(t=>["review","pending_po"].includes(t.status)&&t.amount>0&&!t.pending);
  const linked=visible.filter(t=>["matched","ignored","owner_draw"].includes(t.status));
- const reconcile=(transaction_id,action,extra={})=>run(async()=>{const r=await invoke("reviewBankPurchase",{transaction_id,action,...extra});if(r.status==="owner_draw"){toast.success("Owner draw recorded in Distributions");return;}toast.success(r.status==="pending_po"?"Linked PO; awaiting receipt":"Bank transaction reviewed");});
+ const reconcile=(transaction_id,action,extra={})=>run(async()=>{const r=await invoke("reviewBankPurchase",{transaction_id,action,...extra});if(r.expense_id) await invoke("reconcileExpenseAccount",{expense_id:r.expense_id});if(r.status==="owner_draw"){toast.success("Owner draw recorded in Distributions");return;}toast.success(r.status==="pending_po"?"Linked PO; awaiting receipt":"Bank transaction reviewed");});
  return <div className="border rounded-xl p-4 space-y-4 bg-white">
  <div><h2 className="font-semibold text-lg">SimpleFIN Bank & Card Feed</h2><p className="text-sm text-slate-500">Read-only bank audit trail. Imported purchases are pending until matched to an expense or purchase order, or explicitly finalized. Importing never creates an expense.</p></div>
  <div className="flex flex-wrap gap-2"><a href="https://bridge.simplefin.org/simplefin/create" target="_blank" rel="noopener noreferrer" className="text-sm underline self-center">Generate a SimpleFIN setup token</a><Input type="password" autoComplete="off" className="max-w-sm" placeholder="Paste one-time SimpleFIN setup token" value={token} onChange={e=>setToken(e.target.value)}/><Button disabled={busy||!token.trim()} onClick={()=>run(async()=>{await invoke("simpleFinBank",{action:"connect",setup_token:token.trim()});setToken("");toast.success("SimpleFIN connected");})}>Connect</Button></div>

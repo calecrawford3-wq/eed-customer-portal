@@ -94,6 +94,7 @@
     "printed_check_id": {
       "type": "string"
     },
+    "posting_lock_until": {"type":"string"},
     "paid_from_account_id": {
       "type": "string",
       "description": "Virtual account used to fund this expense"
