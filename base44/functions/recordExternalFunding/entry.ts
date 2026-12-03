@@ -1,5 +1,7 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 
+import { postOwnerDraw } from '../../shared/ownerDraw.ts';
+
 const kinds=['owner_contribution','owner_loan','business_transfer','other','owner_draw'];
 const list=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
 
@@ -25,12 +27,11 @@ export default async function(req:Request){
  const existing=list(await entities.VirtualLedgerEntry.filter({transaction_key:key},'-created_date',1));
  if(existing.length)return Response.json({ok:true,duplicate:true,ledger_key:key});
  if(funding_type==='owner_draw'){
-  if(account.kind!=='equity')return Response.json({error:'Owner draws must use a Distributions account'},{status:400});
-  const entries=list(await entities.VirtualLedgerEntry.filter({account_id},'-created_date',5000));
-  if(entries.length>=5000)return Response.json({error:'Ledger requires reconciliation before recording draw'},{status:409});
-  const balance=entries.reduce((sum:number,x:any)=>sum+Number(x.amount_cents||0),0);
-  if(balance<cents)return Response.json({error:'Insufficient distribution balance. Transfer funds to Distributions first.'},{status:409});
-  await entities.VirtualLedgerEntry.create({transaction_key:key,account_id,amount_cents:-cents,occurred_at:funding_date+'T12:00:00.000Z',memo:'Owner draw'+(memo?' — '+String(memo).slice(0,200):'')+(reference?' · '+String(reference).slice(0,120):''),source_type:'owner_draw',source_id:request_id,created_by:user.email||user.id});
+  const draw = await postOwnerDraw(entities, {
+   account, cents, date: funding_date, key, sourceId: request_id, recordedBy: user.email || user.id,
+   memo: 'Owner draw' + (memo ? ' — ' + String(memo).slice(0,200) : '') + (reference ? ' · ' + String(reference).slice(0,120) : ''),
+  });
+  if (draw.error) return Response.json({error:draw.error},{status:draw.status});
   return Response.json({ok:true,ledger_key:key,amount_cents:-cents});
  }
  const funding=await entities.ExternalFunding.create({
