@@ -52,4 +52,3 @@ test("keep server revision with draft and handle discard, storage failure, expir
   assert.equal(saveStoredDraft("unavailable", { notes: { value: "" } }), false);
   window.localStorage = writable;
 });
-

@@ -13,4 +13,3 @@ export default function DocumentDraftStatus({ draft }) {
   if (!draft.status) return null;
   return <p role="status" className="mb-2 hidden text-sm text-slate-500 md:block print:hidden">{draft.status}</p>;
 }
-

@@ -103,4 +103,3 @@ test("existing explicit identity edit still runs ordinary manual update", async 
   });
   assert.equal(result.engine_serial_number, "updated-fake-engine");
 });
-

@@ -14,4 +14,3 @@ export default function ShopAutosaveStatus({ editor }) {
     </div>
   );
 }
-
