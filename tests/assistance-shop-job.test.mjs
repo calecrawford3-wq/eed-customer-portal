@@ -11,12 +11,13 @@ function load(path, requires = {}) {
   return exports;
 }
 function fixture() {
-  const app = { id: 'application', customer_id: 'customer', customer_engine_id: 'engine', build_id: 'build', offer_id: 'offer', application_number: 'EAF-TEST', status: 'approved', platform_id: 'platform' };
+  const app = { id: 'application', customer_id: 'customer', customer_engine_id: 'engine', build_id: 'build', offer_id: 'offer', application_number: 'EAF-2026-9999', status: 'approved', platform_id: 'platform' };
   const offer = { id: 'offer', application_id: app.id, customer_id: app.customer_id, customer_engine_id: '', build_id: '', status: 'viewed', line_items: [{ item_name: 'Gasket', part_id: 'p1', quantity: 2, unit_price: 150 }], payments: [] };
   const engine = { id: 'engine', customer_id: 'customer', platform_id: 'platform', engine_serial_number: 'TEST123' };
   const build = { id: 'build', build_number: app.application_number, customer_id: app.customer_id, customer_engine_id: engine.id, platform_id: engine.platform_id };
   const jobs = [];
   const builds = [build];
+  const estimates = [];
   const match = (row, q) => Object.entries(q).every(([key, v]) => key === '$or' ? v.some(clause => match(row, clause)) : v === null ? row[key] == null : v && typeof v === 'object' ? row[key] < v.$lt : row[key] === v);
   const table = rows => ({
     filter: async q => rows.filter(r => match(r, q)).map(r => structuredClone(r)),
@@ -37,7 +38,7 @@ function fixture() {
   });
   const svc = {
     EngineAssistanceApplication: table([app]), EngineAssistanceOffer: table([offer]),
-    CustomerEngine: table([engine]), EngineBuild: table(builds), Job: table(jobs),
+    CustomerEngine: table([engine]), EngineBuild: table(builds), Job: table(jobs), Estimate: table(estimates),
     Customer: table([{ id: 'customer', first_name: 'Fixture' }]),
     EngineAssistanceInternalLoan: table([]),
   };
@@ -55,7 +56,7 @@ function fixture() {
   const send = (data = {}, action = 'create_job') => admin(new Request('https://example.test', { method: 'POST', body: JSON.stringify({
     action, data: { offer_id: offer.id, application_id: app.id, ...data }
   }) }));
-  return { app, offer, engine, build, builds, jobs, sdk, send, m };
+  return { app, offer, engine, build, builds, jobs, estimates, sdk, send, m };
 }
 
 test('admin override links the existing build and creates one job without funding the offer', async () => {
@@ -71,6 +72,11 @@ test('admin override links the existing build and creates one job without fundin
   assert.equal(f.app.job_id, job_id);
   const job = f.jobs[0];
   assert.equal(job.stage, 'queued');
+  assert.equal(job.estimate_id, f.estimates[0].id);
+  assert.equal(f.estimates[0].total, 300);
+  assert.equal(f.estimates[0].status, 'draft');
+  assert.equal(f.estimates[0].public_access_token, undefined);
+  assert.deepEqual(f.estimates[0].payments, []);
   assert.equal(job.is_active, true);
   assert.equal(job.deposit_met, false);
   assert.equal(job.deposit_met_at, undefined);
@@ -104,6 +110,29 @@ test('a concurrent job creation claim does not create duplicate jobs', async () 
     f.m.ensureAssistanceJob(f.sdk, offer, 'Staff', { early: true })]);
   assert.equal(f.jobs.length, 1);
   assert.equal(f.offer.job_id, f.jobs[0].id);
+});
+
+test('an existing same-build estimate is linked instead of creating a duplicate', async () => {
+  const f = fixture();
+  f.estimates.push({ id: 'existing-estimate', estimate_number: 'EST-001', build_id: f.build.id, customer_id: f.app.customer_id, customer_engine_id: f.engine.id, status: 'draft' });
+  const response = await f.send({ authorized: true });
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(f.estimates.length, 1);
+  assert.equal(f.jobs[0].estimate_id, 'existing-estimate');
+});
+
+test('an earlier assistance job gets its estimate without leaving the shop queue', async () => {
+  const f = fixture();
+  const job = { id: 'current-job', build_id: f.build.id, customer_id: f.app.customer_id, customer_engine_id: f.engine.id,
+    stage: 'queued', is_active: true, deposit_met: false };
+  f.jobs.push(job);
+  f.offer.job_id = job.id;
+  const response = await f.send({ authorized: true });
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(f.estimates.length, 1);
+  assert.equal(job.estimate_id, f.estimates[0].id);
+  assert.equal(job.stage, 'queued');
+  assert.equal(job.deposit_met, false);
 });
 
 test('non-admin, draft, expired, mismatched or conflicting jobs cannot be opened', async () => {
