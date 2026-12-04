@@ -1,0 +1,17 @@
+{
+  "name": "DocumentPartCoverage",
+  "type": "object",
+  "properties": {
+    "document_key": { "type": "string", "description": "Estimate or invoice purchasing checklist key, independent of financial document fields." },
+    "covered": { "type": "array", "items": { "type": "object", "properties": {
+      "part_key": { "type": "string" }, "quantity": { "type": "number" }
+    }, "required": ["part_key", "quantity"] } }
+  },
+  "required": ["document_key", "covered"],
+  "rls": {
+    "read": {"user_condition": {"role": "admin"}},
+    "create": {"user_condition": {"role": "admin"}},
+    "update": {"user_condition": {"role": "admin"}},
+    "delete": {"user_condition": {"role": "admin"}}
+  }
+}
