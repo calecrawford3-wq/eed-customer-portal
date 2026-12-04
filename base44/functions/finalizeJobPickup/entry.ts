@@ -1,4 +1,5 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.38";
+import { computeOfferTotals } from "../../shared/engineAssistance.ts";
 import { reconcileJobFromEstimate } from "../../shared/jobLifecycle.ts";
 
 // Shared pickup/shipping finalization. Called from the Job Card "Move to
@@ -86,6 +87,12 @@ Deno.serve(async (req) => {
     const hasInvoice = invoices.length > 0;
     const invoiceSent = invoices.some(inv => inv.status !== "draft" && inv.status !== "void");
     const totalBalance = invoices.reduce((s, inv) => s + Math.max(0, Number(inv.balance_due ?? (Number(inv.total||0)-Number(inv.amount_paid||0)-Number(inv.applied_credits||0))) || 0), 0);
+    const assistanceOffers = build ? await base44.asServiceRole.entities.EngineAssistanceOffer.filter({ job_id: job.id, build_id: build.id }) : [];
+    const assistanceBalance = (assistanceOffers.items || assistanceOffers || [])
+      .filter(offer => offer.customer_id === job.customer_id)
+      .reduce((max, offer) => Math.max(max, computeOfferTotals(offer).balance_due), 0);
+    // An invoice and an assistance offer may describe the same balance.
+    const outstandingBalance = Math.max(totalBalance, assistanceBalance);
 
     // CHECK 2: Invoice exists and sent (unless deferred)
     if (!deferInvoiceReason) {
@@ -106,12 +113,12 @@ Deno.serve(async (req) => {
     }
 
     // CHECK 3: Balance settled (unless overridden)
-    if (!overrideReason && totalBalance > 0.01) {
+    if (!overrideReason && outstandingBalance > 0.01) {
       return Response.json({
         success: false,
         check: "balance_outstanding",
-        error: `Outstanding balance of $${totalBalance.toFixed(2)}. Record payment or use override.`,
-        balance: totalBalance,
+        error: `Outstanding balance of $${outstandingBalance.toFixed(2)}. Record payment or use override.`,
+        balance: outstandingBalance,
       }, { status: 409 });
     }
 
@@ -169,7 +176,7 @@ Deno.serve(async (req) => {
       try {
         await base44.asServiceRole.entities.Notification.create({
           title: "Pickup released with balance outstanding",
-          message: `Job ${job.job_number}: Engine released with outstanding balance of $${totalBalance.toFixed(2)}. Reason: ${overrideReason}`,
+          message: `Job ${job.job_number}: Engine released with outstanding balance of $${outstandingBalance.toFixed(2)}. Reason: ${overrideReason}`,
           type: "invoice_overdue",
           link_url: `/JobCard?id=${job.id}`,
           is_read: false,

@@ -92,6 +92,14 @@ export default function PurchaseOrderDetail() {
     enabled: !!sourceJobId,
   });
   const sourceJob = sourceJobs[0];
+  const fromAssistance = params.get("assistance_parts") === "1";
+  const { data: sourceOffers = [], isLoading: loadingAssistance } = useQuery({
+    queryKey: ["po-source-assistance-offer", sourceJobId, sourceJob?.build_id],
+    queryFn: () => base44.entities.EngineAssistanceOffer.filter({ job_id: sourceJob.id, build_id: sourceJob.build_id }),
+    enabled: !!(isNew && fromAssistance && sourceJob?.build_id),
+  });
+  const sourceOffer = sourceOffers.length === 1 && sourceOffers[0].customer_id === sourceJob?.customer_id ? sourceOffers[0] : null;
+
   useEffect(() => {
     if (isNew && sourceJob) setForm(f => ({ ...f, job_id: sourceJob.id, build_id: sourceJob.build_id || "" }));
   }, [isNew, sourceJob?.id, sourceJob?.build_id]);
@@ -117,7 +125,7 @@ export default function PurchaseOrderDetail() {
     enabled: !!sourceJob?.estimate_id,
   });
   useEffect(() => {
-    if (!isNew || !sourceJob || !parts.length || loadingJobReservations || prefilledJobRef.current === sourceJob.id) return;
+    if (!isNew || !sourceJob || !parts.length || (loadingJobReservations || (fromAssistance && loadingAssistance)) || prefilledJobRef.current === sourceJob.id) return;
     // Prefer actual inventory shortages. Before approval/reservation, use the estimate's parts.
     const shortageLines = jobReservations.filter(r => r.status !== "released" && Number(r.quantity_short) > 0)
       .map(r => ({ part_id: r.part_id, part_number: r.part_number, description: r.part_name, quantity: Number(r.quantity_short) }));
@@ -135,6 +143,21 @@ export default function PurchaseOrderDetail() {
       (est.line_items || []).forEach(collect);
       (est.addons || []).filter(a => a.selection_state === "preselected" || a.selection_state === "customer_selected").forEach(a => (a.line_items || []).forEach(collect));
     }
+    if (fromAssistance && sourceOffer && !sourceJob.estimate_id) {
+      for (const l of sourceOffer.line_items || []) {
+        const quantity = Number(l.quantity);
+        if (l.is_core_credit || l.core_id || !(quantity > 0)) continue;
+        if (l.is_kit && l.kit_components?.length) {
+          for (const c of l.kit_components) {
+            if (c.part_id && Number(c.quantity) > 0) estimateLines.push({
+              part_id: c.part_id, part_number: c.part_number, description: c.name, quantity: quantity * Number(c.quantity), unit_cost: c.unit_cost,
+            });
+          }
+        } else if (l.part_id) {
+          estimateLines.push({ part_id: l.part_id, part_number: l.part_number, description: l.item_name, quantity, unit_cost: l.unit_cost });
+        }
+      }
+    }
     const source = shortageLines.length ? shortageLines : (jobReservations.length ? [] : estimateLines);
     const grouped = new Map();
     source.forEach(l => {
@@ -146,16 +169,17 @@ export default function PurchaseOrderDetail() {
     const lines = [...grouped.values()].map(l => {
       const part = parts.find(p => p.id === l.part_id || (!!l.part_number && p.part_number === l.part_number));
       const quantity = l.quantity;
-      const unit_cost = Number(part?.unit_cost) || 0;
+      const unit_cost = Number(part?.unit_cost ?? l.unit_cost) || 0;
       return { ...emptyLine, part_id: part?.id || l.part_id || "", part_number: part?.supplier_part_number || l.part_number || "", description: part?.name || l.description || "", quantity, unit_cost, total: quantity * unit_cost };
     });
     // Wait until estimate data is loaded when no reservations exist.
     if (!jobReservations.length && sourceJob.estimate_id && !jobEstimates.length) return;
+    if (fromAssistance && !sourceOffer && !sourceJob.estimate_id) return;
     prefilledJobRef.current = sourceJob.id;
     if (!lines.length) return;
     const supplierIds = [...new Set(lines.map(l => parts.find(p => p.id === l.part_id)?.supplier_id).filter(Boolean))];
     setForm(f => ({ ...f, line_items: lines, supplier_id: supplierIds.length === 1 ? supplierIds[0] : f.supplier_id, subtotal: lines.reduce((sum, l) => sum + l.total, 0), total: lines.reduce((sum, l) => sum + l.total, 0) + (Number(f.shipping_cost) || 0) + (Number(f.tax_amount) || 0) }));
-  }, [isNew, sourceJob, parts, jobReservations, jobEstimates, loadingJobReservations]);
+  }, [isNew, sourceJob, parts, jobReservations, jobEstimates, loadingJobReservations, loadingAssistance, fromAssistance, sourceOffer]);
 
   const { data: kits = [] } = useQuery({
     queryKey: ["partKits"],
@@ -656,6 +680,7 @@ export default function PurchaseOrderDetail() {
         <Link to="/PurchaseOrders"><Button variant="outline" size="sm"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button></Link>
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-slate-900">{form.po_number}</h1>
+          {isNew && fromAssistance && <p className="text-sm text-amber-800">Review quoted quantities against stock and existing POs. Check the supplier before saving.</p>}
         </div>
         <Badge className={`${STATUS_STYLES[form.status]} border-0 capitalize`}>{form.status}</Badge>
         <Button variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-50" onClick={fillLowStockItems} disabled={!form.supplier_id}>
