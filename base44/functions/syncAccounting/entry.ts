@@ -1,4 +1,4 @@
-import { purchasingNeeds } from '../../shared/purchasingPriority.ts';
+import { purchasingCommitments, reserveFunding } from '../../shared/purchasingPriority.ts';
 import { allRecords, reconcileOne } from '../../shared/expensePosting.ts';
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
@@ -10,7 +10,7 @@ export default async function(req:Request){
  if(user?.role!=='admin')return Response.json({error:'Admin required'},{status:403});
  const e=sdk.asServiceRole.entities;
  const accounts=list(await e.VirtualAccount.list('-created_date',500));
- const ledger=list(await e.VirtualLedgerEntry.list('-created_date',5000));
+ const ledger=await allRecords(e.VirtualLedgerEntry);
  const rules=list(await e.AllocationRule.list('-created_date',500)).filter((r:any)=>r.enabled).sort((a:any,b:any)=>(a.priority||100)-(b.priority||100));
  const byKind=(kind:string)=>accounts.find((a:any)=>a.kind===kind&&a.active!==false);
  const clearing=byKind('clearing');if(!clearing)return Response.json({error:'Create Revenue Clearing first'},{status:409});
@@ -55,21 +55,20 @@ export default async function(req:Request){
   e.ManualPayment, e.Invoice, e.Estimate, e.Job, e.PurchaseOrder, e.Expense,
  ].map(entity => allRecords(entity)));
  let fundedPurchasing=0;
- async function reserveOpenPurchasing(paymentKey:string, paymentCents:number, at:string){
-  if(!purchasing || (balances.get(clearing.id)||0)<=0)return;
-  const needs=purchasingNeeds({jobs, estimates:estimateRecords, invoices:invoiceRecords, manualPayments:manualRecords,
-   pos, expenses, ledger, reserveId:purchasing.id, reserveBalance:balances.get(purchasing.id)||0, cutoff:cutoffMs, paymentKey});
-  for(const need of needs){
-   const amount=Math.min(need.cents,paymentCents,Math.max(0,balances.get(clearing.id)||0));
-   if(!amount)break;
-   const key='po-priority:'+paymentKey+':'+need.jobId;
-   if(keys.has(key+'-out')||keys.has(key+'-in'))continue;
-   await entry(key+'-out',clearing.id,-amount,'Set aside a sent PO for paid customer work','virtual_allocation',need.jobId,at,key);
-   await entry(key+'-in',purchasing.id,amount,'Purchasing reserve before monthly funding','purchasing_reserve',need.jobId,at,key);
-   fundedPurchasing+=amount;
-  }
+ async function reserveOpenPurchasing(reference:string,at:string){
+  if(!purchasing)return 0;
+  const commitments=purchasingCommitments(pos,expenses,ledger).total;
+  const amount=reserveFunding(commitments,balances.get(purchasing.id)||0,balances.get(clearing.id)||0);
+  if(!amount)return 0;
+  const key='sent-po-funding:'+reference;
+  if(keys.has(key+'-out')||keys.has(key+'-in'))return 0;
+  await entry(key+'-out',clearing.id,-amount,'Set aside revenue for sent POs','purchasing_commitment_funding',purchasing.id,at,key);
+  await entry(key+'-in',purchasing.id,amount,'Funding for sent purchase orders','purchasing_commitment_funding',clearing.id,at,key);
+  fundedPurchasing+=amount;
+  return amount;
  }
  async function allocateAvailable(prefix:string,at:string){
+  await reserveOpenPurchasing(prefix,at);
   if(!monthly.length)return;
   for(const r of monthly){
    const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -109,7 +108,8 @@ export default async function(req:Request){
    if(p.status!=='paid'||p.amount<=0)continue;
    const at=new Date(p.created*1000).toISOString(),key='stripe-payout:'+p.id;
    if(!keys.has(key)){await entry(key,clearing.id,p.amount,'Stripe payout marked paid (bank receipt not independently verified)','stripe_payout',p.id,at);
-    let remaining=p.amount;
+    const reserved=await reserveOpenPurchasing('stripe:'+p.id,at);
+    let remaining=Math.max(0,p.amount-reserved);
     for(const r of monthly.length?[]:rules){
      const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
      if(!dest||r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue; // needs verified job costs
@@ -131,8 +131,7 @@ export default async function(req:Request){
   if(!Number.isSafeInteger(cents)||cents<=0||!validDate(at)||keys.has(key))return;
   await entry(key,clearing.id,cents,memo,sourceType,sourceId,at);
   manualPosted++;
-  await reserveOpenPurchasing(key,cents,at);
-  if(monthly.length)await allocateAvailable('manual-allocation:'+key,at);
+  await allocateAvailable('manual-allocation:'+key,at);
  }
  for(const p of manualRecords){
   if(p.status!=='verified'||!validDate(p.received_at))continue;
@@ -171,7 +170,7 @@ export default async function(req:Request){
  for(const x of expenses){
   try {
    const changes=await reconcileOne(e,x,accounts,expenseLedger);
-   for(const change of changes){ balances.set(change.account_id,(balances.get(change.account_id)||0)+change.amount_cents); posted++; }
+   for(const change of changes){ ledger.push({...change,source_type:'expense',source_id:x.id}); balances.set(change.account_id,(balances.get(change.account_id)||0)+change.amount_cents); posted++; }
   } catch(error){ errors.push('Expense '+x.id+': '+String(error?.message||error)); }
  }
  // Reconcile only explicitly funded job reserves; never infer that invoice retail
@@ -212,7 +211,8 @@ export default async function(req:Request){
    await entry(key+'-out',purchasing.id,-cents,'Final PO cost reconciliation · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    await entry(key+'-in',clearing.id,cents,'Released purchasing surplus · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    released+=cents;
-   let remaining=cents;
+   const reserved=await reserveOpenPurchasing('released:'+key,at);
+   let remaining=Math.max(0,cents-reserved);
    for(const r of monthly.length?[]:rules){
     if(r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue;
     const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -224,6 +224,10 @@ export default async function(req:Request){
    if(monthly.length)await allocateAvailable('release-allocation:'+key,at);
   }
  }
- if(monthly.length)await allocateAvailable('periodic-target:'+new Date().toISOString().slice(0,13),new Date().toISOString());
- return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Matched sent POs can reserve verified manual receipts before monthly funding. Stripe payouts still require customer-level matching.'});
+ const at=new Date().toISOString();
+ const snapshot=purchasingCommitments(pos,expenses,ledger);
+ const periodic='periodic-target:'+at.slice(0,13);
+ await reserveOpenPurchasing(periodic+':'+snapshot.total+':'+(purchasing?balances.get(purchasing.id)||0:0)+':'+(balances.get(clearing.id)||0),at);
+ if(monthly.length)await allocateAvailable(periodic,at);
+ return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,open_po_commitments_cents:snapshot.total,purchasing_available_cents:(purchasing?balances.get(purchasing.id)||0:0)-snapshot.total,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Sent POs use the Purchasing Reserve before monthly funding. Any unfunded commitment remains visible; no bank transfers occur.'});
 }
