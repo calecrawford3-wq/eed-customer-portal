@@ -5,6 +5,7 @@ const safeContent = new Set([
   "discount_type", "discount_value", "discount_amount", "shipping_cost", "pricing_allowance_rate",
   "pricing_allowance_amount", "tax_rate", "tax_amount", "subtotal", "total", "notes", "internal_notes",
   "deposit_required", "deposit_type", "deposit_amount", "deposit_percent", "balance_due",
+  "addon_items", "addons", "initial_findings", "discount_reason",
 ]);
 const emptyText = ["public_access_token", "guest_payment_token", "stripe_checkout_url", "stripe_conversion_claim", "comparison_public_token", "invoice_id", "estimate_id", "build_id", "combined_parent_id"];
 const emptyNumbers = ["amount_paid", "applied_credits"];
@@ -34,8 +35,15 @@ export function buildSharedDocumentWrite({ kind, id, baseline, current, revision
   for (const key of emptyText) query[key] = { $in: [null, ""] };
   for (const key of emptyNumbers) query[key] = { $in: [null, 0] };
   for (const key of falseFlags) query[key] = { $in: [null, false] };
-  for (const key of ["payments", "member_invoice_ids"]) query[key] = { $in: [null, []] };
-  for (const [key, change] of entries) query[key] = Object.hasOwn(change, "before") ? change.before : null;
+  query.$and = ["payments", "member_invoice_ids"].map(key => ({
+    $or: [{ [key]: null }, { [key]: { $size: 0 } }],
+  }));
+  for (const [key, change] of entries) {
+    // An unwrapped array is query shorthand for "any listed values".
+    // Request exact comparison for line arrays and structured content.
+    query[key] = change.before && typeof change.before === "object"
+      ? { $eq: change.before } : change.before ?? null;
+  }
   return { query, patch: Object.fromEntries(entries.map(([key, change]) => [key, change.value])) };
 }
 

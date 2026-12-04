@@ -88,7 +88,10 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
     if (entry?.blocked) return;
     const before = JSON.parse(baselineRef.current);
     const changed = JSON.stringify(form) !== baselineRef.current;
-    if (!changed) return;
+    if (!changed) {
+      setStatus(value => value === "Draft saved to portal" ? value : "");
+      return;
+    }
     const fallback = recovered ? "Draft saved only on this device; use Save to share"
       : entry?.written ? "Some changes need Save" : "Device draft could not be saved";
     if (!sharedEnabled(before)) { setStatus(fallback); return; }
@@ -106,7 +109,9 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
         const result = await persistSharedDocumentDraft(entity, write);
         if (active.current !== entry || entry.epoch !== epoch) return;
         if (result.conflict) {
-          entry.sharedBlocked = "Draft changed elsewhere. Your edits are on this device; reopen and review the latest version before saving.";
+          entry.sharedBlocked = recovered
+            ? "Draft changed elsewhere. Edits are on this device; reopen and review before saving."
+            : "Draft changed elsewhere. Copy your edits before reopening the latest version.";
           setStatus(entry.sharedBlocked);
           return;
         }
@@ -119,7 +124,9 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
         bumpRevision(x => x + 1);
       } catch {
         if (active.current !== entry || entry.epoch !== epoch) return;
-        entry.sharedBlocked = "Could not confirm the portal save. Draft saved only on this device if device recovery is available.";
+        entry.sharedBlocked = recovered
+          ? "Could not confirm the portal save. Draft saved only on this device."
+          : "Could not confirm the portal save. Keep this page open and try Save.";
         setStatus(entry.sharedBlocked);
       } finally { entry.inFlight = false; }
     }, 650);

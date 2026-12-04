@@ -16,6 +16,8 @@ test('both document types write only the changed content using native record, or
     assert.equal(result.query.updated_date, 'rev1');
     assert.equal(result.query.notes, 'Original');
     assert.equal(result.query.total, null);
+    const lines = write({ line_items: ['new'] }, kind, { ...base, line_items: [] });
+    assert.deepEqual(lines.query.line_items, { $eq: [] });
   }
 });
 test('new documents, previously published documents, paid/credit/linked records and sensitive edits are excluded', () => {
@@ -42,9 +44,17 @@ function memoryEntity(initial) {
   return {
     get: async () => ({ ...row }),
     updateMany: async (predicates, { $set }) => {
-      const matched = Object.entries(predicates).every(([key, pred]) => pred?.$in
-        ? pred.$in.some(item => item === null ? row[key] == null : valuesEqual(item, row[key]))
-        : valuesEqual(pred, row[key]));
+      function match(query) {
+        return Object.entries(query).every(([key, pred]) => {
+          if (key === '$and') return pred.every(match);
+          if (key === '$or') return pred.some(match);
+          if (pred?.$in) return pred.$in.some(item => item === null ? row[key] == null : valuesEqual(item, row[key]));
+          if (pred && '$size' in Object(pred)) return row[key]?.length === pred.$size;
+          if (pred && '$eq' in Object(pred)) return valuesEqual(pred.$eq, row[key]);
+          return pred === null ? row[key] == null : valuesEqual(pred, row[key]);
+        });
+      }
+      const matched = match(predicates);
       if (!matched) return { updated: 0 };
       row = { ...row, ...$set, updated_date: 'rev2' };
       return { updated: 1 };
@@ -56,7 +66,7 @@ test('issue, token creation and concurrent edit win over any stale autosave, wit
   for (const change of [
     { status: 'sent' }, { status: 'approved' }, { status: 'paid' },
     { public_access_token: 'public' }, { guest_payment_token: 'guest' },
-    { updated_date: 'another-editor' }, { notes: 'Their edit' },
+    { updated_date: 'another-editor' }, { notes: 'Their edit' }, { payments: [{ amount: 5 }] },
   ]) {
     const latest = { ...base, ...change };
     const entity = memoryEntity(latest);
