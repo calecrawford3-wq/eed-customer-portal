@@ -1,4 +1,7 @@
 import React, { useState, useRef } from "react";
+import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
+import { BUILD_AUTOSAVE_FIELDS, BUILD_SAVE_FIELDS } from "@/lib/shopRecordAutosave";
+import ShopAutosaveStatus from "@/components/builds/ShopAutosaveStatus";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +11,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Wrench, Save, Printer, Tag } from "lucide-react";
 import { toast } from "sonner";
-import BarcodeVerifyModal from "@/components/engines/BarcodeVerifyModal";
 import ReprintLabelModal from "@/components/engines/ReprintLabelModal";
 import PrintableBuildSheet from "@/components/PrintableBuildSheet";
 import BuildDetailsTab from "@/components/builds/BuildDetailsTab";
@@ -31,12 +33,15 @@ const SPEC_TYPES = [
 ];
 
 // Consolidated build editor — embeds the full build sheet (details, cam, valve
-// lash, internal measurements, specs, timeline, dyno) with barcode-verified
-// saving and printing, so the user never leaves the Job Card.
-export default function JobBuildTab({ job, build, platform, customer, customers, platforms }) {
+// lash, internal measurements, specs, timeline, dyno) with shared
+// autosave and printing, so the user never leaves the Job Card.
+export default function JobBuildTab(props) {
+  const linked = props.job?.build_id && props.build?.id === props.job.build_id ? props.build : null;
+  return <JobBuildEditor key={`${props.job?.id}:${linked?.id || ""}`} {...props} build={linked} />;
+}
+
+function JobBuildEditor({ job, build, platform, customer, customers, platforms }) {
   const qc = useQueryClient();
-  const [localChanges, setLocalChanges] = useState(/** @type {Record<string, any>} */ ({}));
-  const [showBarcodeVerify, setShowBarcodeVerify] = useState(false);
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [showTagModal, setShowTagModal] = useState(false);
   const [showLinkBuild, setShowLinkBuild] = useState(false);
@@ -90,6 +95,26 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
     finally{setCreatingBuild(false);}
   };
 
+  const editor = useShopRecordAutosave({
+    entity: base44.entities.EngineBuild, record: build, kind: "job-build",
+    autoFields: BUILD_AUTOSAVE_FIELDS, allowedFields: BUILD_SAVE_FIELDS, relation: { },
+    authorize: async () => {
+      const linked = await base44.entities.Job.get(job.id);
+      if (linked?.id !== job.id || linked.build_id !== build?.id) {
+        throw new Error("This job's linked build changed. Reopen the build sheet before saving.");
+      }
+    },
+    onCommitted: (saved, manual) => {
+      qc.setQueryData(["job-linked", "EngineBuild", build.id], saved);
+      qc.setQueryData(["build", build.id], [saved]);
+      qc.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", build.id] });
+      qc.invalidateQueries({ queryKey: ["build", build.id] });
+      if (manual) base44.functions.invoke("syncBuildComponentSpecs", { build_id: build.id, job_id: job.id })
+        .then(() => qc.invalidateQueries({ queryKey: ["component-spec-sheets"] }))
+        .catch(() => toast.warning("Build saved. Component history sync needs a retry."));
+    },
+  });
+
   if (!build) {
     return (
       <Card className="border-0 shadow-sm">
@@ -109,41 +134,16 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
     );
   }
 
-  // --- State management (same pattern as BuildDetail) ---
-  const effectiveSpecSheetId = localChanges.spec_sheet_id ?? build.spec_sheet_id;
-  const specSheet = specSheets.find(s => s.id === effectiveSpecSheetId);
-
-  const handleChange = (field, value) => setLocalChanges(prev => ({ ...prev, [field]: value }));
-  const getValue = (field) => localChanges[field] !== undefined ? localChanges[field] : build[field] || "";
-
-  const handleValveLashChange = (type, valve, value) => {
-    const fieldName = type === "intake" ? "valve_lash_intake" : "valve_lash_exhaust";
-    const current = localChanges[fieldName] || build[fieldName] || {};
-    setLocalChanges(prev => ({ ...prev, [fieldName]: { ...current, [valve]: value } }));
-  };
-  const getValveLash = (type, valve) => {
-    const fieldName = type === "intake" ? "valve_lash_intake" : "valve_lash_exhaust";
-    const data = localChanges[fieldName] || build[fieldName] || {};
-    return data[valve] || "";
-  };
-
-  const handleInternalChange = (field, value) => {
-    const current = localChanges.internal_measurements || build.internal_measurements || {};
-    setLocalChanges(prev => ({ ...prev, internal_measurements: { ...current, [field]: value } }));
-  };
-  const getInternalValue = (field) => {
-    const data = localChanges.internal_measurements || build.internal_measurements || {};
-    return data[field] || "";
-  };
-
-  const handleCamChange = (field, value) => {
-    const current = localChanges.cam_info || build.cam_info || {};
-    setLocalChanges(prev => ({ ...prev, cam_info: { ...current, [field]: value } }));
-  };
-  const getCamValue = (field) => {
-    const data = localChanges.cam_info || build.cam_info || {};
-    return data[field] !== undefined ? data[field] : (build.cam_info?.[field] ?? "");
-  };
+  const specSheet = specSheets.find(s => s.id === editor.value("spec_sheet_id"));
+  const handleChange = editor.setField;
+  const getValue = editor.value;
+  const lashField = (type, valve) => `valve_lash_${type}.${valve}`;
+  const handleValveLashChange = (type, valve, value) => editor.setField(lashField(type, valve), value);
+  const getValveLash = (type, valve) => editor.value(lashField(type, valve));
+  const handleInternalChange = (field, value) => editor.setField(`internal_measurements.${field}`, value);
+  const getInternalValue = field => editor.value(`internal_measurements.${field}`);
+  const handleCamChange = (field, value) => editor.setField(`cam_info.${field}`, value);
+  const getCamValue = field => editor.value(`cam_info.${field}`);
 
   // Centerline calculations
   const stockIntakeCenterline = specSheet?.specs?.camshaft?.intake_centerline ?? null;
@@ -176,30 +176,6 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
   const availableSpecsForEdit = specSheets.filter(s => s.platform_id === getValue("platform_id") && s.is_current);
   const getSpecTypeLabel = (type) => SPEC_TYPES.find(t => t.value === type)?.label || type;
 
-  const hasChanges = Object.keys(localChanges).length > 0;
-
-  const handleSave = () => setShowBarcodeVerify(true);
-  const handleVerified = async () => {
-    try {
-      await base44.entities.EngineBuild.update(build.id, localChanges);
-      try { await base44.functions.invoke("syncBuildComponentSpecs", { build_id: build.id, job_id: job.id }); } catch (e) { console.warn("Component spec sync needs retry:", e); }
-      qc.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", build.id] });
-      qc.invalidateQueries({ queryKey: ["component-spec-sheets"] });
-      qc.invalidateQueries({ queryKey: ["build", build.id] });
-      setLocalChanges({});
-      toast.success("Build updated");
-    } catch (e) {
-      toast.error("Failed to save: " + (e.message || e));
-    }
-  };
-
-  const engineInfo = {
-    serial: build.engine_serial_number,
-    eedId: build.eed_id,
-    customerName: customer ? `${customer.first_name} ${customer.last_name}` : build.customer_name,
-    platformName: platform ? `${platform.manufacturer} ${platform.name}` : "",
-  };
-
   const doPrint = () => {
     const printContent = printRef.current;
     const printWindow = window.open('', '_blank');
@@ -226,8 +202,8 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
               {build.picked_up && <Badge className="bg-slate-100 text-slate-600 border-0">Picked Up</Badge>}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              {hasChanges && (
-                <Button size="sm" className="bg-[#e20404] hover:bg-[#c00303]" onClick={handleSave}>
+              {editor.needsManualSave && (
+                <Button size="sm" className="bg-[#e20404] hover:bg-[#c00303]" disabled={editor.isSaving} onClick={() => editor.save(true)}>
                   <Save className="w-3.5 h-3.5 mr-1" /> Save Changes
                 </Button>
               )}
@@ -244,6 +220,8 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
           </div>
         </CardContent>
       </Card>
+
+      <ShopAutosaveStatus editor={editor} />
 
       {/* Sub-tabs — full build editor */}
       <Tabs defaultValue="details">
@@ -333,17 +311,6 @@ export default function JobBuildTab({ job, build, platform, customer, customers,
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Barcode verification for save */}
-      <BarcodeVerifyModal
-        open={showBarcodeVerify}
-        onClose={() => setShowBarcodeVerify(false)}
-        expectedSerial={build.engine_serial_number}
-        engineInfo={engineInfo}
-        title="Verify Engine Before Saving"
-        description="Scan the barcode on the engine label to confirm you are editing the correct engine before saving changes."
-        onVerified={() => { setShowBarcodeVerify(false); handleVerified(); }}
-      />
 
       {/* Engine tag reprint */}
       <ReprintLabelModal

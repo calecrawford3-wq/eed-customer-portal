@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
+import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
+import { BUILD_AUTOSAVE_FIELDS, BUILD_SAVE_FIELDS } from "@/lib/shopRecordAutosave";
+import ShopAutosaveStatus from "@/components/builds/ShopAutosaveStatus";
 import { base44 } from "@/api/base44Client";
 import { syncCustomerEngineStage } from "@/lib/syncCustomerEngineStage";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Save,
@@ -57,22 +60,20 @@ const SPEC_TYPES = [
 ];
 
 export default function BuildDetail() {
+  const [params] = useSearchParams();
+  const buildId = params.get("id");
+  return <BuildDetailEditor key={buildId ?? ""} buildId={buildId} />;
+}
+
+function BuildDetailEditor({ buildId }) {
   const navigate = useNavigate();
-  const [buildId, setBuildId] = useState(null);
-  const [localChanges, setLocalChanges] = useState(/** @type {Record<string, any>} */ ({}));
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showBarcodeVerify, setShowBarcodeVerify] = useState(false);
   const [showPickupScan, setShowPickupScan] = useState(false);
   const [showTagModal, setShowTagModal] = useState(false);
   const printRef = useRef(null);
 
   const queryClient = useQueryClient();
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setBuildId(params.get("id"));
-  }, []);
 
   const { data: buildData, isLoading } = useQuery({
     queryKey: ["build", buildId],
@@ -116,7 +117,7 @@ export default function BuildDetail() {
     enabled: !!buildId,
   });
 
-  const build = buildData?.[0];
+  const build = buildData?.[0]?.id === buildId ? buildData[0] : null;
 
   // Prior build of the same engine for historical measurement reference
   const { data: priorBuildData } = useQuery({
@@ -146,21 +147,22 @@ export default function BuildDetail() {
     valve_lash_intake: componentHeadSpec.last_valve_lash_intake || {},
     valve_lash_exhaust: componentHeadSpec.last_valve_lash_exhaust || {},
   } : priorBuild;
-  const effectivePlatformId = localChanges.platform_id ?? build?.platform_id;
-  const effectiveSpecSheetId = localChanges.spec_sheet_id ?? build?.spec_sheet_id;
-  const platform = platforms.find(p => p.id === effectivePlatformId);
-  const specSheet = specSheets.find(s => s.id === effectiveSpecSheetId);
-  const linkedCustomer = customers.find(c => c.id === (build?.customer_id || localChanges.customer_id));
-
-  const updateMutation = useMutation({
-    mutationFn: /** @param {Record<string, any>} data */ (data) => base44.entities.EngineBuild.update(buildId, data),
-    onSuccess: async () => {
-      try { await base44.functions.invoke("syncBuildComponentSpecs", { build_id: buildId }); } catch (e) { console.warn("Component spec sync needs retry:", e); }
+  const editor = useShopRecordAutosave({
+    entity: base44.entities.EngineBuild, record: build, kind: "build",
+    autoFields: BUILD_AUTOSAVE_FIELDS, allowedFields: BUILD_SAVE_FIELDS,
+    onCommitted: (saved, manual) => {
+      queryClient.setQueryData(["build", buildId], [saved]);
+      queryClient.setQueryData(["job-linked", "EngineBuild", buildId], saved);
       queryClient.invalidateQueries({ queryKey: ["build", buildId] });
-      queryClient.invalidateQueries({ queryKey: ["component-spec-sheets"] });
-      setLocalChanges({});
+      queryClient.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", buildId] });
+      if (manual) base44.functions.invoke("syncBuildComponentSpecs", { build_id: buildId })
+        .then(() => queryClient.invalidateQueries({ queryKey: ["component-spec-sheets"] }))
+        .catch(() => toast.warning("Build saved. Component history sync needs a retry."));
     },
   });
+  const platform = platforms.find(p => p.id === editor.value("platform_id"));
+  const specSheet = specSheets.find(s => s.id === editor.value("spec_sheet_id"));
+  const linkedCustomer = customers.find(c => c.id === editor.value("customer_id"));
 
   const deleteMutation = useMutation({
     mutationFn: () => base44.entities.EngineBuild.delete(buildId),
@@ -171,15 +173,6 @@ export default function BuildDetail() {
     },
     onError: (err) => toast.error(err.message || "Failed to delete build"),
   });
-
-  const handleSave = () => {
-    if (Object.keys(localChanges).length === 0) return;
-    setShowBarcodeVerify(true);
-  };
-
-  const handleVerified = () => {
-    updateMutation.mutate(localChanges);
-  };
 
   const handlePickupVerified = () => {
     const now = new Date().toISOString();
@@ -217,54 +210,15 @@ export default function BuildDetail() {
     platformName: platform ? `${platform.manufacturer} ${platform.name}` : "",
   } : null;
 
-  const handleChange = (field, value) => {
-    setLocalChanges(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleValveLashChange = (type, valve, value) => {
-    const fieldName = type === "intake" ? "valve_lash_intake" : "valve_lash_exhaust";
-    const current = localChanges[fieldName] || build?.[fieldName] || {};
-    setLocalChanges(prev => ({
-      ...prev,
-      [fieldName]: { ...current, [valve]: value }
-    }));
-  };
-
-  const getValue = (field) => {
-    return localChanges[field] !== undefined ? localChanges[field] : build?.[field] || "";
-  };
-
-  const getValveLash = (type, valve) => {
-    const fieldName = type === "intake" ? "valve_lash_intake" : "valve_lash_exhaust";
-    const data = localChanges[fieldName] || build?.[fieldName] || {};
-    return data[valve] || "";
-  };
-
-  const handleInternalChange = (field, value) => {
-    const current = localChanges.internal_measurements || build?.internal_measurements || {};
-    setLocalChanges(prev => ({
-      ...prev,
-      internal_measurements: { ...current, [field]: value }
-    }));
-  };
-
-  const getInternalValue = (field) => {
-    const data = localChanges.internal_measurements || build?.internal_measurements || {};
-    return data[field] || "";
-  };
-
-  const handleCamChange = (field, value) => {
-    const current = localChanges.cam_info || build?.cam_info || {};
-    setLocalChanges(prev => ({
-      ...prev,
-      cam_info: { ...current, [field]: value }
-    }));
-  };
-
-  const getCamValue = (field) => {
-    const data = localChanges.cam_info || build?.cam_info || {};
-    return data[field] !== undefined ? data[field] : (build?.cam_info?.[field] ?? "");
-  };
+  const handleChange = editor.setField;
+  const getValue = editor.value;
+  const lashField = (type, valve) => `valve_lash_${type}.${valve}`;
+  const handleValveLashChange = (type, valve, value) => editor.setField(lashField(type, valve), value);
+  const getValveLash = (type, valve) => editor.value(lashField(type, valve));
+  const handleInternalChange = (field, value) => editor.setField(`internal_measurements.${field}`, value);
+  const getInternalValue = field => editor.value(`internal_measurements.${field}`);
+  const handleCamChange = (field, value) => editor.setField(`cam_info.${field}`, value);
+  const getCamValue = field => editor.value(`cam_info.${field}`);
 
   // Stock centerlines from the linked spec sheet
   const stockIntakeCenterline = specSheet?.specs?.camshaft?.intake_centerline ?? null;
@@ -322,7 +276,7 @@ export default function BuildDetail() {
     }, 250);
   };
 
-  if (isLoading || !buildId) {
+  if (isLoading && buildId) {
     return (
       <div className="p-8">
         <Skeleton className="h-10 w-64 mb-8" />
@@ -339,8 +293,6 @@ export default function BuildDetail() {
       </div>
     );
   }
-
-  const hasChanges = Object.keys(localChanges).length > 0;
 
   return (
     <div className="p-4 md:p-8">
@@ -413,14 +365,16 @@ export default function BuildDetail() {
             <Trash2 className="w-4 h-4 mr-2" />
             Delete
           </Button>
-          {hasChanges && (
-            <Button onClick={handleSave} className="bg-[#e20404] hover:bg-[#c00303]">
+          {editor.needsManualSave && (
+            <Button disabled={editor.isSaving} onClick={() => editor.save(true)} className="bg-[#e20404] hover:bg-[#c00303]">
               <Save className="w-4 h-4 mr-2" />
               Save Changes
             </Button>
           )}
         </div>
       </div>
+
+      <ShopAutosaveStatus editor={editor} />
 
       {/* Next Step guidance banner */}
       {build.status !== "complete" && build.status !== "shipped" && buildTasks.length === 0 && (
@@ -580,20 +534,6 @@ export default function BuildDetail() {
           </div>
         </DialogContent>
       </Dialog>
-
-      {/* Barcode Verification for Save */}
-      <BarcodeVerifyModal
-        open={showBarcodeVerify}
-        onClose={() => setShowBarcodeVerify(false)}
-        expectedSerial={build?.engine_serial_number}
-        engineInfo={engineInfo}
-        title="Verify Engine Before Saving"
-        description="Scan the barcode on the engine label to confirm you are editing the correct engine before saving changes."
-        onVerified={() => {
-          setShowBarcodeVerify(false);
-          handleVerified();
-        }}
-      />
 
       {/* Pickup Scan Verification */}
       <BarcodeVerifyModal

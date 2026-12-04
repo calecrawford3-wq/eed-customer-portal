@@ -382,7 +382,7 @@ function EstimateEditor({ search }) {
       // shows "Unsaved Changes" — we do NOT overwrite the baseline with the
       // current (newer) form, which would silently mark unconfirmed edits clean.
       baselineRef.current = JSON.stringify(variables);
-      draft.finalize(variables, result?.id);
+      draft.finalize(variables, result);
       // Auto-sync to public viewer if this estimate has already been sent
       if (variables?.public_access_token) {
         const estimateId = id || result?.id;

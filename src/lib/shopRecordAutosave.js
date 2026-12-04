@@ -27,7 +27,9 @@ export function mergeShopEdits(latest, edits, allowed) {
     if (!allowed.has(field) || extra || (key && (!objectFields.has(field) || !/^[a-z][a-z0-9_]*$/.test(key)))) {
       throw new Error("This field cannot be saved from this editor.");
     }
-    if (key && typeof edit.value !== "string") throw new Error("Enter a valid measurement.");
+    const camDegrees = field === "cam_info" && /^(intake|exhaust)_degrees$/.test(key || "");
+    if (camDegrees && edit.value !== "" && (!Number.isInteger(edit.value) || edit.value < 1 || edit.value > 6)) throw new Error("Choose a cam setting from 1 to 6 degrees.");
+    if (key && !camDegrees && typeof edit.value !== "string") throw new Error("Enter a valid measurement.");
     if (!key && objectFields.has(field)) throw new Error("Save each measurement separately.");
     if (!key && field !== "max_rpm" && typeof edit.value !== "string") throw new Error("Enter a valid value.");
     if (field === "max_rpm" && edit.value !== "" && (!Number.isInteger(edit.value) || edit.value < 0)) {
@@ -50,7 +52,7 @@ export function mergeShopEdits(latest, edits, allowed) {
   return patch;
 }
 
-export async function persistShopEdits({ entity, id, relation, edits, allowed, authorize }) {
+export async function persistShopEdits({ entity, id, relation, edits, allowed, authorize, manual = false }) {
   await authorize?.();
   for (let attempt = 0; attempt < 3; attempt++) {
     const latest = await entity.get(id);
@@ -59,7 +61,10 @@ export async function persistShopEdits({ entity, id, relation, edits, allowed, a
     }
     const patch = mergeShopEdits(latest, edits, allowed);
     if (!Object.keys(patch).length) return latest;
-    const result = await entity.updateMany({ id, updated_date: latest.updated_date, ...relation }, { $set: patch });
+    if (manual && Object.keys(patch).some(field => !BUILD_AUTOSAVE_FIELDS.has(field) && !TASK_AUTOSAVE_FIELDS.has(field))) {
+      return await entity.update(id, patch);
+    }
+    const result = await entity.updateMany({ id, updated_date: latest.updated_date, ...relation, ...Object.fromEntries(Object.keys(patch).map(field => [field, { $eq: latest[field] ?? null }])) }, { $set: patch });
     if (result?.updated === 1) return { ...latest, ...patch };
     if (result?.updated !== 0) throw new Error("The server did not confirm the save.");
     await authorize?.();

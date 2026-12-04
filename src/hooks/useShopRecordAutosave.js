@@ -5,7 +5,7 @@ import { equalField, fieldValue, persistShopEdits, ShopRecordConflict } from "@/
 export function useShopRecordAutosave({ entity, record, kind, relation = {}, authorize, autoFields, allowedFields = autoFields, onCommitted }) {
   const { user, isAuthenticated } = useAuth();
   const id = record?.id;
-  const key = id && isAuthenticated && user?.id ? `eed:shop-edits:v1:${user.id}:${kind}:${id}:${JSON.stringify(relation)}` : "";
+  const key = id && isAuthenticated && user?.role === "admin" && user?.id ? `eed:shop-edits:v1:${user.id}:${kind}:${id}:${JSON.stringify(relation)}` : "";
   const pending = useRef({});
   const latest = useRef(record);
   const failed = useRef(false);
@@ -14,6 +14,7 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
   const mounted = useRef(false);
   const previousRecord = useRef(record);
   const latestRun = useRef(null);
+  const latestStore = useRef(null);
   const [revision, changed] = useState(0);
   const [status, setStatus] = useState("");
   const [pendingDeviceSave, setPendingDeviceSave] = useState(false);
@@ -39,6 +40,8 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
     if (mounted.current) setPendingDeviceSave(success);
     return success;
   }
+
+  latestStore.current = store;
 
   useLayoutEffect(() => {
     if (!key || currentKey.current === key) return;
@@ -79,7 +82,7 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
     failed.current = false;
     if (mounted.current) setStatus("Saving…");
     try {
-      const saved = await persistShopEdits({ entity, id, relation, edits: submitted, allowed: manual ? allowedFields : autoFields, authorize });
+      const saved = await persistShopEdits({ entity, id, relation, edits: submitted, allowed: manual ? allowedFields : autoFields, authorize, manual });
       for (const [path, edit] of Object.entries(submitted)) {
         const newer = pending.current[path];
         if (equalField(newer?.value, edit.value)) delete pending.current[path];
@@ -108,7 +111,7 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
       if (document.visibilityState === "hidden") void latestRun.current?.();
     };
     const warn = event => {
-      if (Object.keys(pending.current).length && !store()) {
+      if (Object.keys(pending.current).length && !latestStore.current?.()) {
         event.preventDefault();
         event.returnValue = "";
       }

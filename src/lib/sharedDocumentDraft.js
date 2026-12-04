@@ -35,6 +35,7 @@ export function buildSharedDocumentWrite({ kind, id, baseline, current, revision
   for (const key of emptyNumbers) query[key] = { $in: [null, 0] };
   for (const key of falseFlags) query[key] = { $in: [null, false] };
   for (const key of ["payments", "member_invoice_ids"]) query[key] = { $in: [null, []] };
+  for (const [key, change] of entries) query[key] = Object.hasOwn(change, "before") ? change.before : null;
   return { query, patch: Object.fromEntries(entries.map(([key, change]) => [key, change.value])) };
 }
 
