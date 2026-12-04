@@ -1696,7 +1696,7 @@ function EstimateEditor({ search }) {
       <p className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         Internal Engine Assistance shop estimate. Use the original assistance offer for customer approval and payment.
       </p>
-      <DocumentPartPlan key={partCoverage.key} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />
+      <DocumentPartPlan key={partCoverage.key} document={shopEstimate} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />
       <PrintableEstimate estimate={shopEstimate} customer={customer || { first_name: "", last_name: "" }} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform} />
     </div>;
   }
@@ -2298,7 +2298,7 @@ function EstimateEditor({ search }) {
         />
       </div>
 
-      <DocumentPartPlan key={partCoverage.key} lines={purchasingLines} coverage={partCoverage} />
+      <DocumentPartPlan key={partCoverage.key} document={form} lines={purchasingLines} coverage={partCoverage} />
       <EstimateTotals
         form={form}
         customer={customer}

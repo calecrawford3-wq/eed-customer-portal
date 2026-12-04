@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizePartPlan, orderQuantity, checklistKey, documentPartRows } from '../src/lib/documentPartPlan.js';
+import { summarizePartPlan, orderQuantity, checklistKey, documentPartRows, estimatePartsProfit } from '../src/lib/documentPartPlan.js';
 const part=(id, quantity, unit_cost, shipping_cost=0)=>({part_id:id,item_name:id,quantity,unit_cost,shipping_cost});
 const covered=(id,quantity)=>({part_key:'id:'+id,quantity});
 test('marking stock or purchased quantities changes spend left, not full landed parts cost',()=>{
@@ -49,4 +49,18 @@ test('converted invoices share a saved estimate checklist while standalone and c
   assert.equal(checklistKey('invoice','i1','e1',true),'invoice:i1');
   assert.equal(checklistKey('invoice','i1'),'invoice:i1');
   assert.equal(checklistKey('estimate',''),'');
+});
+
+test('covering parts improves cash left after purchasing but not profit after all parts',()=>{
+  const doc={subtotal:1000,discount_amount:100,applied_credits:25,tax_amount:79,shipping_cost:20,amount_paid:400};
+  const lines=[part('valves',4,50)];
+  const before=estimatePartsProfit(doc,summarizePartPlan(lines));
+  const after=estimatePartsProfit(doc,summarizePartPlan(lines,[covered('valves',3)]));
+  assert.deepEqual(before,{revenue:875,profitAfterAllParts:675,afterRemainingPartsSpend:675});
+  assert.deepEqual(after,{revenue:875,profitAfterAllParts:675,afterRemainingPartsSpend:825});
+});
+test('the profit views can show a loss and do not include tax, shipping or deposits',()=>{
+  const doc={subtotal:100,discount_amount:10,tax_amount:10,shipping_cost:10,amount_paid:100};
+  const plan=summarizePartPlan([part('kit',1,150)],[covered('kit',1)]);
+  assert.deepEqual(estimatePartsProfit(doc,plan),{revenue:90,profitAfterAllParts:-60,afterRemainingPartsSpend:90});
 });

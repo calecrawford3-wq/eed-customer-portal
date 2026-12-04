@@ -1,16 +1,18 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { summarizePartPlan } from "@/lib/documentPartPlan";
+import { summarizePartPlan, estimatePartsProfit } from "@/lib/documentPartPlan";
 
 const money = n => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 const qty = n => Math.max(0, Number(n) || 0);
 
-export default function DocumentPartPlan({ lines, coverage }) {
+export default function DocumentPartPlan({ document, lines, coverage }) {
   const [edits, setEdits] = useState(null);
   const [editedVersion, setEditedVersion] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const { breakdown, fullCost, coveredCost, remainingCost } = summarizePartPlan(lines, edits || coverage.saved);
+  const plan = summarizePartPlan(lines, edits || coverage.saved);
+  const { breakdown, fullCost, coveredCost, remainingCost } = plan;
+  const { profitAfterAllParts, afterRemainingPartsSpend } = estimatePartsProfit(document, plan);
   const hasMissingCost = breakdown.some(r => r.missingCost);
   const setCovered = (row, value) => {
     setMessage("");
@@ -32,11 +34,22 @@ export default function DocumentPartPlan({ lines, coverage }) {
   };
   if (!breakdown.length) return null;
   return <details className="mb-6 rounded-lg border border-slate-200 bg-white p-4 print:hidden">
-    <summary className="cursor-pointer font-semibold text-slate-900">Parts purchasing · {money(remainingCost)} {hasMissingCost ? "known cost left to buy" : "left to buy"}</summary>
+    <summary className="cursor-pointer font-semibold text-slate-900">Parts purchasing · {money(remainingCost)} {hasMissingCost ? "known cost left to buy" : "left to buy"} <span className="ml-2 text-sm font-medium text-slate-600">· {money(afterRemainingPartsSpend)} left after unchecked parts</span></summary>
     <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
       <div>Full parts cost <strong>{money(fullCost)}</strong></div>
       <div>Already covered <strong>{money(coveredCost)}</strong></div>
       <div>Still to buy <strong>{money(remainingCost)}</strong></div>
+    </div>
+    <div aria-live="polite" className="mt-4 grid grid-cols-1 gap-3 rounded-md bg-slate-50 p-3 sm:grid-cols-2">
+      <div>
+        <p className="text-xs font-medium text-slate-600">Estimated profit after all parts</p>
+        <strong className={profitAfterAllParts < 0 ? "text-red-700" : "text-slate-900"}>{money(profitAfterAllParts)}</strong>
+      </div>
+      <div>
+        <p className="text-xs font-medium text-slate-600">Left after buying unchecked parts</p>
+        <strong className={afterRemainingPartsSpend < 0 ? "text-red-700" : "text-emerald-700"}>{money(afterRemainingPartsSpend)}</strong>
+      </div>
+      <p className="text-xs text-slate-600 sm:col-span-2">Uses sales after discounts and applied credits, excluding tax and shipping charged to the customer. Neither figure deducts labor, machining, fees, or overhead. Checked parts reduce what is left to buy, not the cost already spent.</p>
     </div>
     <p className="mt-2 text-xs text-slate-600">Check parts you already bought or have in stock. Covered parts still count toward the build’s parts cost. This does not reserve inventory or change the customer total. Labor and machining are not included.</p>
     {hasMissingCost && <p className="mt-2 text-xs text-amber-800">Some parts have no recorded cost. Totals only include known costs.</p>}

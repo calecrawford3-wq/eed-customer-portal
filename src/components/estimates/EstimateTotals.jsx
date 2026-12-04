@@ -17,18 +17,7 @@ export default function EstimateTotals({ form, customer, setForm, updateTaxRate,
         })()}
         {Number(form.pricing_allowance_amount)>0&&<div className="flex justify-between text-slate-600"><span>Pricing allowance ({form.pricing_allowance_rate}%)</span><span>${Number(form.pricing_allowance_amount).toFixed(2)}</span></div>}
         <div className="flex justify-between font-medium border-t border-slate-200 pt-2"><span className="text-slate-600">Subtotal</span><span>${Number(form.subtotal || 0).toFixed(2)}</span></div>
-        {(() => {
-          const revenue = Number(form.subtotal || 0) - Number(form.discount_amount || 0) - Number(form.applied_credits || 0);
-          const cost = (form.line_items || []).reduce((s, l) => s + (l.is_core_credit ? 0 : ((Number(l.unit_cost) || 0) + (Number(l.shipping_cost) || 0)) * (Number(l.quantity) || 0)), 0);
-          const profit = revenue - cost;
-          const margin = revenue > 0 ? (profit / revenue) * 100 : 0;
-          return (
-            <div className="flex justify-between text-xs bg-slate-50 rounded px-2 py-1">
-              <span className="text-slate-500">Est. Profit (Margin)</span>
-              <span className={profit >= 0 ? "text-emerald-600 font-semibold" : "text-red-600 font-semibold"}>${profit.toFixed(2)} ({margin.toFixed(1)}%)</span>
-            </div>
-          );
-        })()}
+        
         <div className="flex items-center justify-between gap-2">
           <span className="text-slate-600 flex items-center gap-1">Tax Rate (%) {customer?.tax_exempt && <Badge className="bg-emerald-100 text-emerald-700 border-0 text-[10px]">Exempt</Badge>}</span>
           <Input type="number" value={form.tax_rate} onChange={e => updateTaxRate(Number(e.target.value))} className="w-20 text-right h-7" min="0" step="0.1" />

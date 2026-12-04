@@ -71,3 +71,14 @@ export function checklistKey(kind, id, sourceEstimateId, combined) {
   return kind === "invoice" && sourceEstimateId && !combined
     ? `estimate:${sourceEstimateId}` : `${kind}:${id}`;
 }
+
+export function estimatePartsProfit(document, plan) {
+  // Match the portal's existing net sales basis. Subtotal excludes sales tax
+  // and customer shipping; earlier payments are not another revenue deduction.
+  const revenue = cash((Number(document?.subtotal) || 0) - (Number(document?.discount_amount) || 0) - (Number(document?.applied_credits) || 0));
+  return {
+    revenue,
+    profitAfterAllParts: cash(revenue - plan.fullCost),
+    afterRemainingPartsSpend: cash(revenue - plan.remainingCost),
+  };
+}
