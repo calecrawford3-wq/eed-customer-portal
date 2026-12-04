@@ -79,6 +79,9 @@ Deno.serve(async (req) => {
     }
 
     const estimate = estimates?.[0];
+    if (/^EST-EAF-\d{4}-\d+$/.test(estimate?.estimate_number || "")) {
+      return Response.json({ error: "This is an internal shop estimate. Use the Engine Assistance offer." }, { status: 409 });
+    }
     console.log(`[recordEstimatePayment] STEP 5: Estimate found: ${!!estimate}, Estimate ID: ${estimate?.id || "N/A"}`);
 
     if (!estimate) {

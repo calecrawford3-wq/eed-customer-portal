@@ -1221,6 +1221,32 @@ export async function resolveAssistanceBuild(base44: any, offer: any, app: any, 
   return { ...offer, ...patch };
 }
 
+export async function ensureAssistanceEstimate(svc: any, offer: any, application: any) {
+  const number = `EST-${application.application_number}`;
+  if (!/^EST-EAF-\d{4}-\d+$/.test(number)) throw new Error('A valid assistance application number is needed for the shop estimate.');
+  const byBuild = rows(await svc.Estimate.filter({ build_id: offer.build_id }));
+  const matches = byBuild.filter(e => e.customer_id === offer.customer_id && e.customer_engine_id === offer.customer_engine_id && !e.archived && !['expired', 'declined'].includes(e.status));
+  if (matches.length > 1) throw new Error('Multiple estimates already match this build. Link the correct estimate first.');
+  if (matches.length === 1) return matches[0].id;
+  const byNumber = rows(await svc.Estimate.filter({ estimate_number: number }));
+  if (byNumber.length) throw new Error('The assistance estimate number is already in use. Review the estimate links before retrying.');
+
+  const t = computeOfferTotals(offer);
+  const created = await svc.Estimate.create({
+    estimate_number: number, customer_id: offer.customer_id, customer_engine_id: offer.customer_engine_id,
+    build_id: offer.build_id, is_engine_build: true, status: 'draft', issue_date: today(), archived: false,
+    line_items: t.line_items, labor_items: t.labor_items, machining_items: t.machining_items,
+    subtotal: t.subtotal, tax_rate: t.tax_rate, tax_amount: t.tax_amount, total: t.total,
+    discount_type: 'amount', discount_value: t.assistance_amount, discount_amount: t.assistance_amount,
+    pricing_allowance_rate: t.pricing_allowance_rate, pricing_allowance_amount: t.pricing_allowance_amount,
+    shipping_cost: t.shipping_cost, deposit_required: false, deposit_paid: false, deposit_amount: 0, payments: [],
+    notes: 'Internal shop estimate only. Billing is handled through the original Engine Assistance offer.',
+    internal_notes: `Based on Assistance Offer ${offer.offer_number || ''} for ${application.application_number}. Do not send or invoice this shop copy.`,
+  });
+  if (!created?.id) throw new Error('The shop estimate could not be verified.');
+  return created.id;
+}
+
 export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Automatic', authorization: any = {}) {
   if (!offer?.id || !offer?.customer_id || !offer?.customer_engine_id || !offer?.build_id) return '';
   const svc = base44.asServiceRole.entities;
@@ -1254,11 +1280,12 @@ export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Auto
         if (m) max = Math.max(max, Number(m[1]) || 0);
       }
       const engine = rows(await svc.CustomerEngine.filter({ id: current.customer_engine_id }))[0];
+      const estimateId = await ensureAssistanceEstimate(svc, current, application);
       const early = authorization.early === true && cents(computeOfferTotals(current).balance_due) > 0;
       const depositMet = !early || authorization.depositVerified === true;
       job = await jobs.create({
         job_number: `JOB-${max + 1}`, customer_id: current.customer_id, customer_engine_id: current.customer_engine_id,
-        estimate_id: '', build_id: current.build_id, invoice_ids: [], platform_id: engine?.platform_id || application.platform_id || '',
+        estimate_id: estimateId, build_id: current.build_id, invoice_ids: [], platform_id: engine?.platform_id || application.platform_id || '',
         service_package: 'custom', is_engine_build: true, job_type: 'engine_build', stage: 'queued',
         blocking_condition: 'none', secondary_tags: early && !depositMet ? ['awaiting_deposit'] : [], is_active: true,
         deposit_required: early && authorization.requiredDeposit > 0,
@@ -1266,8 +1293,14 @@ export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Auto
         deposit_met: depositMet, ...(depositMet ? { deposit_met_at: now } : {}),
         activated_at: now, parts_readiness: 'unknown', archived: false,
       });
-    } else if (authorization.early !== true && !job.deposit_met) {
+    } else {
+      if (!job.estimate_id) {
+        const estimateId = await ensureAssistanceEstimate(svc, current, application);
+        await jobs.update(job.id, { estimate_id: estimateId });
+      }
+      if (authorization.early !== true && !job.deposit_met) {
       await jobs.update(job.id, { deposit_met: true, deposit_met_at: now, secondary_tags: (job.secondary_tags || []).filter((tag: string) => tag !== 'awaiting_deposit') });
+      }
     }
     const early = authorization.early === true && cents(computeOfferTotals(current).balance_due) > 0;
     const note = early

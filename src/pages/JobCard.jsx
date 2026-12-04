@@ -53,7 +53,7 @@ export default function JobCard() {
   const { data: assistanceOffers = [], isPending: loadingAssistanceOffer } = useQuery({
     queryKey: ["job-assistance-offer", job?.id],
     queryFn: () => base44.entities.EngineAssistanceOffer.filter({ job_id: job.id, build_id: job.build_id }),
-    enabled: !!job?.build_id && !job?.estimate_id,
+    enabled: !!job?.build_id,
   });
   const assistanceOffer = assistanceOffers.length === 1 ? assistanceOffers[0] : null;
 

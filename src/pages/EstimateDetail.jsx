@@ -1685,6 +1685,16 @@ function EstimateEditor({ search }) {
     return <LoadingState />;
   }
 
+  const shopEstimate = estimate?.[0];
+  if (id && /^EST-EAF-\d{4}-\d+$/.test(shopEstimate?.estimate_number || "")) {
+    return <div className="mx-auto max-w-5xl p-4 md:p-8">
+      <p className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        Internal Engine Assistance shop estimate. Use the original assistance offer for customer approval and payment.
+      </p>
+      <PrintableEstimate estimate={shopEstimate} customer={customer || { first_name: "", last_name: "" }} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform} />
+    </div>;
+  }
+
   if (printMode) {
     return (
       <div className="p-4">

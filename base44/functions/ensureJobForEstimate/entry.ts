@@ -25,6 +25,9 @@ Deno.serve(async (req) => {
     // Load the estimate
     const estRes = await base44.asServiceRole.entities.Estimate.filter({ id: estimateId });
     const estimate = (estRes.items || estRes || [])[0];
+    if (/^EST-EAF-\d{4}-\d+$/.test(estimate?.estimate_number || "")) {
+      return Response.json({ error: "This is an internal shop estimate. Use the Engine Assistance offer." }, { status: 409 });
+    }
     if (!estimate) return Response.json({ error: "Estimate not found" }, { status: 404 });
 
     // Load linked build

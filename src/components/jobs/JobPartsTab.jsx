@@ -91,7 +91,7 @@ export default function JobPartsTab({ job, assistanceOffer }) {
       </Card>
 
       <Card className="border-0 shadow-sm">
-        <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2"><CardTitle className="text-sm flex items-center gap-2"><ShoppingCart className="w-4 h-4" /> Purchase Orders</CardTitle><Link to={`/PurchaseOrderDetail?new=1&job_id=${encodeURIComponent(job.id)}${assistanceOffer ? "&assistance_parts=1" : ""}`}><Button size="sm" className="bg-[#e20404] hover:bg-[#c00303] text-white"><Plus className="w-4 h-4 mr-1" /> {assistanceOffer ? "Draft PO from offer" : "Create PO"}</Button></Link></CardHeader>
+        <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2"><CardTitle className="text-sm flex items-center gap-2"><ShoppingCart className="w-4 h-4" /> Purchase Orders</CardTitle><Link to={`/PurchaseOrderDetail?new=1&job_id=${encodeURIComponent(job.id)}${assistanceOffer && !job.estimate_id ? "&assistance_parts=1" : ""}`}><Button size="sm" className="bg-[#e20404] hover:bg-[#c00303] text-white"><Plus className="w-4 h-4 mr-1" /> {assistanceOffer && !job.estimate_id ? "Draft PO from offer" : "Create PO"}</Button></Link></CardHeader>
         <CardContent>
           {(pos).length === 0 ? (
             <p className="text-sm text-slate-400 py-4 text-center">No purchase orders linked to this job.</p>

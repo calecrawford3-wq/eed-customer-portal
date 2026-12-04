@@ -124,6 +124,10 @@ async function computePartsReadiness(base44, estimateId, buildId) {
  * @returns {Promise<{ job: object, created: boolean, activated: boolean }>}
  */
 async function reconcileJobFromEstimate(base44, { estimate, build, invoice_id, activate }) {
+  if (/^EST-EAF-\d{4}-\d+$/.test(estimate?.estimate_number || "")) {
+    const result = await base44.entities.Job.filter({ estimate_id: estimate.id });
+    return (result.items || result || [])[0] || null;
+  }
   if (!estimate || !estimate.id) throw new Error("estimate required");
 
   // Find existing job by estimate_id first. If an engine was transferred or
