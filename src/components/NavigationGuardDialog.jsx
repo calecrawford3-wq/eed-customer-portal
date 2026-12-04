@@ -22,7 +22,7 @@ import { Loader2, AlertTriangle } from "lucide-react";
  * resolve the item editor first (apply or cancel the open draft), so we never
  * silently discard an unapplied item draft or save only the parent document.
  */
-export default function NavigationGuardDialog({ blocker, onSave, hasEditorDraft }) {
+export default function NavigationGuardDialog({ blocker, onSave, hasEditorDraft, onDiscard }) {
   const [saving, setSaving] = useState(false);
 
   if (!blocker || blocker.state !== "blocked") return null;
@@ -30,7 +30,7 @@ export default function NavigationGuardDialog({ blocker, onSave, hasEditorDraft 
   const editorDraft = typeof hasEditorDraft === "function" ? hasEditorDraft() : !!hasEditorDraft;
 
   const handleStay = () => blocker.reset();
-  const handleDiscard = () => blocker.proceed();
+  const handleDiscard = () => { onDiscard?.(); blocker.proceed(); };
   const handleSaveAndLeave = async () => {
     setSaving(true);
     try {

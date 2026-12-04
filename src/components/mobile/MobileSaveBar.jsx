@@ -24,7 +24,7 @@ import { Check, AlertCircle, Loader2, Save } from "lucide-react";
  * "Unsaved Changes" takes priority over "Saved" so edits made during a save
  * are never hidden behind a stale "Saved" message.
  */
-export default function MobileSaveBar({ dirty = false, onSave, isSaving = false, isError = false, docVersion = 0 }) {
+export default function MobileSaveBar({ dirty = false, onSave, isSaving = false, isError = false, docVersion = 0, recoveryStatus = "" }) {
   const wasSaving = useRef(false);
   const [showSaved, setShowSaved] = useState(false);
 
@@ -86,7 +86,7 @@ export default function MobileSaveBar({ dirty = false, onSave, isSaving = false,
               ) : dirty ? (
                 <>
                   <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-                  <span className="text-sm text-slate-600 font-medium">Unsaved Changes</span>
+                  <span className="text-sm text-slate-600 font-medium" role="status">{recoveryStatus || "Unsaved Changes"}</span>
                 </>
               ) : showSaved ? (
                 <>

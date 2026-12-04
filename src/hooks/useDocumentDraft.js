@@ -32,7 +32,7 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
       return;
     }
     keep.current = true;
-    restorePending.current = result.form;
+    restorePending.current = formRef.current;
     setForm(result.form);
   }
 
@@ -41,7 +41,7 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
     if (!key || key !== entry?.key || !baselineRef.current || entry.blocked) return false;
     // Hydration schedules a new render. Don't delete the recovery copy using
     // the pre-hydration form from the previous render.
-    if (restorePending.current && current !== restorePending.current) return false;
+    if (restorePending.current && current === restorePending.current) return false;
     restorePending.current = null;
     const before = JSON.parse(baselineRef.current);
     const { changes, complete } = encodeChanges(before, current, kind);

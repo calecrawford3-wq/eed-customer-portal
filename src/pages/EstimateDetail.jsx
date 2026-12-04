@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useDocumentDraft } from "@/hooks/useDocumentDraft";
+import DocumentDraftStatus from "@/components/DocumentDraftStatus";
+import { useLocation } from "react-router-dom";
 import GuestPaymentShare from "@/components/portal/GuestPaymentShare";
 import InitialFindingsEditor from '@/components/estimates/InitialFindingsEditor';
 import { base44 } from "@/api/base44Client";
@@ -66,7 +69,12 @@ const emptyLabor = { name: "", description: "", price: 0 };
 const emptyMachining = { name: "", description: "", price: 0, quantity: 1, cost_type: "unspecified", actual_cost: null, vendor: "" };
 
 export default function EstimateDetail() {
-  const params = new URLSearchParams(window.location.search);
+  const { search } = useLocation();
+  return <EstimateEditor key={search} search={search} />;
+}
+
+function EstimateEditor({ search }) {
+  const params = new URLSearchParams(search);
   const id = params.get("id");
   const isNew = params.get("new") === "1";
   const prefillCustomerId = params.get("customer_id");
@@ -119,7 +127,12 @@ export default function EstimateDetail() {
   const submittedSnapshotRef = useRef("");
   const isDirty = () => (editorDraftRef.current) || (baselineRef.current !== "" && JSON.stringify(formRef.current) !== baselineRef.current);
   const hasEditorDraft = () => editorDraftRef.current;
-  const { blocker, bypass } = useNavigationGuard(isDirty, async () => {
+  const draft = useDocumentDraft({
+    kind: "estimate", id,
+    context: JSON.stringify([...params.entries()].sort(([a], [b]) => a.localeCompare(b))),
+    form, formRef, baselineRef, setForm,
+  });
+  const { blocker, bypass } = useNavigationGuard(() => hasEditorDraft() || (isDirty() && !draft.canLeave()), async () => {
     // Capture the exact submitted snapshot BEFORE the await so we can compare
     // it with the current form after the request completes.
     const snapshot = JSON.stringify(formRef.current);
@@ -288,20 +301,18 @@ export default function EstimateDetail() {
   // background refetch that the refresh guard preserves (unsaved edits)
   // does NOT re-capture the baseline and silently mark those edits clean.
   useEffect(() => {
-    if (id && estimateLoading) return;
-    const t = setTimeout(() => { baselineRef.current = JSON.stringify(formRef.current); }, 0);
+    if (id && (estimateLoading || formRef.current.id !== id)) return;
+    const t = setTimeout(() => {
+      const clean = formRef.current;
+      baselineRef.current = JSON.stringify(clean);
+      draft.activate(clean);
+    }, 0);
     return () => clearTimeout(t);
   }, [docVersion, id, estimateLoading]);
 
-  // For new documents, set the baseline once after initial derived effects settle.
-  useEffect(() => {
-    if (id) return;
-    const t = setTimeout(() => { baselineRef.current = JSON.stringify(formRef.current); }, 0);
-    return () => clearTimeout(t);
-  }, [id]);
 
   useEffect(() => {
-    if (isNew && settingsData?.[0]) {
+    if (isNew && settingsData?.[0] && !draft.restored.current) {
       const settings=settingsData[0];
       const days=Math.max(1,Math.min(365,Number(settings.default_estimate_expiry_days)||30));
       const pct=Math.max(0,Math.min(100,Number(settings.default_estimate_deposit_percent)||0));
@@ -371,6 +382,7 @@ export default function EstimateDetail() {
       // shows "Unsaved Changes" — we do NOT overwrite the baseline with the
       // current (newer) form, which would silently mark unconfirmed edits clean.
       baselineRef.current = JSON.stringify(variables);
+      draft.finalize(variables, result?.id);
       // Auto-sync to public viewer if this estimate has already been sent
       if (variables?.public_access_token) {
         const estimateId = id || result?.id;
@@ -1861,6 +1873,8 @@ export default function EstimateDetail() {
 
       {id && form.customer_id && ["sent","approved","partial"].includes(form.status) && <div className="mb-4"><GuestPaymentShare type="estimate" id={id} /></div>}
 
+      <DocumentDraftStatus draft={draft} />
+
       {/* Next Step guidance banner */}
       {id && form.status === "draft" && (
         <NextStepBanner
@@ -2304,11 +2318,13 @@ export default function EstimateDetail() {
         isError={saveMutation.isError}
         onSave={() => saveMutation.mutate(form)}
         docVersion={docVersion}
+        recoveryStatus={draft.status}
       />
 
       <NavigationGuardDialog
         blocker={blocker}
         hasEditorDraft={hasEditorDraft}
+        onDiscard={draft.discard}
         onSave={async () => {
           // Capture the exact submitted snapshot before the await. After success,
           // compare with the current form: if unchanged, proceed; if newer edits

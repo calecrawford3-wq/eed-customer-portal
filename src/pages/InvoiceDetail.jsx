@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useDocumentDraft } from "@/hooks/useDocumentDraft";
+import DocumentDraftStatus from "@/components/DocumentDraftStatus";
+import { useLocation } from "react-router-dom";
 import GuestPaymentShare from "@/components/portal/GuestPaymentShare";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -53,7 +56,12 @@ const STATUS_STYLES = {
 };
 
 export default function InvoiceDetail() {
-  const params = new URLSearchParams(window.location.search);
+  const { search } = useLocation();
+  return <InvoiceEditor key={search} search={search} />;
+}
+
+function InvoiceEditor({ search }) {
+  const params = new URLSearchParams(search);
   const id = params.get("id");
   const isNew = params.get("new") === "1";
   const isCombinedNew = params.get("combined") === "1";
@@ -93,7 +101,12 @@ export default function InvoiceDetail() {
   const submittedSnapshotRef = useRef("");
   const isDirty = () => (editorDraftRef.current) || (baselineRef.current !== "" && JSON.stringify(formRef.current) !== baselineRef.current);
   const hasEditorDraft = () => editorDraftRef.current;
-  const { blocker, bypass } = useNavigationGuard(isDirty, async () => {
+  const draft = useDocumentDraft({
+    kind: "invoice", id,
+    context: JSON.stringify([...params.entries()].sort(([a], [b]) => a.localeCompare(b))),
+    form, formRef, baselineRef, setForm,
+  });
+  const { blocker, bypass } = useNavigationGuard(() => hasEditorDraft() || (isDirty() && !draft.canLeave()), async () => {
     const snapshot = JSON.stringify(formRef.current);
     submittedSnapshotRef.current = snapshot;
     try {
@@ -326,20 +339,18 @@ export default function InvoiceDetail() {
   // refetch that the refresh guard preserves (unsaved edits) does NOT
   // re-capture the baseline and silently mark those edits clean.
   useEffect(() => {
-    if (id && invoiceLoading) return;
-    const t = setTimeout(() => { baselineRef.current = JSON.stringify(formRef.current); }, 0);
+    if (id && (invoiceLoading || formRef.current.id !== id)) return;
+    const t = setTimeout(() => {
+      const clean = formRef.current;
+      baselineRef.current = JSON.stringify(clean);
+      draft.activate(clean);
+    }, 0);
     return () => clearTimeout(t);
   }, [docVersion, id, invoiceLoading]);
 
-  // For new documents, set the baseline once after initial derived effects settle.
-  useEffect(() => {
-    if (id) return;
-    const t = setTimeout(() => { baselineRef.current = JSON.stringify(formRef.current); }, 0);
-    return () => clearTimeout(t);
-  }, [id]);
 
   useEffect(() => {
-    if (isNew && settingsData?.[0]) {
+    if (isNew && settingsData?.[0] && !draft.restored.current) {
       const settings=settingsData[0];
       const days=Math.max(0,Math.min(365,Number(settings.default_invoice_due_days??30)));
       const due=new Date(); due.setDate(due.getDate()+days);
@@ -385,6 +396,7 @@ export default function InvoiceDetail() {
       // shows "Unsaved Changes" — we do NOT overwrite the baseline with the
       // current (newer) form, which would silently mark unconfirmed edits clean.
       baselineRef.current = JSON.stringify(variables);
+      draft.finalize(variables, result?.id);
       // Auto-sync to public viewer if this invoice has already been sent
       if (variables?.public_access_token) {
         const invoiceId = id || result?.id;
@@ -1026,6 +1038,8 @@ export default function InvoiceDetail() {
         </Button>
       </div>
 
+      <DocumentDraftStatus draft={draft} />
+
       {/* Next Step guidance banner */}
       {id && form.status === "draft" && (
         <NextStepBanner
@@ -1590,11 +1604,13 @@ export default function InvoiceDetail() {
         isError={saveMutation.isError}
         onSave={() => saveMutation.mutate(form)}
         docVersion={docVersion}
+        recoveryStatus={draft.status}
       />
 
       <NavigationGuardDialog
         blocker={blocker}
         hasEditorDraft={hasEditorDraft}
+        onDiscard={draft.discard}
         onSave={async () => {
           const snapshot = JSON.stringify(formRef.current);
           try {
