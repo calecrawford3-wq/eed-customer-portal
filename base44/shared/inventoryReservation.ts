@@ -364,14 +364,29 @@ async function consumeReservationsForBuild(base44, { build_id, operation_id, all
   // truth: a "consumed" reservation is always skipped.
   const deducted = [];
   for (const r of reservations) {
-    const consumeQty = roundQty(r.quantity_reserved);
-    if (consumeQty <= 0) continue;
-
     const result = await withPartLock(base44, r.part_id, operation_id, async () => {
-      // Re-read the reservation inside the lock — check if already consumed
+      // A receipt may have filled this reservation while completion waited for the lock.
       const rRes = await base44.entities.PartReservation.filter({ id: r.id });
       const rLatest = (rRes.items || rRes || [])[0];
-      if (!rLatest || rLatest.status === "consumed") {
+      if (!rLatest || !["reserved", "partially_consumed"].includes(rLatest.status)) {
+        return { skipped: true };
+      }
+
+      const consumeQty = roundQty(rLatest.quantity_reserved);
+      const currentShort = roundQty(rLatest.quantity_short);
+      if (currentShort > 0 && !allowShortageOverride) {
+        throw new Error("Parts availability changed during completion; refresh and retry");
+      }
+      if (consumeQty <= 0) {
+        if (currentShort > 0) {
+          // An approved exception closes demand, not the historical shortage.
+          await base44.entities.PartReservation.update(r.id, {
+            status: "released",
+            released_at: new Date().toISOString(),
+            released_reason: "Parts shortage overridden at build completion",
+            operation_id,
+          });
+        }
         return { skipped: true };
       }
 
@@ -448,6 +463,8 @@ async function allocateReceiptToShortages(base44, { part_id, received_qty, opera
 
     let remaining = qty;
     const allocated = [];
+    const terminalByBuild = new Map();
+    const buildByEstimate = new Map();
 
     for (const r of reservations) {
       if (remaining <= 0) break;
@@ -457,6 +474,26 @@ async function allocateReceiptToShortages(base44, { part_id, received_qty, opera
       if (!rLatest || !["reserved", "partially_consumed"].includes(rLatest.status)) continue;
       const currentShort = roundQty(rLatest.quantity_short || 0);
       if (currentShort <= 0) continue;
+
+      // Older completions may have left all-short rows open. Do not assign
+      // receipts to a closed build even if those rows were never released.
+      let buildId = rLatest.build_id;
+      if (!buildId && rLatest.estimate_id) {
+        const estimateId = rLatest.estimate_id;
+        if (!buildByEstimate.has(estimateId)) {
+          const estimates = await base44.entities.Estimate.filter({ id: estimateId });
+          buildByEstimate.set(estimateId, (estimates.items || estimates || [])[0]?.build_id);
+        }
+        buildId = buildByEstimate.get(estimateId);
+      }
+      if (buildId) {
+        if (!terminalByBuild.has(buildId)) {
+          const builds = await base44.entities.EngineBuild.filter({ id: buildId });
+          const status = (builds.items || builds || [])[0]?.status;
+          terminalByBuild.set(buildId, ["complete", "shipped"].includes(status));
+        }
+        if (terminalByBuild.get(buildId)) continue;
+      }
 
       const canAllocate = roundQty(Math.min(remaining, currentShort));
       const newShort = roundQty(currentShort - canAllocate);
