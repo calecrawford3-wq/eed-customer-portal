@@ -164,7 +164,13 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
     : needsManualSave ? "Some details need Save Changes"
       : hasChanges ? "Autosave pending…" : status;
 
-  return { value, setField, save, review, hasChanges, needsManualSave, status: displayStatus,
+  const preview = { ...latest.current };
+  for (const [path, edit] of Object.entries(pending.current)) {
+    const [field, leaf] = path.split(".");
+    if (leaf) preview[field] = { ...preview[field], [leaf]: edit.value };
+    else preview[field] = edit.value;
+  }
+  return { value, setField, save, review, hasChanges, preview, needsManualSave, status: displayStatus,
     isSaving: saving.current, isConflict: status.startsWith("Conflict:"), isError: failed.current,
     deviceCopy: pendingDeviceSave };
 }

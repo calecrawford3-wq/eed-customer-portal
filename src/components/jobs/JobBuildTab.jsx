@@ -97,7 +97,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
 
   const editor = useShopRecordAutosave({
     entity: base44.entities.EngineBuild, record: build, kind: "job-build",
-    autoFields: BUILD_AUTOSAVE_FIELDS, allowedFields: BUILD_SAVE_FIELDS, relation: { },
+    autoFields: BUILD_AUTOSAVE_FIELDS, allowedFields: BUILD_SAVE_FIELDS,
     authorize: async () => {
       const linked = await base44.entities.Job.get(job.id);
       if (linked?.id !== job.id || linked.build_id !== build?.id) {
@@ -202,12 +202,12 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
               {build.picked_up && <Badge className="bg-slate-100 text-slate-600 border-0">Picked Up</Badge>}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              {editor.needsManualSave && (
+              {editor.hasChanges && (
                 <Button size="sm" className="bg-[#e20404] hover:bg-[#c00303]" disabled={editor.isSaving} onClick={() => editor.save(true)}>
                   <Save className="w-3.5 h-3.5 mr-1" /> Save Changes
                 </Button>
               )}
-              <Button size="sm" variant="outline" onClick={() => setShowLinkBuild(true)}>
+              <Button size="sm" variant="outline" onClick={() => setShowLinkBuild(true)} disabled={editor.hasChanges || editor.isSaving}>
                 <Link2 className="w-3.5 h-3.5 mr-1" /> Change Build
               </Button>
               <Button size="sm" variant="outline" onClick={() => setShowTagModal(true)}>
@@ -295,8 +295,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
           <div ref={printRef}>
             <PrintableBuildSheet
               build={{
-                ...build,
-                ...localChanges,
+                ...editor.preview,
                 customer_name: customer ? `${customer.first_name} ${customer.last_name}`.trim() : build.customer_name,
               }}
               platform={platform}

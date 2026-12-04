@@ -365,7 +365,7 @@ function BuildDetailEditor({ buildId }) {
             <Trash2 className="w-4 h-4 mr-2" />
             Delete
           </Button>
-          {editor.needsManualSave && (
+          {editor.hasChanges && (
             <Button disabled={editor.isSaving} onClick={() => editor.save(true)} className="bg-[#e20404] hover:bg-[#c00303]">
               <Save className="w-4 h-4 mr-2" />
               Save Changes
@@ -513,8 +513,7 @@ function BuildDetailEditor({ buildId }) {
           <div ref={printRef}>
             <PrintableBuildSheet
               build={{
-                ...build,
-                ...localChanges,
+                ...editor.preview,
                 customer_name: linkedCustomer
                   ? `${linkedCustomer.first_name} ${linkedCustomer.last_name}`.trim()
                   : build.customer_name,

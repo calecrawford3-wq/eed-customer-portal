@@ -1,4 +1,7 @@
 import React, { useState } from "react";
+import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
+import { TASK_AUTOSAVE_FIELDS } from "@/lib/shopRecordAutosave";
+import ShopAutosaveStatus from "@/components/builds/ShopAutosaveStatus";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,9 +48,7 @@ const STATUS_ICON = {
 export default function JobWorkflowTab({ job, build }) {
   const qc = useQueryClient();
   const [editingNote, setEditingNote] = useState(null);
-  const [noteDraft, setNoteDraft] = useState("");
   const [expandedTask, setExpandedTask] = useState(null);
-  const [measurements, setMeasurements] = useState("");
   const [timeLogged, setTimeLogged] = useState("");
 
   const { data: tasks = [], isLoading } = useQuery({
@@ -83,27 +84,6 @@ export default function JobWorkflowTab({ job, build }) {
       qc.invalidateQueries({ queryKey: ["job-workflow-tasks", job.build_id] });
     } catch (e) {
       toast.error("Failed to update task: " + e.message);
-    }
-  };
-
-  const saveNote = async (taskId) => {
-    try {
-      await base44.entities.BuildTask.update(taskId, { notes: noteDraft });
-      qc.invalidateQueries({ queryKey: ["job-workflow-tasks", job.build_id] });
-      setEditingNote(null);
-      toast.success("Note saved");
-    } catch (e) {
-      toast.error("Failed to save note");
-    }
-  };
-
-  const saveMeasurements = async (taskId) => {
-    try {
-      await base44.entities.BuildTask.update(taskId, { measurements });
-      qc.invalidateQueries({ queryKey: ["job-workflow-tasks", job.build_id] });
-      toast.success("Measurements saved");
-    } catch (e) {
-      toast.error("Failed to save measurements");
     }
   };
 
@@ -222,24 +202,17 @@ export default function JobWorkflowTab({ job, build }) {
                         {t.timer_started_at ? <span className="text-xs font-bold">■</span> : <Timer className="w-3.5 h-3.5" />}
                       </button>
                       {t.completed_by && <span className="text-xs text-slate-400">by {t.completed_by}</span>}
-                      <button onClick={() => { setEditingNote(editingNote === t.id ? null : t.id); setNoteDraft(t.notes || ""); }} className="flex-shrink-0">
+                      <button onClick={() => { setEditingNote(editingNote === t.id ? null : t.id); }} className="flex-shrink-0">
                         <Pencil className={`w-3.5 h-3.5 ${t.notes ? "text-[#e20404]" : "text-slate-300 hover:text-slate-500"}`} />
                       </button>
-                      <button onClick={() => { const exp = expandedTask === t.id ? null : t.id; setExpandedTask(exp); if (exp) { setMeasurements(t.measurements || ""); setTimeLogged(t.time_logged_minutes ? String(t.time_logged_minutes) : ""); } }} className="flex-shrink-0">
+                      <button onClick={() => { const exp = expandedTask === t.id ? null : t.id; setExpandedTask(exp); if (exp) { setTimeLogged(t.time_logged_minutes ? String(t.time_logged_minutes) : ""); } }} className="flex-shrink-0">
                         <Camera className={`w-3.5 h-3.5 ${expandedTask === t.id || (t.photos && t.photos.length) || t.measurements ? "text-[#e20404]" : "text-slate-300 hover:text-slate-500"}`} />
                       </button>
                     </div>
                   </div>
                   {editingNote === t.id && (
-                    <div className="flex items-center gap-2 mt-1 ml-6">
-                      <Input
-                        value={noteDraft}
-                        onChange={e => setNoteDraft(e.target.value)}
-                        placeholder="Add a note..."
-                        className="h-7 text-xs"
-                        onKeyDown={e => { if (e.key === "Enter") saveNote(t.id); if (e.key === "Escape") setEditingNote(null); }}
-                      />
-                      <Button size="sm" variant="ghost" onClick={() => saveNote(t.id)}><Check className="w-3.5 h-3.5 text-emerald-600" /></Button>
+                    <div className="mt-1 ml-6">
+                      <JobTaskTextEditor key={t.id + ":notes"} field="notes" task={t} job={job} onClose={() => setEditingNote(null)} />
                     </div>
                   )}
                   {t.notes && editingNote !== t.id && (
@@ -249,8 +222,7 @@ export default function JobWorkflowTab({ job, build }) {
                     <div className="ml-6 mt-2 space-y-2 p-2 bg-slate-50 rounded-lg">
                       <div>
                         <p className="text-xs font-medium text-slate-600 mb-1">Measurements</p>
-                        <Textarea value={measurements} onChange={e => setMeasurements(e.target.value)} rows={2} placeholder="Clearance, torque, runout..." className="text-xs" />
-                        <Button size="sm" variant="ghost" className="mt-1 h-7 text-xs" onClick={() => saveMeasurements(t.id)}><Check className="w-3 h-3 mr-1" />Save measurements</Button>
+                        <JobTaskTextEditor key={t.id + ":measurements"} field="measurements" task={t} job={job} />
                       </div>
                       <div className="flex items-center gap-2">
                         <Timer className="w-3.5 h-3.5 text-slate-400" />
@@ -277,6 +249,47 @@ export default function JobWorkflowTab({ job, build }) {
           </Card>
         ))
       )}
+    </div>
+  );
+}
+
+function JobTaskTextEditor({ field, task, job, onClose = undefined }) {
+  const qc = useQueryClient();
+  const editor = useShopRecordAutosave({
+    entity: base44.entities.BuildTask,
+    record: task.build_id === job.build_id ? task : null,
+    kind: `job-task-${field}`, relation: { build_id: job.build_id },
+    autoFields: TASK_AUTOSAVE_FIELDS,
+    authorize: async () => {
+      const current = await base44.entities.Job.get(job.id);
+      if (current?.id !== job.id || current.build_id !== task.build_id) {
+        throw new Error("This job's linked build changed. Reopen the workflow before saving.");
+      }
+    },
+    onCommitted: () => {
+      qc.invalidateQueries({ queryKey: ["job-workflow-tasks", task.build_id] });
+      qc.invalidateQueries({ queryKey: ["build-tasks", task.build_id] });
+      qc.invalidateQueries({ queryKey: ["book-tasks", task.build_id] });
+    },
+  });
+  const fieldProps = {
+    value: editor.value(field),
+    onChange: event => editor.setField(field, event.target.value),
+    "aria-label": field === "notes" ? "Task note" : "Task measurements",
+  };
+  return (
+    <div className="space-y-1">
+      {field === "notes" ? (
+        <div className="flex items-center gap-2">
+          <Input {...fieldProps} placeholder="Add a note…" className="h-7 text-xs"
+            onKeyDown={event => {
+              if (event.key === "Escape") onClose?.();
+              if (event.key === "Enter") void editor.save();
+            }} />
+          <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
+        </div>
+      ) : <Textarea {...fieldProps} rows={2} placeholder="Clearance, torque, runout…" className="text-xs" />}
+      <ShopAutosaveStatus editor={editor} />
     </div>
   );
 }
