@@ -1,3 +1,4 @@
+import { purchasingNeeds } from '../../shared/purchasingPriority.ts';
 import { allRecords, reconcileOne } from '../../shared/expensePosting.ts';
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
@@ -19,6 +20,7 @@ export default async function(req:Request){
  async function entry(key:string,accountId:string,cents:number,memo:string,sourceType:string,sourceId:string,at:string,group=''){
   if(keys.has(key))return false;
   await e.VirtualLedgerEntry.create({transaction_key:key,account_id:accountId,amount_cents:cents,memo,source_type:sourceType,source_id:sourceId,occurred_at:at,transfer_group:group});
+  ledger.push({ transaction_key:key, account_id:accountId, amount_cents:cents, source_type:sourceType, source_id:sourceId, occurred_at:at });
   keys.add(key);balances.set(accountId,(balances.get(accountId)||0)+cents);posted++;return true;
  }
  async function move(key:string,from:string,to:string,cents:number,memo:string,at:string){
@@ -47,7 +49,28 @@ export default async function(req:Request){
   if(dest)monthly.push({id:'auto-'+kind,target_account_id:dest.id,rule_type:'monthly_target',value:(derivedTargets.get(kind)||0)/100,minimum_balance:0,allow_savings_backup:kind!=='equity',priority:kind==='payroll'?20:kind==='operating'?30:90});
  }
  monthly.sort((a:any,b:any)=>{const ak=accounts.find((x:any)=>x.id===a.target_account_id)?.kind;const bk=accounts.find((x:any)=>x.id===b.target_account_id)?.kind;return (ak==='equity'?10000:a.priority||100)-(bk==='equity'?10000:b.priority||100);});
+ const purchasing=byKind('reserve');
+ const cutoffMs=new Date(START).getTime();
+ const [manualRecords, invoiceRecords, estimateRecords, jobs, pos, expenses] = await Promise.all([
+  e.ManualPayment, e.Invoice, e.Estimate, e.Job, e.PurchaseOrder, e.Expense,
+ ].map(entity => allRecords(entity)));
+ let fundedPurchasing=0;
+ async function reserveOpenPurchasing(at:string){
+  if(!purchasing || (balances.get(clearing.id)||0)<=0)return;
+  const needs=purchasingNeeds({jobs, estimates:estimateRecords, invoices:invoiceRecords, manualPayments:manualRecords,
+   pos, expenses, ledger, reserveId:purchasing.id, reserveBalance:balances.get(purchasing.id)||0, cutoff:cutoffMs});
+  for(const need of needs){
+   const amount=Math.min(need.cents,Math.max(0,balances.get(clearing.id)||0));
+   if(!amount)break;
+   const key='po-priority:'+need.jobId+':'+need.reserved+':'+amount;
+   if(keys.has(key+'-out')||keys.has(key+'-in'))continue;
+   await entry(key+'-out',clearing.id,-amount,'Set aside a sent PO for paid customer work','virtual_allocation',need.jobId,at,key);
+   await entry(key+'-in',purchasing.id,amount,'Purchasing reserve before monthly funding','purchasing_reserve',need.jobId,at,key);
+   fundedPurchasing+=amount;
+  }
+ }
  async function allocateAvailable(prefix:string,at:string){
+  await reserveOpenPurchasing(at);
   if(!monthly.length)return;
   for(const r of monthly){
    const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -87,7 +110,8 @@ export default async function(req:Request){
    if(p.status!=='paid'||p.amount<=0)continue;
    const at=new Date(p.created*1000).toISOString(),key='stripe-payout:'+p.id;
    if(!keys.has(key)){await entry(key,clearing.id,p.amount,'Stripe payout marked paid (bank receipt not independently verified)','stripe_payout',p.id,at);
-    let remaining=p.amount;
+    await reserveOpenPurchasing(at);
+    let remaining=Math.min(p.amount,Math.max(0,balances.get(clearing.id)||0));
     for(const r of monthly.length?[]:rules){
      const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
      if(!dest||r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue; // needs verified job costs
@@ -103,17 +127,13 @@ export default async function(req:Request){
  // Manual payments are independent of Stripe payouts. Only confirmed, non-Stripe
  // receipts are credited. Pending checks and customer payment intentions are excluded.
  let manualPosted=0;
- const manualRecords=list(await e.ManualPayment.list('-created_date',500));
- const invoiceRecords=list(await e.Invoice.list('-created_date',500));
- const estimateRecords=list(await e.Estimate.list('-created_date',500));
  const websiteRecords=list(await e.WebsitePartsFulfillment.list('-created_date',500));
- const cutoffMs=new Date(START).getTime();
  const validDate=(at:any)=>at&&Number.isFinite(Date.parse(at))&&Date.parse(at)>=cutoffMs;
  async function postManual(key:string,cents:number,at:string,memo:string,sourceType:string,sourceId:string){
   if(!Number.isSafeInteger(cents)||cents<=0||!validDate(at)||keys.has(key))return;
   await entry(key,clearing.id,cents,memo,sourceType,sourceId,at);
   manualPosted++;
-  if(monthly.length)await allocateAvailable('manual-allocation:'+key,at);
+  await allocateAvailable('manual-allocation:'+key,at);
  }
  for(const p of manualRecords){
   if(p.status!=='verified'||!validDate(p.received_at))continue;
@@ -148,7 +168,7 @@ export default async function(req:Request){
   const amount=Math.round(Number(order.subtotal_cents||0)+Number(order.shipping_cents||0)+Number(order.tax_cents||0));
   await postManual('manual-website-order:'+order.id,amount,at,'Verified manual website order · '+(order.order_number||''),'manual_website_payment',order.id);
  }
- const [expenses,expenseLedger]=await Promise.all([allRecords(e.Expense),allRecords(e.VirtualLedgerEntry,{source_type:'expense'})]);
+ const expenseLedger=await allRecords(e.VirtualLedgerEntry,{source_type:'expense'});
  for(const x of expenses){
   try {
    const changes=await reconcileOne(e,x,accounts,expenseLedger);
@@ -157,13 +177,10 @@ export default async function(req:Request){
  }
  // Reconcile only explicitly funded job reserves; never infer that invoice retail
  // parts revenue equals cash reserved or that an unlinked PO is complete.
- const purchasing=byKind('reserve');
  let released=0,held=0;
  if(purchasing){
-  const jobs=list(await e.Job.list('-created_date',500));
-  const pos=list(await e.PurchaseOrder.list('-created_date',500));
-  const estimates=list(await e.Estimate.list('-created_date',500));
-  const invoices=list(await e.Invoice.list('-created_date',500));
+  const estimates=estimateRecords;
+  const invoices=invoiceRecords;
   const funded=ledger.filter((x:any)=>x.source_type==='purchasing_reserve'&&x.source_id&&Number(x.amount_cents)>0&&new Date(x.occurred_at).getTime()>=new Date(START).getTime());
   const ids=[...new Set(funded.map((x:any)=>x.source_id))];
   for(const jobId of ids){
@@ -171,7 +188,7 @@ export default async function(req:Request){
    if(!job){held++;continue;}
    const linkedEstimates=estimates.filter((x:any)=>x.id===job.estimate_id||x.build_id&&x.build_id===job.build_id);
    const linkedInvoices=invoices.filter((x:any)=>(job.invoice_ids||[]).includes(x.id)||x.estimate_id&&x.estimate_id===job.estimate_id||x.build_id&&x.build_id===job.build_id);
-   const linked=pos.filter((po:any)=>po.build_id&&po.build_id===job.build_id||po.website_order_number&&(linkedInvoices.some((x:any)=>x.invoice_number===po.website_order_number)||linkedEstimates.some((x:any)=>x.estimate_number===po.website_order_number)));
+   const linked=pos.filter((po:any)=>po.job_id===job.id||po.build_id&&po.build_id===job.build_id||linkedEstimates.some((x:any)=>po.notes==='Auto-generated from '+x.estimate_number)||linkedInvoices.some((x:any)=>po.notes==='Auto-generated from '+x.invoice_number)||po.website_order_number&&(linkedInvoices.some((x:any)=>x.invoice_number===po.website_order_number)||linkedEstimates.some((x:any)=>x.estimate_number===po.website_order_number)));
    // A job with zero linked POs cannot be considered complete; a later PO may still arrive.
    if(!linked.length||linked.some((po:any)=>po.status!=='received')){held++;continue;}
    // No release while job is waiting for parts or purchasing may still change.
@@ -196,7 +213,8 @@ export default async function(req:Request){
    await entry(key+'-out',purchasing.id,-cents,'Final PO cost reconciliation · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    await entry(key+'-in',clearing.id,cents,'Released purchasing surplus · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    released+=cents;
-   let remaining=cents;
+   await reserveOpenPurchasing(at);
+   let remaining=Math.min(cents,Math.max(0,balances.get(clearing.id)||0));
    for(const r of monthly.length?[]:rules){
     if(r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue;
     const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -208,6 +226,6 @@ export default async function(req:Request){
    if(monthly.length)await allocateAvailable('release-allocation:'+key,at);
   }
  }
- if(monthly.length)await allocateAvailable('periodic-target:'+new Date().toISOString().slice(0,13),new Date().toISOString());
- return Response.json({posted,manual_posted:manualPosted,skipped,released_cents:released,held_jobs:held,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Purchasing-cost rules require verified job costing before activation.'});
+ await allocateAvailable('periodic-target:'+new Date().toISOString().slice(0,13),new Date().toISOString());
+ return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Purchasing-cost rules require verified job costing before activation.'});
 }
