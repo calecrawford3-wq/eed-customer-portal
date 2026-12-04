@@ -5,7 +5,7 @@ import Stripe from 'npm:stripe@13.11.0';
 import {
   rows, cents, round2, computeOfferTotals, ensureSettings, ensureGenericTemplate,
   nextOfferNumber, addDays, newToken, appendAudit, readFinancingAvailability,
-  ensureAssistanceJob, offerPaymentPlan, publicLoan, buildLoanSchedule, loanOutstanding,
+  ensureAssistanceJob, resolveAssistanceBuild, offerExpired, offerPaymentPlan, publicLoan, buildLoanSchedule, loanOutstanding,
   depositPercentFor, shiftMonths, today, syncDepositState, DEFAULT_DEPOSIT_PERCENT,
 } from '../../shared/engineAssistance.ts';
 import {
@@ -509,7 +509,7 @@ export default async function (req) {
       return Response.json({ customer, application: await loadApp(app.id) });
     }
 
-    if (action === 'create_build') {
+    const createAssistanceBuild = async () => {
       const app = await loadApp(str(data.application_id, 60));
       if (!app) return Response.json({ error: 'Application not found' }, { status: 404 });
       if (app.build_id) {
@@ -517,13 +517,30 @@ export default async function (req) {
         if (build) return Response.json({ build, application: app, customer_engine_id: app.customer_engine_id });
       }
       if (!['approved', 'funded'].includes(app.status)) return Response.json({ error: 'Approve the application before creating its build' }, { status: 400 });
-      const serial = str(data.engine_serial_number, 80);
-      if (!serial) return Response.json({ error: 'Engine serial number is required' }, { status: 400 });
-      const customer = await resolveCustomer(base44, app, user);
-      const platformId = str(data.platform_id, 60);
-      if (!platformId) return Response.json({ error: 'Choose the engine platform' }, { status: 400 });
       const engines = base44.asServiceRole.entities.CustomerEngine;
-      let engine = rows(await engines.filter({ customer_id: customer.id, engine_serial_number: serial }))[0];
+      const linkedEngine = app.customer_engine_id ? rows(await engines.filter({ id: app.customer_engine_id }))[0] : null;
+      const serial = str(data.engine_serial_number || linkedEngine?.engine_serial_number, 80);
+      if (!serial) return Response.json({ error: 'Enter the serial for this engine or link an existing engine.' }, { status: 400 });
+      const customer = await resolveCustomer(base44, app, user);
+      const platformId = str(data.platform_id || linkedEngine?.platform_id, 60);
+      if (!platformId) return Response.json({ error: 'Choose the engine platform' }, { status: 400 });
+      if (app.customer_engine_id && (!linkedEngine || linkedEngine.customer_id !== customer.id ||
+          linkedEngine.engine_serial_number !== serial || (linkedEngine.platform_id && linkedEngine.platform_id !== platformId))) {
+        return Response.json({ error: 'The selected serial or platform differs from the linked engine.' }, { status: 409 });
+      }
+      let engine = linkedEngine || rows(await engines.filter({ customer_id: customer.id, engine_serial_number: serial }))[0];
+      if (engine?.platform_id && engine.platform_id !== platformId) {
+        return Response.json({ error: 'This serial belongs to a different platform.' }, { status: 409 });
+      }
+      const builds = base44.asServiceRole.entities.EngineBuild;
+      const previous = rows(await builds.filter({ build_number: app.application_number }));
+      if (previous.length > 1 || (previous[0] && (!engine || previous[0].customer_id !== customer.id || previous[0].customer_engine_id !== engine.id))) {
+        return Response.json({ error: 'Existing build links do not match this application.' }, { status: 409 });
+      }
+      if (previous[0]) {
+        const application = await apps.update(app.id, { build_id: previous[0].id, customer_engine_id: engine.id, platform_id: platformId });
+        return Response.json({ build: previous[0], application, customer_engine_id: engine.id, customer });
+      }
       if (!engine) {
         engine = await engines.create({
           customer_id: customer.id,
@@ -558,7 +575,9 @@ export default async function (req) {
         audit_trail: appendAudit(app, user, 'build_created', `Build ${build.build_number || build.id} created for ${serial}`),
       });
       return Response.json({ build, customer_engine_id: engine.id, application: updated, customer });
-    }
+    };
+
+    if (action === 'create_build') return await createAssistanceBuild();
 
     if (action === 'create_offer') {
       const app = await loadApp(str(data.application_id, 60));
@@ -810,23 +829,48 @@ export default async function (req) {
       return Response.json({ offer: updated });
     }
 
-    if (action === 'create_job') {
+    if (action === 'create_job' || action === 'create_build_and_job') {
       const offer = await loadOffer(str(data.offer_id, 60));
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
+      const app = await loadApp(offer.application_id);
+      if (!app || (app.offer_id && app.offer_id !== offer.id) ||
+          (data.application_id && data.application_id !== app.id) ||
+          !['approved', 'funded'].includes(app.status) || app.archived || app.is_test === true) {
+        return Response.json({ error: 'Select the current offer for an approved application.' }, { status: 409 });
+      }
+      if (['draft', 'void', 'declined', 'expired'].includes(offer.status) ||
+          (offer.status !== 'paid' && offerExpired(offer))) {
+        return Response.json({ error: 'Send or renew the offer before opening its shop job.' }, { status: 409 });
+      }
       const settings = await ensureSettings(base44);
       const loan = rows(await base44.asServiceRole.entities.EngineAssistanceInternalLoan.filter({ offer_id: offer.id }))[0] || null;
       const plan = offerPaymentPlan(offer, settings, loan);
       const fullyFunded = cents(plan.totals.balance_due) <= 0;
-      // A split agreement opens the job only after the deposit is verified AND
-      // the customer signed an agreement Elite approved.
       const depositFunded = plan.deposit_verified && !!loan && ['approved', 'active', 'completed'].includes(loan.status) && !!loan.signed_at;
-      if (!fullyFunded && !depositFunded && data.authorized !== true) {
-        return Response.json({ error: 'A job can only be opened once the offer is paid in full, or the required deposit is verified with a signed in-house agreement Elite approved. An admin can still explicitly authorize it.' }, { status: 400 });
+      const early = !fullyFunded && !depositFunded;
+      if (early && data.authorized !== true) {
+        return Response.json({ error: 'Authorize shop work before payment, or wait for verified funding.' }, { status: 409 });
       }
-      if (!offer.build_id || !offer.customer_engine_id) return Response.json({ error: 'Create the engine build first' }, { status: 400 });
-      const jobId = await ensureAssistanceJob(base44, offer, user.email || 'Admin');
-      if (!jobId) return Response.json({ error: 'The job could not be created' }, { status: 500 });
-      return Response.json({ job_id: jobId, offer: await loadOffer(offer.id) });
+      const reason = str(data.authorization_reason, 300) || 'Admin explicitly authorized shop work before payment';
+      let buildApp = app;
+      if (!app.build_id && !offer.build_id && action === 'create_build_and_job') {
+        if (data.application_id !== app.id) return Response.json({ error: 'Choose the matching application.' }, { status: 400 });
+        const result = await createAssistanceBuild();
+        if (!result.ok) return result;
+        buildApp = await loadApp(app.id);
+      }
+
+      let linked;
+      try {
+        linked = await resolveAssistanceBuild(base44, offer, buildApp, user.email || 'Admin');
+      } catch (err: any) {
+        return Response.json({ error: err.message }, { status: 409 });
+      }
+      const jobId = await ensureAssistanceJob(base44, linked, user.email || 'Admin', {
+        early, reason, requiredDeposit: plan.deposit_amount, depositVerified: plan.deposit_verified,
+      });
+      if (!jobId) return Response.json({ error: 'A shop job is being opened or another job is active for this engine. Refresh and check Jobs before retrying.' }, { status: 409 });
+      return Response.json({ job_id: jobId, payment_pending: early, offer: await loadOffer(offer.id) });
     }
 
     if (action === 'record_manual_payment') {
