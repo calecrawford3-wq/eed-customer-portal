@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 export default function JobNextAction({ job, estimate, assistanceOffer, onIntake, onNavigate }) {
   let title='Review job'; let detail='Open the job overview and continue from the current status.'; let label='Open Overview'; let action=()=>onNavigate('overview');
   if (assistanceOffer && ["queued", "waiting_on_parts"].includes(job.stage)) {
-    title='Review the assistance parts list'; detail='Open a draft purchase order from the offer. Verify stock and the supplier before ordering.';
+    title='Review the assistance parts list'; detail='Open a draft purchase order from the shop estimate or assistance offer. Verify stock and the supplier before ordering.';
     label='Open Parts'; action=()=>onNavigate('parts');
   }
   else if (!assistanceOffer && job?.customer_engine_id && !job?.estimate_id) { title='Create or link the estimate'; detail='The engine is checked in, but the job cannot advance until an estimate is connected.'; label='Create Estimate'; action=onIntake; }

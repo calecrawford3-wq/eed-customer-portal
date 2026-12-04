@@ -126,7 +126,7 @@ async function computePartsReadiness(base44, estimateId, buildId) {
 async function reconcileJobFromEstimate(base44, { estimate, build, invoice_id, activate }) {
   if (/^EST-EAF-\d{4}-\d+$/.test(estimate?.estimate_number || "")) {
     const result = await base44.entities.Job.filter({ estimate_id: estimate.id });
-    return (result.items || result || [])[0] || null;
+    return { job: (result.items || result || [])[0] || null, created: false, activated: false };
   }
   if (!estimate || !estimate.id) throw new Error("estimate required");
 
