@@ -15,6 +15,7 @@ import IntakeLinkDialog from "@/components/jobs/IntakeLinkDialog";
 import IntakeEngineDialog from "@/components/jobs/IntakeEngineDialog";
 import MachiningItemsIntakeDialog from "@/components/jobs/MachiningItemsIntakeDialog";
 import PickupShippingCheckDialog from "@/components/jobs/PickupShippingCheckDialog";
+import EngineShortageOverride from "@/components/jobs/EngineShortageOverride";
 import { moveJobStage, getIntakeAction } from "@/lib/jobMoveHelpers";
 import LocationBoard from "@/components/jobs/LocationBoard";
 import EngineCheckInModal from "@/components/engines/EngineCheckInModal";
@@ -122,6 +123,7 @@ export default function Jobs() {
   const [showArchive, setShowArchive] = useState(searchParams.get("arch") === "1");
   const [movingId, setMovingId] = useState(null);
   const [intakeDialog, setIntakeDialog] = useState(null); // { type: "estimate"|"engine", job, customer }
+  const [shortageOverride, setShortageOverride] = useState(null);
   const [pickupDialog, setPickupDialog] = useState(null);
   const [machiningIntake, setMachiningIntake] = useState(null); // job
   const [checkInOpen, setCheckInOpen] = useState(false);
@@ -299,9 +301,8 @@ export default function Jobs() {
     try {
       const build = buildObj(job.build_id);
       const res = await moveJobStage(job, targetStage, build);
-      if (res?.needsDialog === "pickup") {
-        setPickupDialog(job);
-      }
+      if (res?.needsDialog === "pickup") setPickupDialog(job);
+      if (res?.needsDialog === "shortage") setShortageOverride({ job, shortages: res.shortages });
       await invalidateAll();
       if (targetStage === "machining" && res?.ok && !res?.noop) {
         toast("Plan machining tasks?", { action: { label: "Plan", onClick: () => navigate(`/JobCard?id=${job.id}&tab=machining&plan=1`) } });
@@ -332,9 +333,8 @@ export default function Jobs() {
     try {
       const build = buildObj(job.build_id);
       const res = await moveJobStage(job, newStage, build);
-      if (res?.needsDialog === "pickup") {
-        setPickupDialog(job);
-      }
+      if (res?.needsDialog === "pickup") setPickupDialog(job);
+      if (res?.needsDialog === "shortage") setShortageOverride({ job, shortages: res.shortages });
       await invalidateAll();
       if (newStage === "machining" && res?.ok && !res?.noop) {
         toast("Plan machining tasks?", { action: { label: "Plan", onClick: () => navigate(`/JobCard?id=${job.id}&tab=machining&plan=1`) } });
@@ -548,6 +548,18 @@ export default function Jobs() {
       {/* Check In Engine modal */}
       <EngineCheckInModal open={checkInOpen} onClose={() => { setCheckInOpen(false); invalidateAll(); }} />
 
+      <EngineShortageOverride busy={!!movingId} onClose={() => setShortageOverride(null)}
+        pending={shortageOverride && { shortages: shortageOverride.shortages, retry: async reason => {
+          const job = shortageOverride.job;
+          setMovingId(job.id);
+          try {
+            const res = await moveJobStage(job, "ready_for_pickup", buildObj(job.build_id), { shortageReason: reason });
+            if (res.ok) setShortageOverride(null);
+            else if (res.shortages) setShortageOverride({ job, shortages: res.shortages });
+            await invalidateAll();
+          } finally { setMovingId(null); }
+        } }}
+      />
       {/* Pickup/shipping check dialog */}
       {pickupDialog && (
         <PickupShippingCheckDialog

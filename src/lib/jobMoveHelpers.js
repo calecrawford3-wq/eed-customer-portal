@@ -1,5 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { toast } from "sonner";
+import { requestEngineCompletion, completionShortages, completionMessage } from "@/lib/engineCompletion";
 
 // Shared job-stage move logic used by both the Jobs Kanban board (drag-and-drop
 // and Move dropdown) and the JobStageMover on the Job Card. Centralizing this
@@ -43,18 +44,12 @@ export async function moveJobStage(job, newStage, build, opts = {}) {
         await base44.entities.Job.update(job.id,{stage:"ready_for_pickup",manual_stage_override:"ready_for_pickup",is_active:true,blocking_condition:"none"});
         await reconcile(job);toast.success("Machining job ready for pickup or shipping.");return {ok:true};
       }
-      const res = await base44.functions.invoke("completeEngineBuild", { build_id: job.build_id });
-      const result = res?.data || res;
-      if (result?.blocked) {
-        toast.error(`Cannot complete: ${(result.shortages || []).length} part(s) have unresolved shortages.`);
-        return { ok: false, reverted: true };
-      }
-      if (!result?.success && result?.error) {
-        toast.error(result.error);
-        return { ok: false, reverted: true };
-      }
-      if (build) {
-        await base44.entities.EngineBuild.update(build.id, {
+      const result = await requestEngineCompletion(base44.functions.invoke.bind(base44.functions), job.build_id, opts.shortageReason);
+      const shortages = completionShortages(result);
+      if (shortages) return { ok: false, needsDialog: "shortage", shortages };
+      if (!result.success) { toast.error(completionMessage(result)); return { ok: false, reverted: true }; }
+      if (job.build_id && !result.already_complete) {
+        await base44.entities.EngineBuild.update(job.build_id, {
           status: "complete",
           work_tag: "none",
           completion_date: result.completion_date || new Date().toISOString().split("T")[0],
@@ -67,7 +62,7 @@ export async function moveJobStage(job, newStage, build, opts = {}) {
         blocking_condition: "none",
       });
       await reconcile(job);
-      toast.success("Build completed — inventory consumed, invoice due date set.");
+      toast.success(result.shortages?.length ? "Build completed. Parts shortages remain on record." : "Build completed — inventory and invoice updated.");
       return { ok: true };
     } catch (e) {
       const data = e?.response?.data || {};

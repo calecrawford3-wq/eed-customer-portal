@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import PickupShippingCheckDialog from "@/components/jobs/PickupShippingCheckDialog";
 import MachiningItemsIntakeDialog from "@/components/jobs/MachiningItemsIntakeDialog";
+import EngineShortageOverride from "@/components/jobs/EngineShortageOverride";
+import { requestEngineCompletion, completionShortages, completionMessage } from "@/lib/engineCompletion";
 import { useCustomerNotification } from "@/hooks/useCustomerNotification";
 
 const MEANINGFUL_STAGES = ["machining", "assembly", "testing"];
@@ -41,6 +43,7 @@ export default function JobStageMover({ job, build }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [moving, setMoving] = useState(false);
+  const [shortageOverride, setShortageOverride] = useState(null);
   const [showPickupDialog, setShowPickupDialog] = useState(false);
   const [showMachiningIntake, setShowMachiningIntake] = useState(false);
   const { triggerNotify, notifyDialog } = useCustomerNotification();
@@ -59,7 +62,7 @@ export default function JobStageMover({ job, build }) {
     } catch { /* best-effort */ }
   };
 
-  const handleMove = async (newStage, intakeConfirmed = false) => {
+  const handleMove = async (newStage, intakeConfirmed = false, shortageReason = "") => {
     if (newStage === job.stage || moving) return;
     if(job.job_type === "machining" && newStage === "machining" && !intakeConfirmed){setShowMachiningIntake(true);return;}
 
@@ -117,19 +120,17 @@ export default function JobStageMover({ job, build }) {
           });
           return;
         }
-        const res = await base44.functions.invoke("completeEngineBuild", { build_id: job.build_id });
-        const result = res?.data || res;
-        if (result?.blocked) {
-          toast.error(`Cannot complete: ${(result.shortages || []).length} part(s) have unresolved shortages. Resolve by receiving stock or use the Builds page to override.`);
+        const result = await requestEngineCompletion(base44.functions.invoke.bind(base44.functions), job.build_id, shortageReason);
+        const shortages = completionShortages(result);
+        if (shortages) {
+          setShortageOverride({ shortages, retry: reason => handleMove(newStage, intakeConfirmed, reason) });
           return;
         }
-        if (!result?.success && result?.error) {
-          toast.error(result.error);
-          return;
-        }
+        if (!result.success) { toast.error(completionMessage(result)); return; }
+        setShortageOverride(null);
         // Set build to complete (completion_date from the shared op, America/Chicago)
-        if (build) {
-          await base44.entities.EngineBuild.update(build.id, {
+        if (job.build_id && !result.already_complete) {
+          await base44.entities.EngineBuild.update(job.build_id, {
             status: "complete",
             work_tag: "none",
             completion_date: result.completion_date || new Date().toISOString().split("T")[0],
@@ -144,7 +145,7 @@ export default function JobStageMover({ job, build }) {
         });
         await reconcile();
         await invalidateAll();
-        toast.success("Build completed — parts validated, inventory consumed, invoice due date set.");
+        toast.success(result.shortages?.length ? "Build completed. Parts shortages remain on record." : "Build completed — inventory and invoice updated.");
         // Notify customer of completion based on per-event preference
         triggerNotify({
           eventType: "completion",
@@ -294,6 +295,7 @@ export default function JobStageMover({ job, build }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <MachiningItemsIntakeDialog job={job} open={showMachiningIntake} onClose={()=>setShowMachiningIntake(false)} onConfirmed={async()=>{setShowMachiningIntake(false);await handleMove("machining",true);}}/>
+      <EngineShortageOverride pending={shortageOverride} onClose={() => setShortageOverride(null)} busy={moving} />
       <PickupShippingCheckDialog
         job={job}
         open={showPickupDialog}

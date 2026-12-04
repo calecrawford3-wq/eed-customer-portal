@@ -14,10 +14,13 @@ import {
 } from "@/components/ui/select";
 import { CheckCircle2, XCircle, AlertTriangle, FileText, DollarSign, Truck } from "lucide-react";
 import { toast } from "sonner";
+import { EngineShortageOverrideForm } from "@/components/jobs/EngineShortageOverride";
+import { requestEngineCompletion, completionShortages, completionMessage } from "@/lib/engineCompletion";
 
 export default function PickupShippingCheckDialog({ job, open, onClose, onFinalized }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [shortages, setShortages] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -73,26 +76,21 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
     ]);
   };
 
-  const handleCompleteBuild = async () => {
+  const handleCompleteBuild = async (shortageReason = "") => {
     setActionLoading(true);
     try {
-      const res = await base44.functions.invoke("completeEngineBuild", { build_id: job.build_id });
-      const result = res?.data || res;
-      if (result?.blocked) {
-        toast.error(`Cannot complete: ${(result.shortages || []).length} part(s) have unresolved shortages.`);
-        return;
-      }
-      if (!result?.success) {
-        toast.error(result?.error || "Completion failed");
-        return;
-      }
-      await base44.entities.EngineBuild.update(job.build_id, {
+      const result = await requestEngineCompletion(base44.functions.invoke.bind(base44.functions), job.build_id, shortageReason);
+      const blockedShortages = completionShortages(result);
+      if (blockedShortages) { setShortages(blockedShortages); return; }
+      if (!result.success) { toast.error(completionMessage(result)); return; }
+      setShortages(null);
+      if (!result.already_complete) await base44.entities.EngineBuild.update(job.build_id, {
         status: "complete",
         work_tag: "none",
         completion_date: result.completion_date || new Date().toISOString().split("T")[0],
       });
       await refresh();
-      toast.success("Build completed — inventory consumed and invoice due date set.");
+      toast.success(result.shortages?.length ? "Build completed. Parts shortages remain on record." : "Build completed — inventory and invoice updated.");
     } catch (e) {
       const data = e?.response?.data || {};
       if (data?.blocked) {
@@ -162,7 +160,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !actionLoading) { setShortages(null); onClose(); } }}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -190,8 +188,11 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
 
         {/* Action buttons based on state */}
         <div className="space-y-2 mb-4">
-          {!buildComplete && !machiningOnly && (
-            <Button className="w-full" variant="default" disabled={actionLoading} onClick={handleCompleteBuild}>
+          {!buildComplete && !machiningOnly && shortages && (
+            <EngineShortageOverrideForm shortages={shortages} onCancel={() => setShortages(null)} onConfirm={handleCompleteBuild} busy={actionLoading} />
+          )}
+          {!buildComplete && !machiningOnly && !shortages && (
+            <Button className="w-full" variant="default" disabled={actionLoading} onClick={() => handleCompleteBuild()}>
               <CheckCircle2 className="w-4 h-4 mr-1" /> Complete build (validate parts & consume inventory)
             </Button>
           )}
