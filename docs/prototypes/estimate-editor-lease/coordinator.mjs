@@ -3,7 +3,13 @@
 import { buildSharedDocumentWrite, canAutosaveDocument } from '../../../src/lib/sharedDocumentDraft.js';
 const LIFE_MS = 30_000;
 const REQUEST_MS = 40_000;
-const sessionPattern = /^[a-f0-9-]{36}$/i;
+const sessionPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const canonical = value => Array.isArray(value) ? value.map(canonical)
+  : value !== null && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, canonical(value[key])]))
+    : value;
+const content = ({ updated_date, staff_edit_lease, ...value }) => value;
+const sameContent = (a, b) => JSON.stringify(canonical(content(a))) === JSON.stringify(canonical(content(b)));
 
 export const publicPresence = (lease, now) => lease && ({
   editor: lease.displayName,
@@ -14,7 +20,7 @@ export const publicPresence = (lease, now) => lease && ({
 
 export function planEstimateLease({ row, actor, session, action, now, nonce, expectedActivity, before, current }) {
   // actor is a server-derived verified identity, never a request-body value.
-  if (actor?.role !== 'admin' || !actor.id) return { status: 'forbidden' };
+  if (actor?.role !== 'admin' || !actor.id || actor.activeStaff !== true) return { status: 'forbidden' };
   if (!sessionPattern.test(session || '') || !Number.isSafeInteger(now) || !nonce) return { status: 'invalid' };
   if (!canAutosaveDocument(row, row?.id)) return { status: 'not_editable' };
   const lease = row.staff_edit_lease || null;
@@ -69,26 +75,20 @@ export function planEstimateLease({ row, actor, session, action, now, nonce, exp
   // No pending item editor, out-of-band side effect, or unsupported field
   // can be represented as safe confirmation.
   if (!before || !current || before.id !== row.id || current.id !== row.id) return { status: 'save_required', presence };
-  const { updated_date: _before, staff_edit_lease: _prior, ...baseline } = before;
-  const { updated_date: _current, staff_edit_lease: _currentLease, ...next } = current;
-  const unchanged = JSON.stringify(baseline) === JSON.stringify(next);
+  if (!sameContent(before, row)) return { status: 'stale_snapshot', presence };
+  const baseline = content(before);
+  const next = content(current);
+  const unchanged = sameContent(before, current);
   const candidate = unchanged ? null : buildSharedDocumentWrite({
     kind: 'estimate', id: row.id,
     baseline: { ...baseline, updated_date: row.updated_date },
     current: { ...next, updated_date: row.updated_date }, revision: row.updated_date,
   });
   if (!unchanged && !candidate) return { status: 'save_required', presence };
-  if (action === 'handoff' || action === 'release') {
-    // Confirm the owner's complete relevant baseline even when nothing is
-    // dirty; an off-band revision must be reviewed before eviction.
-    // Assumes a server-issued semantic content hash of the entire eligible
-    // editor record. It explicitly excludes updated_date and lease metadata.
-    if (!row.staff_content_revision || before.staff_content_revision !== row.staff_content_revision) return { status: 'stale_snapshot', presence };
-  }
   const nextLease = action === 'handoff' ? claim(liveRequest)
     : action === 'release' ? null : { ...lease, heartbeat: now, lastActivity: now, nonce, request: liveRequest };
   return makeWrite(nextLease, action === 'handoff' ? 'handed_off' : action === 'release' ? 'released' : 'saved',
-    candidate?.patch, { ...candidate?.query, staff_content_revision: row.staff_content_revision });
+    candidate?.patch, candidate?.query);
 }
 
 // The real endpoint would call this with a privileged entity adapter after
