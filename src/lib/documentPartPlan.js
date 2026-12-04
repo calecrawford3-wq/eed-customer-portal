@@ -8,7 +8,7 @@ const keyFor = row => row.part_id ? `id:${row.part_id}` : row.part_number ? `sku
 export const coveredMap = list => new Map((list || []).map(row => [row.part_key, quantity(row.quantity)]));
 
 export function documentPartRows(lines, addons = []) {
-  const selected = addons.filter(a => ["preselected", "customer_selected"].includes(a.selection_state));
+  const selected = (addons || []).filter(a => ["preselected", "customer_selected"].includes(a.selection_state));
   return [...(lines || []), ...selected.flatMap(a => a.line_items || [])];
 }
 

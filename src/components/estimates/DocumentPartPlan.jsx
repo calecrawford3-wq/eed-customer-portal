@@ -11,6 +11,7 @@ export default function DocumentPartPlan({ lines, coverage }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const { breakdown, fullCost, coveredCost, remainingCost } = summarizePartPlan(lines, edits || coverage.saved);
+  const hasMissingCost = breakdown.some(r => r.missingCost);
   const setCovered = (row, value) => {
     setMessage("");
     if (!edits) setEditedVersion(coverage.version);
@@ -31,14 +32,14 @@ export default function DocumentPartPlan({ lines, coverage }) {
   };
   if (!breakdown.length) return null;
   return <details className="mb-6 rounded-lg border border-slate-200 bg-white p-4 print:hidden">
-    <summary className="cursor-pointer font-semibold text-slate-900">Parts purchasing · {money(remainingCost)} left to buy</summary>
+    <summary className="cursor-pointer font-semibold text-slate-900">Parts purchasing · {money(remainingCost)} {hasMissingCost ? "known cost left to buy" : "left to buy"}</summary>
     <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
       <div>Full parts cost <strong>{money(fullCost)}</strong></div>
       <div>Already covered <strong>{money(coveredCost)}</strong></div>
       <div>Still to buy <strong>{money(remainingCost)}</strong></div>
     </div>
     <p className="mt-2 text-xs text-slate-600">Check parts you already bought or have in stock. Covered parts still count toward the build’s parts cost. This does not reserve inventory or change the customer total. Labor and machining are not included.</p>
-    {breakdown.some(r => r.missingCost) && <p className="mt-2 text-xs text-amber-800">Some parts have no recorded cost. Totals only include known costs.</p>}
+    {hasMissingCost && <p className="mt-2 text-xs text-amber-800">Some parts have no recorded cost. Totals only include known costs.</p>}
     {!coverage.key && <p className="mt-2 text-sm">Save the document before editing its purchasing checklist.</p>}
     {coverage.error && <p className="mt-2 text-sm text-red-700">{coverage.error.message || "Couldn't load the checklist."}</p>}
     <div className="mt-3 overflow-x-auto">
