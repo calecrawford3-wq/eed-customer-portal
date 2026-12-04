@@ -320,7 +320,7 @@ async function linkReservationsToBuild(base44, { estimate_id, build_id, operatio
 
 // --- Consume (completion) ---
 
-async function consumeReservationsForBuild(base44, { build_id, operation_id, allowShortageOverride }) {
+async function consumeReservationsForBuild(base44, { build_id, operation_id, allowShortageOverride, onShortageOverride }) {
   // Find reservations for this build (by build_id, or via estimate if build_id not yet set)
   let res = await base44.entities.PartReservation.filter({ build_id, status: { $in: ["reserved", "partially_consumed"] } });
   let reservations = res.items || res || [];
@@ -354,6 +354,8 @@ async function consumeReservationsForBuild(base44, { build_id, operation_id, all
   if (shortages.length > 0 && !allowShortageOverride) {
     return { deducted: [], shortages, already_consumed: false, operation_id, blocked: true };
   }
+
+  if (shortages.length) await onShortageOverride?.(shortages);
 
   // Deduct quantity_on_hand by quantity_reserved, once per part.
   // Each part is locked and each reservation is re-read inside the lock —

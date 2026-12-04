@@ -37,8 +37,11 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const buildId = body.build_id;
-    const allowOverride = !!body.allow_shortage_override;
-    const overrideReason = body.override_reason || "";
+    const allowOverride = body.allow_shortage_override === true;
+    const overrideReason = typeof body.override_reason === "string" ? body.override_reason.trim() : "";
+    if (allowOverride && (!overrideReason || overrideReason.length > 500)) {
+      return Response.json({ error: "Enter a shortage override reason of 1–500 characters." }, { status: 400 });
+    }
     const allowRequiredOverride = !!body.allow_required_override;
     const requiredOverrideReason = body.required_override_reason || "";
 
@@ -109,12 +112,27 @@ Deno.serve(async (req) => {
       build_id: buildId,
       operation_id: operationId,
       allowShortageOverride: allowOverride,
+      onShortageOverride: async (shortages) => {
+        // Record the authorized inventory exception before touching stock.
+        await base44.asServiceRole.entities.ActivityLog.create({
+          entity_type: "build",
+          document_id: buildId,
+          event_type: "updated",
+          title: "Parts shortage override authorized",
+          description: `${overrideReason}
+Shortages: ${shortages.map(s => `${s.name || s.part_id} × ${s.short}`).join(", ")}`,
+          actor: user.full_name || user.email || user.id,
+          actor_type: "admin",
+          event_date: new Date().toISOString(),
+        });
+      },
     });
 
     if (consume.blocked) {
       return Response.json({
         success: false,
         blocked: true,
+        reason: "parts_shortage",
         shortages: consume.shortages,
         message: `Cannot complete: ${consume.shortages.length} part(s) have unresolved shortages. Resolve by receiving stock or record an explicit override.`,
         operation_id: operationId,
@@ -128,6 +146,7 @@ Deno.serve(async (req) => {
     return Response.json({
       success: true,
       deducted: consume.deducted,
+      shortages: consume.shortages,
       already_consumed: consume.already_consumed,
       due_date_set: dueDateSet,
       completion_date: completionDate,

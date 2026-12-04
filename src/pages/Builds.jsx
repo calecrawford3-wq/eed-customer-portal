@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { toast } from "sonner";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { EngineShortageOverrideForm } from "@/components/jobs/EngineShortageOverride";
 import {
   Plus,
   Search,
@@ -275,23 +276,23 @@ export default function Builds() {
       const result = res?.data || res;
       if (result?.blocked) {
         if (result.reason === "incomplete_required_tasks") {
-          setCompleteRequiredBlock({ build, incomplete: result.incomplete_required || [], storageLocation });
+          setCompleteRequiredBlock({ build, incomplete: result.incomplete_required || [], storageLocation, opts });
         } else {
-          setCompleteShortages({ build, shortages: result.shortages || [], storageLocation });
+          setCompleteShortages({ build, shortages: result.shortages || [], storageLocation, opts });
         }
         return;
       }
-      if (!result?.success && result?.error) {
-        toast.error(result.error);
+      if (!result?.success) {
+        toast.error(result?.error || "Could not complete this build.");
         return;
       }
     } catch (e) {
       const data = e?.response?.data || {};
       if (data?.blocked) {
         if (data.reason === "incomplete_required_tasks") {
-          setCompleteRequiredBlock({ build, incomplete: data.incomplete_required || [], storageLocation });
+          setCompleteRequiredBlock({ build, incomplete: data.incomplete_required || [], storageLocation, opts });
         } else {
-          setCompleteShortages({ build, shortages: data.shortages || [], storageLocation });
+          setCompleteShortages({ build, shortages: data.shortages || [], storageLocation, opts });
         }
         return;
       }
@@ -1091,42 +1092,13 @@ export default function Builds() {
                 <AlertCircle className="w-5 h-5" /> Unresolved Part Shortages
               </DialogTitle>
             </DialogHeader>
-            <div className="space-y-3 py-2">
-              <p className="text-sm text-slate-600">
-                This build cannot be completed until the following parts are received, or you record an explicit override. Overriding deducts only the reserved units and leaves the shortage unfulfilled.
-              </p>
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1.5 max-h-48 overflow-y-auto">
-                {completeShortages.shortages.map((s, i) => (
-                  <div key={i} className="flex justify-between text-sm">
-                    <span className="font-medium text-slate-700">{s.name || s.part_id}</span>
-                    <span className="text-amber-700 font-mono">short {s.short}</span>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <Label>Override reason (required to override)</Label>
-                <Textarea
-                  id="shortage-override-reason"
-                  placeholder="e.g., Parts sourced from alternate vendor, customer supplied their own..."
-                  className="mt-1"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 mt-2">
-              <Button variant="outline" onClick={() => setCompleteShortages(null)}>Cancel</Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  const reason = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("shortage-override-reason"))?.value?.trim() || "";
-                  if (!reason) { toast.error("Enter an override reason to proceed"); return; }
-                  const cs = completeShortages;
-                  setCompleteShortages(null);
-                  executeMarkComplete(cs.build, cs.storageLocation, { allowOverride: true, overrideReason: reason });
-                }}
-              >
-                Override & Complete
-              </Button>
-            </div>
+            <EngineShortageOverrideForm shortages={completeShortages.shortages} onCancel={() => setCompleteShortages(null)}
+              onConfirm={reason => {
+                const cs = completeShortages;
+                setCompleteShortages(null);
+                executeMarkComplete(cs.build, cs.storageLocation, { ...cs.opts, allowOverride: true, overrideReason: reason });
+              }}
+            />
           </DialogContent>
         </Dialog>
       )}
@@ -1170,7 +1142,7 @@ export default function Builds() {
                   if (!reason) { toast.error("Enter an override reason to proceed"); return; }
                   const crb = completeRequiredBlock;
                   setCompleteRequiredBlock(null);
-                  executeMarkComplete(crb.build, crb.storageLocation, { allowRequiredOverride: true, requiredOverrideReason: reason });
+                  executeMarkComplete(crb.build, crb.storageLocation, { ...crb.opts, allowRequiredOverride: true, requiredOverrideReason: reason });
                 }}
               >
                 Override & Complete

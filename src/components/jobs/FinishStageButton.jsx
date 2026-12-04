@@ -8,6 +8,8 @@ import {
 import { CheckCircle2, AlertTriangle, ArrowRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import EngineShortageOverride from "@/components/jobs/EngineShortageOverride";
+import { moveJobStage } from "@/lib/jobMoveHelpers";
 import { checkStageCompletion, stageInfo } from "@/lib/stageChecks";
 
 /**
@@ -24,6 +26,7 @@ import { checkStageCompletion, stageInfo } from "@/lib/stageChecks";
 export default function FinishStageButton({ job, build, dark = false }) {
   const qc = useQueryClient();
   const [showBlockers, setShowBlockers] = useState(false);
+  const [shortageOverride, setShortageOverride] = useState(null);
   const [finishing, setFinishing] = useState(false);
 
   const stage = stageInfo(job.stage);
@@ -75,7 +78,7 @@ export default function FinishStageButton({ job, build, dark = false }) {
     ],
   } : baseResult;
 
-  const handleFinish = async () => {
+  const handleFinish = async (shortageReason = "") => {
     if (!result.canFinish) {
       setShowBlockers(true);
       return;
@@ -84,6 +87,32 @@ export default function FinishStageButton({ job, build, dark = false }) {
     // All checks pass — transition to the next stage
     setFinishing(true);
     try {
+      if (result.nextStage === "ready_for_pickup") {
+        const verificationResponse = await qc.fetchQuery({
+          queryKey: ["finish-component-recheck", job.id],
+          queryFn: () => base44.functions.invoke("checkJobComponentVerification", { job_id: job.id }),
+          staleTime: 0,
+        });
+        const verified = verificationResponse?.data || verificationResponse;
+        if (!verified?.valid) {
+          toast.error(verified?.reason || "Verify case and cylinder head before completion.");
+          return;
+        }
+        const moved = await moveJobStage(job, result.nextStage, build, { shortageReason });
+        if (moved.needsDialog === "shortage") {
+          setShortageOverride({ shortages: moved.shortages, retry: handleFinish });
+          return;
+        }
+        if (!moved.ok) return;
+        setShortageOverride(null);
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["job", job.id] }),
+          qc.invalidateQueries({ queryKey: ["jobs"] }),
+          qc.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", job.build_id] }),
+        ]);
+        return;
+      }
+
       const STAGE_TO_BUILD_STATUS = {
         queued: "queued",
         teardown: "in_progress",
@@ -124,7 +153,7 @@ export default function FinishStageButton({ job, build, dark = false }) {
     <>
       <Button
         size="sm"
-        onClick={handleFinish}
+        onClick={() => handleFinish()}
         disabled={finishing}
         className={cn(
           "h-7 text-xs gap-1 ml-1",
@@ -141,6 +170,7 @@ export default function FinishStageButton({ job, build, dark = false }) {
         <ArrowRight className="w-3 h-3" />
       </Button>
 
+      <EngineShortageOverride pending={shortageOverride} busy={finishing} onClose={() => setShortageOverride(null)} />
       <Dialog open={showBlockers} onOpenChange={setShowBlockers}>
         <DialogContent>
           <DialogHeader>
@@ -162,7 +192,7 @@ export default function FinishStageButton({ job, build, dark = false }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowBlockers(false)}>Close</Button>
-            <Button
+            {!requiresComponentVerification && <Button
               className="bg-amber-600 hover:bg-amber-700 text-white"
               onClick={() => {
                 setShowBlockers(false);
@@ -171,7 +201,7 @@ export default function FinishStageButton({ job, build, dark = false }) {
               }}
             >
               Move anyway
-            </Button>
+            </Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
