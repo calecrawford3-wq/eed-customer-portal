@@ -43,9 +43,10 @@
     "build_id": {
       "type": "string"
     },
+    "job_opening_claim": {"type":"string","description":"Short-lived lock for assistance shop job creation."},
     "job_id": {
       "type": "string",
-      "description": "Normal shop job, created only once the offer is paid in full, or the deposit is verified with a signed approved in-house agreement"
+      "description": "Normal shop job opened after verified funding or an explicit administrative work authorization"
     },
     "status": {
       "type": "string",

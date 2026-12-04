@@ -1187,64 +1187,101 @@ export async function recordAssistancePayment(base44: any, facts: any) {
   };
 }
 
-export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Automatic') {
-  if (offer?.job_id) return offer.job_id;
-  if (!offer?.customer_id || !offer?.customer_engine_id || !offer?.build_id) return '';
-  const jobs = base44.asServiceRole.entities.Job;
-  const existing = rows(await jobs.filter({ build_id: offer.build_id }));
-  if (existing[0]) {
-    await base44.asServiceRole.entities.EngineAssistanceOffer.update(offer.id, { job_id: existing[0].id });
-    return existing[0].id;
+// Reconcile only records that belong to the same application, customer and physical engine.
+export async function resolveAssistanceBuild(base44: any, offer: any, app: any, actor: string) {
+  if (!app || offer.application_id !== app.id || !app.customer_id || offer.customer_id !== app.customer_id) {
+    throw new Error('The offer and application do not identify the same customer.');
   }
-  const open = rows(await jobs.filter({ customer_engine_id: offer.customer_engine_id }));
-  const active = open.find((j: any) => j.stage !== 'picked_up' && !j.archived && !j.completed_at);
-  if (active) {
-    await base44.asServiceRole.entities.EngineAssistanceOffer.update(offer.id, { job_id: active.id });
-    return active.id;
+  const buildId = app.build_id || offer.build_id;
+  if (!buildId) throw new Error('Create or link the engine build first.');
+  if (app.build_id && offer.build_id && app.build_id !== offer.build_id) {
+    throw new Error('The offer points to a different build. Review the links before opening a job.');
   }
-  const all = rows(await jobs.filter({}, { sort: '-created_date', limit: 500 }));
-  let max = 100000;
-  for (const j of all) {
-    const m = /JOB-(\d+)/.exec(j.job_number || '');
-    if (m) max = Math.max(max, Number(m[1]) || 0);
+  const svc = base44.asServiceRole.entities;
+  const build = rows(await svc.EngineBuild.filter({ id: buildId }))[0];
+  const engineId = build?.customer_engine_id;
+  const engine = engineId ? rows(await svc.CustomerEngine.filter({ id: engineId }))[0] : null;
+  if (!build || build.build_number !== app.application_number || build.customer_id !== app.customer_id ||
+      !engine || engine.customer_id !== app.customer_id ||
+      (app.customer_engine_id && app.customer_engine_id !== engineId) ||
+      (offer.customer_engine_id && offer.customer_engine_id !== engineId) ||
+      (app.platform_id && app.platform_id !== build.platform_id) ||
+      (engine.platform_id && engine.platform_id !== build.platform_id)) {
+    throw new Error('The recorded build or engine does not match this application.');
   }
-  const engine = rows(await base44.asServiceRole.entities.CustomerEngine.filter({ id: offer.customer_engine_id }))[0];
-  const applicationRow = rows(await base44.asServiceRole.entities.EngineAssistanceApplication.filter({ id: offer.application_id }))[0];
-  const job = await jobs.create({
-    job_number: `JOB-${max + 1}`,
-    customer_id: offer.customer_id,
-    customer_engine_id: offer.customer_engine_id,
-    estimate_id: '',
-    build_id: offer.build_id,
-    invoice_ids: [],
-    platform_id: engine?.platform_id || applicationRow?.platform_id || '',
-    service_package: 'custom',
-    is_engine_build: true,
-    job_type: 'engine_build',
-    stage: 'queued',
-    blocking_condition: 'none',
-    secondary_tags: [],
-    is_active: true,
-    deposit_required: false,
-    deposit_amount: 0,
-    deposit_met: true,
-    deposit_met_at: new Date().toISOString(),
-    activated_at: new Date().toISOString(),
-    parts_readiness: 'unknown',
-    archived: false,
-  });
-  const now = new Date().toISOString();
-  await base44.asServiceRole.entities.EngineAssistanceOffer.update(offer.id, {
-    job_id: job.id,
-    audit_trail: appendAudit(offer, actor, 'job_created', `Shop job ${job.job_number} opened after payment`),
-  });
-  const application = rows(await base44.asServiceRole.entities.EngineAssistanceApplication.filter({ id: offer.application_id }))[0];
-  if (application) {
-    await base44.asServiceRole.entities.EngineAssistanceApplication.update(application.id, {
-      job_id: job.id,
-      // Funded is set only by a verified/recorded payment, never by opening a job.
-      audit_trail: appendAudit(application, actor, 'job_created', `Shop job ${job.job_number} opened ${now}`),
+  const patch = { build_id: buildId, customer_engine_id: engineId };
+  if (offer.build_id !== buildId || offer.customer_engine_id !== engineId) {
+    const saved = await svc.EngineAssistanceOffer.updateMany(
+      { id: offer.id, application_id: app.id, customer_id: app.customer_id, build_id: offer.build_id ?? null, customer_engine_id: offer.customer_engine_id ?? null },
+      { $set: patch, $push: { audit_trail: { at: new Date().toISOString(), by: actor, action: 'build_link_repaired', note: 'Linked the existing build and customer engine; no payment recorded.' } } },
+    );
+    if (saved?.updated !== 1) throw new Error('The offer links changed. Refresh and retry.');
+  }
+  if (!app.build_id || !app.customer_engine_id) await svc.EngineAssistanceApplication.update(app.id, patch);
+  return { ...offer, ...patch };
+}
+
+export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Automatic', authorization: any = {}) {
+  if (!offer?.id || !offer?.customer_id || !offer?.customer_engine_id || !offer?.build_id) return '';
+  const svc = base44.asServiceRole.entities;
+  const offers = svc.EngineAssistanceOffer;
+  const jobs = svc.Job;
+  const claim = `${Date.now()}_${crypto.randomUUID()}`;
+  const stale = String(Date.now() - 5 * 60 * 1000);
+  const claimed = await offers.updateMany({ id: offer.id, $or: [
+    { job_opening_claim: null }, { job_opening_claim: '' }, { job_opening_claim: { $lt: stale } },
+  ] }, { $set: { job_opening_claim: claim } });
+  if (claimed?.updated !== 1) return '';
+  try {
+    const current = rows(await offers.filter({ id: offer.id }))[0];
+    const application = rows(await svc.EngineAssistanceApplication.filter({ id: offer.application_id }))[0];
+    if (!current || current.build_id !== offer.build_id || current.customer_engine_id !== offer.customer_engine_id ||
+        !application || application.customer_id !== current.customer_id ||
+        (application.job_id && current.job_id && application.job_id !== current.job_id)) return '';
+    const byBuild = rows(await jobs.filter({ build_id: current.build_id }));
+    const linkedId = current.job_id || application.job_id;
+    if (byBuild.length > 1 || (linkedId && !byBuild.some((j: any) => j.id === linkedId))) return '';
+    let job = byBuild[0];
+    if (job && (job.customer_id !== current.customer_id || job.customer_engine_id !== current.customer_engine_id)) return '';
+    const now = new Date().toISOString();
+    if (!job) {
+      const open = rows(await jobs.filter({ customer_engine_id: current.customer_engine_id }));
+      if (open.some((j: any) => j.stage !== 'picked_up' && !j.archived && !j.completed_at)) return '';
+      const all = rows(await jobs.filter({}, { sort: '-created_date', limit: 500 }));
+      let max = 100000;
+      for (const j of all) {
+        const m = /JOB-(\d+)/.exec(j.job_number || '');
+        if (m) max = Math.max(max, Number(m[1]) || 0);
+      }
+      const engine = rows(await svc.CustomerEngine.filter({ id: current.customer_engine_id }))[0];
+      const early = authorization.early === true && cents(computeOfferTotals(current).balance_due) > 0;
+      const depositMet = !early || authorization.depositVerified === true;
+      job = await jobs.create({
+        job_number: `JOB-${max + 1}`, customer_id: current.customer_id, customer_engine_id: current.customer_engine_id,
+        estimate_id: '', build_id: current.build_id, invoice_ids: [], platform_id: engine?.platform_id || application.platform_id || '',
+        service_package: 'custom', is_engine_build: true, job_type: 'engine_build', stage: 'queued',
+        blocking_condition: 'none', secondary_tags: early && !depositMet ? ['awaiting_deposit'] : [], is_active: true,
+        deposit_required: early && authorization.requiredDeposit > 0,
+        deposit_amount: early ? round2(authorization.requiredDeposit) : 0,
+        deposit_met: depositMet, ...(depositMet ? { deposit_met_at: now } : {}),
+        activated_at: now, parts_readiness: 'unknown', archived: false,
+      });
+    } else if (authorization.early !== true && !job.deposit_met) {
+      await jobs.update(job.id, { deposit_met: true, deposit_met_at: now, secondary_tags: (job.secondary_tags || []).filter((tag: string) => tag !== 'awaiting_deposit') });
+    }
+    const early = authorization.early === true && cents(computeOfferTotals(current).balance_due) > 0;
+    const note = early
+      ? `Shop job ${job.job_number} opened before payment. ${authorization.reason || 'Explicit admin authorization.'}`
+      : `Shop job ${job.job_number} opened after verified funding.`;
+    const audit = { at: now, by: actor, action: early ? 'job_opened_payment_pending' : 'job_created', note };
+    if (current.job_id !== job.id) await offers.updateMany({ id: current.id, job_opening_claim: claim }, {
+      $set: { job_id: job.id }, $push: { audit_trail: audit },
     });
+    if (application.job_id !== job.id) await svc.EngineAssistanceApplication.updateMany({ id: application.id }, {
+      $set: { job_id: job.id }, $push: { audit_trail: audit },
+    });
+    return job.id;
+  } finally {
+    await offers.updateMany({ id: offer.id, job_opening_claim: claim }, { $set: { job_opening_claim: '' } });
   }
-  return job.id;
 }
