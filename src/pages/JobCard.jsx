@@ -50,7 +50,7 @@ export default function JobCard() {
     enabled: !!jobId,
   });
   const job = jobData?.[0];
-  const { data: assistanceOffers = [] } = useQuery({
+  const { data: assistanceOffers = [], isPending: loadingAssistanceOffer } = useQuery({
     queryKey: ["job-assistance-offer", job?.id],
     queryFn: () => base44.entities.EngineAssistanceOffer.filter({ job_id: job.id, build_id: job.build_id }),
     enabled: !!job?.build_id && !job?.estimate_id,
@@ -60,10 +60,10 @@ export default function JobCard() {
 
   // Auto-open the estimate prompt when a checked-in engine job loads with no estimate
   useEffect(() => {
-    if (job && !job.estimate_id) {
+    if (job && !job.estimate_id && !assistanceOffer && (!job.build_id || !loadingAssistanceOffer)) {
       setIntakeOpen(true);
     }
-  }, [job?.id]);
+  }, [job?.id, job?.estimate_id, job?.build_id, assistanceOffer, loadingAssistanceOffer]);
 
   const { data: customers = [] } = useQuery({ queryKey: ["customers"], queryFn: () => base44.entities.Customer.list("-created_date", 200) });
   const { data: platforms = [] } = useQuery({ queryKey: ["platforms"], queryFn: () => base44.entities.EnginePlatform.list("-created_date", 100) });
@@ -163,7 +163,7 @@ export default function JobCard() {
   }
 
   // Checked-in engine with no estimate — prompt to create/link one
-  const needsEstimate = !job.estimate_id && !assistanceOffer;
+  const needsEstimate = !job.estimate_id && !assistanceOffer && (!job.build_id || !loadingAssistanceOffer);
 
   const navigateJobArea = (tab, section) => {
     const next = new URLSearchParams(searchParams);
