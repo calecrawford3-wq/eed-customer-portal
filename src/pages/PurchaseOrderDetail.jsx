@@ -13,6 +13,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ArrowLeft, Plus, Trash2, Send, Printer, AlertTriangle, PackageCheck, Package, Boxes, FileText, Undo2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { useDocumentPartCoverage } from "@/hooks/useDocumentPartCoverage";
+import { coveredMap } from "@/lib/documentPartPlan";
 import PoPartPickerModal from "@/components/estimates/PoPartPickerModal";
 import PoKitPickerModal from "@/components/estimates/PoKitPickerModal";
 import EmailsSection from "@/components/emails/EmailsSection";
@@ -92,6 +94,7 @@ export default function PurchaseOrderDetail() {
     enabled: !!sourceJobId,
   });
   const sourceJob = sourceJobs[0];
+  const jobCoverage = useDocumentPartCoverage("estimate", sourceJob?.estimate_id);
   const fromAssistance = params.get("assistance_parts") === "1";
   const { data: sourceOffers = [], isLoading: loadingAssistance } = useQuery({
     queryKey: ["po-source-assistance-offer", sourceJobId, sourceJob?.build_id],
@@ -125,10 +128,10 @@ export default function PurchaseOrderDetail() {
     enabled: !!sourceJob?.estimate_id,
   });
   useEffect(() => {
-    if (!isNew || !sourceJob || !parts.length || (loadingJobReservations || (fromAssistance && loadingAssistance)) || prefilledJobRef.current === sourceJob.id) return;
+    if (!isNew || !sourceJob || !parts.length || (sourceJob.estimate_id && !jobCoverage.ready) || (loadingJobReservations || (fromAssistance && loadingAssistance)) || prefilledJobRef.current === sourceJob.id) return;
     // Prefer actual inventory shortages. Before approval/reservation, use the estimate's parts.
     const shortageLines = jobReservations.filter(r => r.status !== "released" && Number(r.quantity_short) > 0)
-      .map(r => ({ part_id: r.part_id, part_number: r.part_number, description: r.part_name, quantity: Number(r.quantity_short) }));
+      .map(r => ({ part_id: r.part_id, part_number: r.part_number, description: r.part_name, quantity: Number(r.quantity_short), requiredTotal: Number(r.quantity_required) }));
     const estimateLines = [];
     if (!jobReservations.length && jobEstimates[0]) {
       const est = jobEstimates[0];
@@ -164,14 +167,16 @@ export default function PurchaseOrderDetail() {
       const key = l.part_id || l.part_number;
       if (!key) return;
       const prev = grouped.get(key);
-      grouped.set(key, prev ? { ...prev, quantity: prev.quantity + l.quantity } : { ...l });
+      grouped.set(key, prev ? { ...prev, quantity: prev.quantity + l.quantity, requiredTotal: (prev.requiredTotal || prev.quantity) + (l.requiredTotal || l.quantity) } : { ...l });
     });
+    const covered = coveredMap(jobCoverage.saved);
     const lines = [...grouped.values()].map(l => {
       const part = parts.find(p => p.id === l.part_id || (!!l.part_number && p.part_number === l.part_number));
-      const quantity = l.quantity;
+      const mark = covered.get(`id:${part?.id || l.part_id}`) || 0;
+      const quantity = Math.min(l.quantity, Math.max(0, (l.requiredTotal || l.quantity) - mark));
       const unit_cost = Number(part?.unit_cost ?? l.unit_cost) || 0;
       return { ...emptyLine, part_id: part?.id || l.part_id || "", part_number: part?.supplier_part_number || l.part_number || "", description: part?.name || l.description || "", quantity, unit_cost, total: quantity * unit_cost };
-    });
+    }).filter(line => line.quantity > 0);
     // Wait until estimate data is loaded when no reservations exist.
     if (!jobReservations.length && sourceJob.estimate_id && !jobEstimates.length) return;
     if (fromAssistance && !sourceOffer && !sourceJob.estimate_id) return;
@@ -179,7 +184,7 @@ export default function PurchaseOrderDetail() {
     if (!lines.length) return;
     const supplierIds = [...new Set(lines.map(l => parts.find(p => p.id === l.part_id)?.supplier_id).filter(Boolean))];
     setForm(f => ({ ...f, line_items: lines, supplier_id: supplierIds.length === 1 ? supplierIds[0] : f.supplier_id, subtotal: lines.reduce((sum, l) => sum + l.total, 0), total: lines.reduce((sum, l) => sum + l.total, 0) + (Number(f.shipping_cost) || 0) + (Number(f.tax_amount) || 0) }));
-  }, [isNew, sourceJob, parts, jobReservations, jobEstimates, loadingJobReservations, loadingAssistance, fromAssistance, sourceOffer]);
+  }, [isNew, sourceJob, parts, jobReservations, jobEstimates, loadingJobReservations, loadingAssistance, fromAssistance, sourceOffer, jobCoverage.ready, jobCoverage.saved]);
 
   const { data: kits = [] } = useQuery({
     queryKey: ["partKits"],

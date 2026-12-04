@@ -17,8 +17,10 @@ export function useDocumentPartCoverage(kind, id, invoiceEstimateId = "", combin
       return found[0] || null;
     },
   });
-  const save = async value => {
+  const version = result.data ? `${result.data.id}:${result.data.updated_date}` : "";
+  const save = async (value, expectedVersion) => {
     if (!key || result.isPending || result.isError) throw Error("The checklist is not ready.");
+    if (expectedVersion !== version) throw Error("Someone else updated the checklist. Discard and reopen before saving.");
     const records = base44.entities.DocumentPartCoverage;
     const prior = result.data;
     if (prior?.id) {
@@ -37,5 +39,5 @@ export function useDocumentPartCoverage(kind, id, invoiceEstimateId = "", combin
     if (fresh.isError) throw Error("The saved checklist could not be reloaded.");
     await qc.invalidateQueries({ queryKey: ["document-part-coverage", key] });
   };
-  return { key, saved: result.data?.covered || NO_ROWS, ready: !!key && !result.isPending && !result.isError, error: result.error, save, refresh: result.refetch };
+  return { key, version, saved: result.data?.covered || NO_ROWS, ready: !!key && !result.isPending && !result.isError, error: result.error, save, refresh: result.refetch };
 }

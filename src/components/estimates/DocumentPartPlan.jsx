@@ -7,18 +7,20 @@ const qty = n => Math.max(0, Number(n) || 0);
 
 export default function DocumentPartPlan({ lines, coverage }) {
   const [edits, setEdits] = useState(null);
+  const [editedVersion, setEditedVersion] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const { breakdown, fullCost, coveredCost, remainingCost } = summarizePartPlan(lines, edits || coverage.saved);
   const setCovered = (row, value) => {
     setMessage("");
+    if (!edits) setEditedVersion(coverage.version);
     const changed = Math.min(row.required, Math.round(qty(value) * 1000) / 1000);
     setEdits(prev => [...(prev || coverage.saved).filter(c => c.part_key !== row.key), ...(changed ? [{ part_key: row.key, quantity: changed }] : [])]);
   };
   const save = async () => {
     setSaving(true);
     try {
-      await coverage.save(edits);
+      await coverage.save(edits, editedVersion);
       setEdits(null);
       setMessage("Purchasing checklist saved.");
     } catch (error) {
