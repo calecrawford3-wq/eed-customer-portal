@@ -19,6 +19,9 @@ import { toast } from "sonner";
 import PartPickerModal from "@/components/estimates/PartPickerModal";
 import CoreCreditModal from "@/components/estimates/CoreCreditModal";
 import QuickCreateCoreModal from "@/components/estimates/QuickCreateCoreModal";
+import DocumentPartPlan from "@/components/estimates/DocumentPartPlan";
+import { useDocumentPartCoverage } from "@/hooks/useDocumentPartCoverage";
+import { documentPartRows } from "@/lib/documentPartPlan";
 import GeneratePOModal from "@/components/estimates/GeneratePOModal";
 import LaborMachiningPickerModal from "@/components/estimates/LaborMachiningPickerModal";
 import CustomerSearchSelect from "@/components/CustomerSearchSelect";
@@ -224,6 +227,10 @@ function InvoiceEditor({ search }) {
     queryFn: () => base44.entities.Invoice.filter({ id }),
     enabled: !!id,
   });
+  const savedInvoice = invoice?.[0];
+  const partCoverage = useDocumentPartCoverage("invoice", savedInvoice?.id, savedInvoice?.estimate_id, savedInvoice?.is_combined);
+  const purchasingLines = documentPartRows(form.line_items);
+
 
   const { data: allInvoices = [] } = useQuery({
     queryKey: ["invoices"],
@@ -997,7 +1004,8 @@ function InvoiceEditor({ search }) {
       <GeneratePOModal
         open={poModalOpen}
         onClose={() => setPoModalOpen(false)}
-        lineItems={form.line_items}
+        lineItems={purchasingLines}
+        coverage={partCoverage}
         sourceNumber={form.invoice_number}
       />
 
@@ -1480,6 +1488,7 @@ function InvoiceEditor({ search }) {
         </Card>
       )}
 
+      <DocumentPartPlan key={partCoverage.key} lines={purchasingLines} coverage={partCoverage} />
       {/* Totals */}
       <div className="flex justify-end mb-6">
         <div className="w-64 space-y-2 text-sm">

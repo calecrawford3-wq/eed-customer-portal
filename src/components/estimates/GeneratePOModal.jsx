@@ -6,9 +6,10 @@ import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Send, CheckCircle, Package, Save, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { summarizePartPlan, orderQuantity } from "@/lib/documentPartPlan";
 import PoPartPickerModal from "./PoPartPickerModal";
 
-export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber }) {
+export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber, coverage }) {
   const qc = useQueryClient();
   const [poGroups, setPoGroups] = useState([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -28,40 +29,21 @@ export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber
   });
 
   useEffect(() => {
-    if (open && parts.length > 0 && suppliers.length > 0 && lineItems?.length > 0) {
-      buildPOGroups();
+    if (!open) {
+      setGenerated(false);
+      return;
     }
-  }, [open, parts, suppliers, lineItems, purchaseMode]);
+    if ((!coverage || coverage.ready) && lineItems?.length > 0) buildPOGroups();
+  }, [open, parts, suppliers, lineItems, purchaseMode, coverage?.ready, coverage?.saved]);
 
   const buildPOGroups = () => {
     const neededItems = [];
-
-    const demand = new Map();
-    for (const item of lineItems) {
-      // Whole-kit lines: expand component parts for purchasing (labor stays out of POs)
-      if (item.is_kit && Array.isArray(item.kit_components)) {
-        const kitQty = Number(item.quantity) || 1;
-        for (const comp of item.kit_components) {
-          if (!comp.part_id) continue;
-          const part = parts.find(p => p.id === comp.part_id);
-          if (!part) continue;
-          const qty = (Number(comp.quantity) || 1) * kitQty;
-          demand.set(part.id, {part, qty:(demand.get(part.id)?.qty||0)+qty});
-        }
-        continue;
-      }
-      if (!item.part_id) continue;
-      const part = parts.find(p => p.id === item.part_id);
+    const { breakdown } = summarizePartPlan(lineItems, coverage?.saved);
+    for (const row of breakdown) {
+      const part = parts.find(p => p.id === row.partId);
       if (!part) continue;
-      const qty = Number(item.quantity) || 1;
-      demand.set(part.id,{part,qty:(demand.get(part.id)?.qty||0)+qty});
-    }
-
-    // Aggregate demand by part ID first. Subtract stock only once per part,
-    // rather than once per estimate line or kit component.
-    for(const {part,qty} of demand.values()){
-      const needed=purchaseMode==='all'?qty:Math.max(0,qty-Math.max(0,Number(part.quantity_on_hand)||0));
-      if(needed>0)neededItems.push({part,quantity_needed:needed});
+      const needed = orderQuantity(row.required, row.covered, part.quantity_on_hand, purchaseMode);
+      if (needed > 0) neededItems.push({ part, quantity_needed: needed });
     }
 
     if (neededItems.length === 0) {
@@ -223,15 +205,17 @@ export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber
         </DialogHeader>
 
         <div className="flex items-center justify-between gap-3 flex-wrap border rounded-lg bg-slate-50 px-3 py-2 mb-3">
-          <div><p className="text-sm font-semibold">What should this PO include?</p><p className="text-xs text-slate-500">Order every estimate part or only quantities missing from recorded stock.</p></div>
-          <div className="flex gap-2"><Button size="sm" variant={purchaseMode==='shortages'?'default':'outline'} onClick={()=>setPurchaseMode('shortages')}>Shortages only</Button><Button size="sm" variant={purchaseMode==='all'?'default':'outline'} onClick={()=>setPurchaseMode('all')}>All estimate parts</Button></div>
+          <div><p className="text-sm font-semibold">What should this PO include?</p><p className="text-xs text-slate-500">Covered quantities are skipped in both modes. Save checklist changes first.</p></div>
+          <div className="flex gap-2"><Button size="sm" variant={purchaseMode==='shortages'?'default':'outline'} onClick={()=>setPurchaseMode('shortages')}>Shortages only</Button><Button size="sm" variant={purchaseMode==='all'?'default':'outline'} onClick={()=>setPurchaseMode('all')}>All uncovered parts</Button></div>
         </div>
-        {!generated ? (
+        {coverage && !coverage.ready ? (
+          <p className="py-6 text-center text-sm text-slate-600">{coverage.error ? "The purchasing checklist could not be loaded." : "Loading purchasing checklist..."}</p>
+        ) : !generated ? (
           <div className="py-8 text-center text-slate-400">Analyzing inventory...</div>
         ) : poGroups.length === 0 ? (
           <div className="py-8 text-center">
             <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-            <p className="text-lg font-semibold text-slate-800">All parts are in stock!</p>
+            <p className="text-lg font-semibold text-slate-800">No tracked parts to order</p>
             <p className="text-slate-500 text-sm mt-1">No purchase orders needed for the selected mode.</p>
             <Button className="mt-4" variant="outline" onClick={onClose}>Close</Button>
           </div>

@@ -26,6 +26,9 @@ import { toast } from "sonner";
 import PartPickerModal from "@/components/estimates/PartPickerModal";
 import CoreCreditModal from "@/components/estimates/CoreCreditModal";
 import QuickCreateCoreModal from "@/components/estimates/QuickCreateCoreModal";
+import DocumentPartPlan from "@/components/estimates/DocumentPartPlan";
+import { useDocumentPartCoverage } from "@/hooks/useDocumentPartCoverage";
+import { documentPartRows } from "@/lib/documentPartPlan";
 import GeneratePOModal from "@/components/estimates/GeneratePOModal";
 import CustomerSearchSelect from "@/components/CustomerSearchSelect";
 import PaymentModal from "@/components/PaymentModal";
@@ -152,6 +155,8 @@ function EstimateEditor({ search }) {
   const [partPickerOpen, setPartPickerOpen] = useState(false);
   const [pickingIdx, setPickingIdx] = useState(null);
   const [poModalOpen, setPoModalOpen] = useState(false);
+  const partCoverage = useDocumentPartCoverage("estimate", id);
+  const purchasingLines = documentPartRows(form.line_items, form.addons);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [convertingToBuild, setConvertingToBuild] = useState(false);
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
@@ -1691,6 +1696,7 @@ function EstimateEditor({ search }) {
       <p className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         Internal Engine Assistance shop estimate. Use the original assistance offer for customer approval and payment.
       </p>
+      <DocumentPartPlan key={partCoverage.key} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />
       <PrintableEstimate estimate={shopEstimate} customer={customer || { first_name: "", last_name: "" }} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform} />
     </div>;
   }
@@ -1770,7 +1776,8 @@ function EstimateEditor({ search }) {
       <GeneratePOModal
         open={poModalOpen}
         onClose={() => setPoModalOpen(false)}
-        lineItems={form.line_items}
+        lineItems={purchasingLines}
+        coverage={partCoverage}
         sourceNumber={form.estimate_number}
       />
       <PaymentModal
@@ -2291,6 +2298,7 @@ function EstimateEditor({ search }) {
         />
       </div>
 
+      <DocumentPartPlan key={partCoverage.key} lines={purchasingLines} coverage={partCoverage} />
       <EstimateTotals
         form={form}
         customer={customer}
