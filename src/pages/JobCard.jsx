@@ -50,6 +50,13 @@ export default function JobCard() {
     enabled: !!jobId,
   });
   const job = jobData?.[0];
+  const { data: assistanceOffers = [] } = useQuery({
+    queryKey: ["job-assistance-offer", job?.id],
+    queryFn: () => base44.entities.EngineAssistanceOffer.filter({ job_id: job.id, build_id: job.build_id }),
+    enabled: !!job?.build_id && !job?.estimate_id,
+  });
+  const assistanceOffer = assistanceOffers.length === 1 ? assistanceOffers[0] : null;
+
 
   // Auto-open the estimate prompt when a checked-in engine job loads with no estimate
   useEffect(() => {
@@ -156,7 +163,7 @@ export default function JobCard() {
   }
 
   // Checked-in engine with no estimate — prompt to create/link one
-  const needsEstimate = !job.estimate_id;
+  const needsEstimate = !job.estimate_id && !assistanceOffer;
 
   const navigateJobArea = (tab, section) => {
     const next = new URLSearchParams(searchParams);
@@ -228,7 +235,7 @@ export default function JobCard() {
         </div>
       )}
 
-      <JobNextAction job={job} estimate={estimate} onIntake={() => setIntakeOpen(true)} onNavigate={navigateJobArea} />
+      <JobNextAction job={job} estimate={estimate} assistanceOffer={assistanceOffer} onIntake={() => setIntakeOpen(true)} onNavigate={navigateJobArea} />
 
       <JobHeader job={job} customer={customer} engine={engine} platform={platform} invoice={primaryInvoice} invoices={invoiceList} estimate={estimate} build={build} />
 
@@ -274,7 +281,7 @@ export default function JobCard() {
           <TabsContent value="findings" className="mt-4">
             <JobFindingsTab job={job} estimate={estimate} build={build} invoices={invoiceList} />
           </TabsContent>
-          <TabsContent value="parts" className="mt-4"><JobPartsTab job={job} /></TabsContent>
+          <TabsContent value="parts" className="mt-4"><JobPartsTab job={job} assistanceOffer={assistanceOffer} /></TabsContent>
           <TabsContent value="documents" className="mt-4"><JobLegalDocumentsTab job={job}/></TabsContent>
           <TabsContent value="billing" className="mt-4">
             <JobBillingHistoryTab job={job} estimate={estimate} invoices={invoiceList} customer={customer} initialSection={initialBillingSection} />

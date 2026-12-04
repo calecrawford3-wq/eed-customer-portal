@@ -835,7 +835,7 @@ export default async function (req) {
       const app = await loadApp(offer.application_id);
       if (!app || (app.offer_id && app.offer_id !== offer.id) ||
           (data.application_id && data.application_id !== app.id) ||
-          !['approved', 'funded'].includes(app.status) || app.archived || app.is_test === true) {
+          !['approved', 'funded'].includes(app.status) || app.test_archived === true) {
         return Response.json({ error: 'Select the current offer for an approved application.' }, { status: 409 });
       }
       if (['draft', 'void', 'declined', 'expired'].includes(offer.status) ||

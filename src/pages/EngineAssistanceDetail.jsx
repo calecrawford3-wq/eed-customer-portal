@@ -134,7 +134,7 @@ export default function EngineAssistanceDetail() {
                 : action === "send_offer" ? "Offer sent"
                   : action === "revoke_offer" ? "Offer link revoked"
                     : action === "record_manual_payment" ? "Payment recorded"
-                      : action === "create_job" ? "Shop job opened"
+                      : (action === "create_job" || action === "create_build_and_job") ? (res.data?.payment_pending ? "Shop job opened with payment pending" : "Shop job opened")
                         : action === "financing_review" ? "Financing review saved"
                         : action === "approve_internal_loan" ? "In-house terms approved"
                           : action === "decline_internal_loan" ? "In-house request declined"
@@ -226,7 +226,7 @@ export default function EngineAssistanceDetail() {
             agreement={agreement}
             onChanged={refresh}
           />
-          <BuildJobPanel application={application} build={build} job={job} platforms={platforms} offer={offer} onAction={run} busy={!!busy} />
+          <BuildJobPanel application={application} build={build} job={job} platforms={platforms} offer={offer} loan={loan} onAction={run} busy={!!busy} />
           <FinancingPanel attempts={attempts} onReview={(payload) => run("financing_review", payload)} onRefresh={(attemptId) => run("refresh_financing_attempt", { attempt_id: attemptId })} busy={!!busy} />
           <Card>
             <CardHeader className="pb-3">

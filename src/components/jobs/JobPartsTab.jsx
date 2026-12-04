@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ShoppingCart, Package, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export default function JobPartsTab({ job }) {
+export default function JobPartsTab({ job, assistanceOffer }) {
   const { data: reservations = [], isLoading } = useQuery({
     queryKey: ["job-parts-tab", job.estimate_id],
     queryFn: () => base44.entities.PartReservation.filter({ estimate_id: job.estimate_id }, "-created_date", 200),
@@ -49,7 +49,7 @@ export default function JobPartsTab({ job }) {
         <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Package className="w-4 h-4" /> Part Reservations</CardTitle></CardHeader>
         <CardContent>
           {isLoading ? <Skeleton className="h-32" /> : reservations.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4 text-center">No parts reserved for this job yet. Parts are reserved when the estimate is approved.</p>
+            <p className="text-sm text-slate-500 py-4 text-center">{assistanceOffer ? "The assistance offer has a parts list but has not reserved stock. Review what is on hand before drafting a PO." : "No parts reserved for this job yet. Parts are reserved when the estimate is approved."}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -91,7 +91,7 @@ export default function JobPartsTab({ job }) {
       </Card>
 
       <Card className="border-0 shadow-sm">
-        <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2"><CardTitle className="text-sm flex items-center gap-2"><ShoppingCart className="w-4 h-4" /> Purchase Orders</CardTitle><Link to={`/PurchaseOrderDetail?new=1&job_id=${encodeURIComponent(job.id)}`}><Button size="sm" className="bg-[#e20404] hover:bg-[#c00303] text-white"><Plus className="w-4 h-4 mr-1" /> Create PO</Button></Link></CardHeader>
+        <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2"><CardTitle className="text-sm flex items-center gap-2"><ShoppingCart className="w-4 h-4" /> Purchase Orders</CardTitle><Link to={`/PurchaseOrderDetail?new=1&job_id=${encodeURIComponent(job.id)}${assistanceOffer ? "&assistance_parts=1" : ""}`}><Button size="sm" className="bg-[#e20404] hover:bg-[#c00303] text-white"><Plus className="w-4 h-4 mr-1" /> {assistanceOffer ? "Draft PO from offer" : "Create PO"}</Button></Link></CardHeader>
         <CardContent>
           {(pos).length === 0 ? (
             <p className="text-sm text-slate-400 py-4 text-center">No purchase orders linked to this job.</p>

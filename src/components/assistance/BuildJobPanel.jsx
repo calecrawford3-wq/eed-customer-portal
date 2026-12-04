@@ -10,13 +10,20 @@ import { Hammer, Wrench, Loader2, ExternalLink, ClipboardList } from "lucide-rea
 import { format } from "date-fns";
 import { formatMoney } from "@/lib/money";
 
-export default function BuildJobPanel({ application, build, job, platforms = [], offer, onAction, busy }) {
+export default function BuildJobPanel({ application, build, job, platforms = [], offer, loan, onAction, busy }) {
   const [platformId, setPlatformId] = useState(application.platform_id || "");
   const [serial, setSerial] = useState(build?.engine_serial_number || "");
   const [authorized, setAuthorized] = useState(false);
   const canBuild = ["approved", "funded"].includes(application.status);
   const balance = Number(offer?.balance_due ?? offer?.amount_due ?? 0);
-  const paid = offer && (offer.status === "paid" || Number(offer?.paid_amount) > 0);
+  const funded = offer?.status === "paid" || (balance > 0 && offer?.deposit_verified === true && ["approved", "active", "completed"].includes(loan?.status) && !!loan?.signed_at);
+  const canOpen = !!offer && !["draft", "declined", "expired", "void"].includes(offer.status) && canBuild;
+  const openJob = () => onAction(build ? "create_job" : "create_build_and_job", {
+    application_id: application.id, offer_id: offer.id, authorized,
+    platform_id: platformId, engine_serial_number: serial,
+  });
+  const engineReady = !!(build || (serial.trim() && platformId) || application.customer_engine_id);
+
   const platformName = (id) => platforms.find((p) => p.id === id)?.name || "";
 
   return (
@@ -46,7 +53,7 @@ export default function BuildJobPanel({ application, build, job, platforms = [],
                   <Input className="mt-1" value={serial} onChange={(e) => setSerial(e.target.value)} placeholder="Serial on the case" />
                 </div>
               </div>
-              <Button size="sm" disabled={busy || !serial.trim()} onClick={() => onAction("create_build", { application_id: application.id, platform_id: platformId, engine_serial_number: serial })}>
+              <Button size="sm" disabled={busy || !engineReady} onClick={() => onAction("create_build", { application_id: application.id, platform_id: platformId, engine_serial_number: serial })}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wrench className="h-4 w-4" />} Create engine build
               </Button>
             </div>
@@ -74,7 +81,7 @@ export default function BuildJobPanel({ application, build, job, platforms = [],
           </div>
         )}
 
-        {build && !job && (
+        {canOpen && !job && (
           <div className="space-y-2">
             <div className="flex items-start gap-2">
               <Checkbox id="authorize-job" checked={authorized} onCheckedChange={(v) => setAuthorized(v === true)} />
@@ -84,12 +91,12 @@ export default function BuildJobPanel({ application, build, job, platforms = [],
             </div>
             <Button
               size="sm"
-              disabled={busy || (!paid && !authorized)}
-              onClick={() => onAction("create_job", { offer_id: offer?.id, authorized })}
+              disabled={busy || !engineReady || (!funded && !authorized)}
+              onClick={openJob}
             >
-              <ClipboardList className="h-4 w-4" /> Open shop job
+              <ClipboardList className="h-4 w-4" /> {build ? "Open shop job" : "Create build & open shop job"}
             </Button>
-            {!paid && <p className="text-[11px] text-slate-500">Balance {formatMoney(balance)} · jobs normally open automatically when the offer is paid.</p>}
+            {!funded && <p className="text-[11px] text-slate-500">Balance {formatMoney(balance)} · Authorization opens the shop job only. It does not record payment.</p>}
           </div>
         )}
 
@@ -98,7 +105,7 @@ export default function BuildJobPanel({ application, build, job, platforms = [],
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-emerald-900">Job {job.job_number}</p>
-                <p className="text-xs text-emerald-800">{job.stage ? String(job.stage).replace(/_/g, " ") : "queued"}{job.is_active ? " · active" : ""}</p>
+                <p className="text-xs text-emerald-800">{job.stage ? String(job.stage).replace(/_/g, " ") : "queued"}{job.is_active ? " · active" : ""}{balance > 0 ? ` · ${formatMoney(balance)} outstanding` : ""}</p>
               </div>
               <Button size="sm" variant="outline" asChild><Link to={`/JobCard?id=${job.id}`}><ExternalLink className="h-4 w-4" /> Open job</Link></Button>
             </div>
