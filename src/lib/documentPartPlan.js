@@ -1,4 +1,4 @@
-const quantity = value => Math.max(0, Number(value) || 0);
+const quantity = value => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
 const cash = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const roundQty = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
 const landed = row => quantity(row.unit_cost) + quantity(row.shipping_cost);
@@ -33,14 +33,19 @@ export function summarizePartPlan(lines, saved = []) {
       const sum = components.reduce((s, c) => s + landed(c) * quantity(c.quantity), 0);
       const componentCount = components.reduce((s, c) => s + quantity(c.quantity), 0);
       const kitCost = landed(row) || sum;
-      for (const c of components) {
+      const kitCents = Math.round(cash(kitCost * count) * 100);
+      let priorCumulative = 0;
+      let weightedShare = 0;
+      components.forEach((c, idx) => {
         const units = quantity(c.quantity);
-        const share = sum > 0 ? landed(c) * units / sum : units / componentCount;
-        const cost = kitCost * share * count;
+        weightedShare += sum > 0 ? landed(c) * units / sum : units / componentCount;
+        const cumulative = idx === components.length - 1 ? kitCents : Math.round(kitCents * weightedShare);
+        const cost = (cumulative - priorCumulative) / 100;
+        priorCumulative = cumulative;
         add(c, units * count, cost, !cost);
-      }
+      });
     } else {
-      add(row, count, landed(row) * count, !landed(row));
+      add(row, count, cash(landed(row) * count), !landed(row));
     }
   }
   const breakdown = [...rows.values()].map(r => {
