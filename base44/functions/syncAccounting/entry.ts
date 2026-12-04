@@ -10,10 +10,18 @@ export default async function(req:Request){
  if(user?.role!=='admin')return Response.json({error:'Admin required'},{status:403});
  const e=sdk.asServiceRole.entities;
  const accounts=list(await e.VirtualAccount.list('-created_date',500));
- const ledger=await allRecords(e.VirtualLedgerEntry);
  const rules=list(await e.AllocationRule.list('-created_date',500)).filter((r:any)=>r.enabled).sort((a:any,b:any)=>(a.priority||100)-(b.priority||100));
  const byKind=(kind:string)=>accounts.find((a:any)=>a.kind===kind&&a.active!==false);
  const clearing=byKind('clearing');if(!clearing)return Response.json({error:'Create Revenue Clearing first'},{status:409});
+ const lease=Date.now()+':'+crypto.randomUUID();
+ const claim=await e.VirtualAccount.updateMany({id:clearing.id,$or:[
+  {allocation_sync_lock:null},{allocation_sync_lock:''},
+  {allocation_sync_lock:{$lt:String(Date.now()-10*60*1000)}},
+ ]},{$set:{allocation_sync_lock:lease}});
+ if(claim?.updated!==1)return Response.json({error:'Accounting is already syncing. Refresh shortly.'},{status:409});
+ try{
+ const ledger=await allRecords(e.VirtualLedgerEntry);
+
  const keys=new Set(ledger.map((x:any)=>x.transaction_key));
  const balances=new Map(accounts.map((a:any)=>[a.id,ledger.filter((x:any)=>x.account_id===a.id).reduce((s:number,x:any)=>s+Number(x.amount_cents||0),0)]));
  let posted=0,skipped=0;const errors:string[]=[];
@@ -50,6 +58,15 @@ export default async function(req:Request){
  }
  monthly.sort((a:any,b:any)=>{const ak=accounts.find((x:any)=>x.id===a.target_account_id)?.kind;const bk=accounts.find((x:any)=>x.id===b.target_account_id)?.kind;return (ak==='equity'?10000:a.priority||100)-(bk==='equity'?10000:b.priority||100);});
  const purchasing=byKind('reserve');
+ // Repair a previously interrupted purchasing-only book transfer before allocating again.
+ if(purchasing){
+  for(const row of [...ledger]) {
+   if(row.account_id!==clearing.id||row.source_type!=='purchasing_commitment_funding'||row.source_id!==purchasing.id||
+      row.amount_cents>=0||!/^sent-po-funding:.*-out$/.test(row.transaction_key||''))continue;
+   const key=row.transaction_key.slice(0,-4);
+   await entry(key+'-in',purchasing.id,-row.amount_cents,'Funding for sent purchase orders (completed prior transfer)','purchasing_commitment_funding',clearing.id,row.occurred_at,key);
+  }
+ }
  const cutoffMs=new Date(START).getTime();
  const [manualRecords, invoiceRecords, estimateRecords, jobs, pos, expenses] = await Promise.all([
   e.ManualPayment, e.Invoice, e.Estimate, e.Job, e.PurchaseOrder, e.Expense,
@@ -230,4 +247,7 @@ export default async function(req:Request){
  await reserveOpenPurchasing(periodic+':'+snapshot.total+':'+(purchasing?balances.get(purchasing.id)||0:0)+':'+(balances.get(clearing.id)||0),at);
  if(monthly.length)await allocateAvailable(periodic,at);
  return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,open_po_commitments_cents:snapshot.total,purchasing_available_cents:(purchasing?balances.get(purchasing.id)||0:0)-snapshot.total,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Sent POs use the Purchasing Reserve before monthly funding. Any unfunded commitment remains visible; no bank transfers occur.'});
+ }finally{
+  await e.VirtualAccount.updateMany({id:clearing.id,allocation_sync_lock:lease},{$set:{allocation_sync_lock:''}});
+ }
 }

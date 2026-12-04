@@ -2,6 +2,7 @@
   "name": "VirtualAccount",
   "type": "object",
   "properties": {
+    "allocation_sync_lock": {"type":"string","description":"Temporary accounting sync lease."},
     "name": {
       "type": "string"
     },
