@@ -1,9 +1,10 @@
 # Estimate editor lease, design prototype only
 
 This directory is not imported by the portal. It does not introduce a schema,
+Gateway-shaped implementation is also inert here; no Base44 function entrypoint is registered.
 change permissions, deploy a function or modify customer records. Run:
 
-    node --test docs/prototypes/estimate-editor-lease/coordinator.test.mjs
+    node --test docs/prototypes/estimate-editor-lease/*.test.mjs
 
 ## Server contract
 
@@ -91,5 +92,5 @@ paths have passed permission and workflow tests. Inventory:
   expired requests, disconnect during a final save, and an issue/send race
   before production.
 
-The five test cases in this directory exercise the coordinator and a fake atomic
+The tests in this directory exercise the coordinator, gateway and a fake atomic
 entity only; they are not integration or permission proofs on a live Base44 app.
