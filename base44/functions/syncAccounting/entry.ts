@@ -55,14 +55,14 @@ export default async function(req:Request){
   e.ManualPayment, e.Invoice, e.Estimate, e.Job, e.PurchaseOrder, e.Expense,
  ].map(entity => allRecords(entity)));
  let fundedPurchasing=0;
- async function reserveOpenPurchasing(at:string){
+ async function reserveOpenPurchasing(paymentKey:string, paymentCents:number, at:string){
   if(!purchasing || (balances.get(clearing.id)||0)<=0)return;
   const needs=purchasingNeeds({jobs, estimates:estimateRecords, invoices:invoiceRecords, manualPayments:manualRecords,
-   pos, expenses, ledger, reserveId:purchasing.id, reserveBalance:balances.get(purchasing.id)||0, cutoff:cutoffMs});
+   pos, expenses, ledger, reserveId:purchasing.id, reserveBalance:balances.get(purchasing.id)||0, cutoff:cutoffMs, paymentKey});
   for(const need of needs){
-   const amount=Math.min(need.cents,Math.max(0,balances.get(clearing.id)||0));
+   const amount=Math.min(need.cents,paymentCents,Math.max(0,balances.get(clearing.id)||0));
    if(!amount)break;
-   const key='po-priority:'+need.jobId+':'+need.reserved+':'+amount;
+   const key='po-priority:'+paymentKey+':'+need.jobId;
    if(keys.has(key+'-out')||keys.has(key+'-in'))continue;
    await entry(key+'-out',clearing.id,-amount,'Set aside a sent PO for paid customer work','virtual_allocation',need.jobId,at,key);
    await entry(key+'-in',purchasing.id,amount,'Purchasing reserve before monthly funding','purchasing_reserve',need.jobId,at,key);
@@ -70,7 +70,6 @@ export default async function(req:Request){
   }
  }
  async function allocateAvailable(prefix:string,at:string){
-  await reserveOpenPurchasing(at);
   if(!monthly.length)return;
   for(const r of monthly){
    const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -110,8 +109,7 @@ export default async function(req:Request){
    if(p.status!=='paid'||p.amount<=0)continue;
    const at=new Date(p.created*1000).toISOString(),key='stripe-payout:'+p.id;
    if(!keys.has(key)){await entry(key,clearing.id,p.amount,'Stripe payout marked paid (bank receipt not independently verified)','stripe_payout',p.id,at);
-    await reserveOpenPurchasing(at);
-    let remaining=Math.min(p.amount,Math.max(0,balances.get(clearing.id)||0));
+    let remaining=p.amount;
     for(const r of monthly.length?[]:rules){
      const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
      if(!dest||r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue; // needs verified job costs
@@ -133,7 +131,8 @@ export default async function(req:Request){
   if(!Number.isSafeInteger(cents)||cents<=0||!validDate(at)||keys.has(key))return;
   await entry(key,clearing.id,cents,memo,sourceType,sourceId,at);
   manualPosted++;
-  await allocateAvailable('manual-allocation:'+key,at);
+  await reserveOpenPurchasing(key,cents,at);
+  if(monthly.length)await allocateAvailable('manual-allocation:'+key,at);
  }
  for(const p of manualRecords){
   if(p.status!=='verified'||!validDate(p.received_at))continue;
@@ -213,8 +212,7 @@ export default async function(req:Request){
    await entry(key+'-out',purchasing.id,-cents,'Final PO cost reconciliation · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    await entry(key+'-in',clearing.id,cents,'Released purchasing surplus · '+(job.job_number||jobId),'purchasing_release',jobId,at,key);
    released+=cents;
-   await reserveOpenPurchasing(at);
-   let remaining=Math.min(cents,Math.max(0,balances.get(clearing.id)||0));
+   let remaining=cents;
    for(const r of monthly.length?[]:rules){
     if(r.rule_type==='purchasing_cost'||r.rule_type==='monthly_target')continue;
     const dest=accounts.find((a:any)=>a.id===r.target_account_id&&a.active!==false);
@@ -226,6 +224,6 @@ export default async function(req:Request){
    if(monthly.length)await allocateAvailable('release-allocation:'+key,at);
   }
  }
- await allocateAvailable('periodic-target:'+new Date().toISOString().slice(0,13),new Date().toISOString());
- return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Purchasing-cost rules require verified job costing before activation.'});
+ if(monthly.length)await allocateAvailable('periodic-target:'+new Date().toISOString().slice(0,13),new Date().toISOString());
+ return Response.json({posted,manual_posted:manualPosted,funded_purchasing_cents:fundedPurchasing,skipped,released_cents:released,held_jobs:held,payouts,errors,cutoff:START,notice:'Stripe payout status is not proof of bank receipt. Matched sent POs can reserve verified manual receipts before monthly funding. Stripe payouts still require customer-level matching.'});
 }

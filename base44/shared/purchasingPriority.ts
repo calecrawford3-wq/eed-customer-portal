@@ -5,13 +5,14 @@ const unique = (rows: any[], predicate: (row: any) => boolean) => {
   return matches.length === 1 ? matches[0] : null;
 };
 
-export function purchasingNeeds({ jobs, estimates, invoices, manualPayments, pos, expenses, ledger, reserveId, reserveBalance, cutoff }: any) {
+export function purchasingNeeds({ jobs, estimates, invoices, manualPayments, pos, expenses, ledger, reserveId, reserveBalance, cutoff, paymentKey }: any) {
   const active = jobs.filter((j: any) => !j.archived && j.stage !== 'picked_up' && !j.completed_at);
   const jobFor = (invoice: any, estimate: any) => unique(active, (job: any) =>
     (invoice?.id && (job.invoice_ids || []).includes(invoice.id)) ||
     (estimate?.id && job.estimate_id === estimate.id) ||
     ((invoice?.build_id || estimate?.build_id) && job.build_id === (invoice?.build_id || estimate?.build_id)));
   const paymentByJob = new Map<string, number>();
+  let selectedJobId = "";
   const sums = new Map<string, number>();
   const spentPos = new Set(expenses.filter((x: any) => x.po_id && cents(x.amount) > 0).map((x: any) => x.po_id));
   const usable = (x: any) => Number(x.amount_cents) > 0 && Date.parse(x.occurred_at) >= cutoff;
@@ -37,8 +38,12 @@ export function purchasingNeeds({ jobs, estimates, invoices, manualPayments, pos
     const estimate = eId ? unique(estimates, (est: any) => est.id === eId) : null;
     if (estId && !estimate) continue;
     const job = jobFor(invoice, estimate);
-    if (job) paymentByJob.set(job.id, (paymentByJob.get(job.id) || 0) + Number(entry.amount_cents));
+    if (job) {
+      paymentByJob.set(job.id, (paymentByJob.get(job.id) || 0) + Number(entry.amount_cents));
+      if (entry.transaction_key === paymentKey) selectedJobId = job.id;
+    }
   }
+  if (paymentKey && !selectedJobId) return [];
   const commitments = new Map<string, number>(), recordedSpend = new Map<string, number>();
   for (const po of pos) {
     if (po.website_fulfillment_id || po.website_order_number || po.turn14_order_id || !po.supplier_id) continue;
@@ -47,7 +52,7 @@ export function purchasingNeeds({ jobs, estimates, invoices, manualPayments, pos
     if (match) {
       const number = match[1];
       const invoice = unique(invoices, (x: any) => x.invoice_number === number);
-      const estimate = unique(estimates, (x: any) => x.estimate_number === (invoice ? estimates.find((e: any) => e.id === invoice.estimate_id)?.estimate_number : number));
+      const estimate = unique(estimates, (x: any) => invoice ? x.id === invoice.estimate_id : x.estimate_number === number);
       viaNote = jobFor(invoice, estimate);
     }
     const direct = po.job_id || po.build_id ? unique(active, (j: any) =>
@@ -81,6 +86,6 @@ export function purchasingNeeds({ jobs, estimates, invoices, manualPayments, pos
     const uncovered = Math.max(0, Math.min(committed, Math.max(0, (paymentByJob.get(jobId) || 0) - spent)) - Math.max(0, reserved - spent));
     const available = Math.min(unassigned, uncovered);
     unassigned -= available;
-    return uncovered > available ? [{ jobId, cents: uncovered - available, reserved }] : [];
+    return (!selectedJobId || jobId === selectedJobId) && uncovered > available ? [{ jobId, cents: uncovered - available, reserved }] : [];
   });
 }
