@@ -106,3 +106,44 @@ test('ineligible, misidentified and off-band revisions do not allow handoffs and
   assert.equal(plan({ ...pending, notes:'off-band edit' },'handoff',{ ...status,current:first }).status,'stale_snapshot');
   assert.equal(plan(pending,'handoff',status).status,'save_required');
 });
+
+for (const { name, change } of [
+  { name: 'an authorized cash payment', change: { payments: [{ amount: 75, method: 'cash' }] } },
+  { name: 'an authorized customer approval', change: { status: 'approved' } },
+]) {
+  test('a prepared handoff cannot overwrite ' + name, async () => {
+    const state = await setup();
+    const before = state.read();
+    await state.exec(jordanFrom(before, 'request_takeover'));
+    const pending = state.read();
+    const current = { ...before, notes: 'local edit awaiting confirmation' };
+    const options = { before, current, expectedActivity: pending.staff_edit_lease.nonce };
+    const planned = plan(pending, 'handoff', options);
+    assert.equal(planned.status, 'handed_off');
+    assert.deepEqual(await state.entity.updateMany({ id: pending.id, updated_date: pending.updated_date }, { $set: change }), { updated: 1 });
+    assert.equal((await state.exec(planned)).status, 'changed_retry');
+    assert.equal(plan(state.read(), 'handoff', options).status, 'not_editable');
+    assert.equal(state.read().staff_edit_lease.holder, casey.id);
+    assert.equal(state.read().notes, 'old');
+    for (const [key, value] of Object.entries(change)) assert.deepEqual(state.read()[key], value);
+    assert.equal(current.notes, 'local edit awaiting confirmation');
+  });
+}
+
+test('a delayed former-editor write cannot overwrite edits acknowledged after takeover', async () => {
+  const state = await setup();
+  const before = state.read();
+  const delayed = plan(before, 'save', { before, current: { ...before, notes: 'old editor delayed' }, expectedActivity: before.staff_edit_lease.nonce });
+  assert.equal(delayed.status, 'saved');
+  await state.exec(jordanFrom(before, 'request_takeover'));
+  const pending = state.read();
+  assert.equal((await state.exec(plan(pending, 'handoff', {
+    before, current: { ...before, notes: 'old editor final' }, expectedActivity: pending.staff_edit_lease.nonce,
+  }))).status, 'handed_off');
+  const handed = state.read();
+  assert.equal((await state.exec(jordanFrom(handed, 'save', {
+    before: handed, current: { ...handed, notes: 'new editor accepted' }, expectedActivity: handed.staff_edit_lease.nonce,
+  }))).status, 'saved');
+  assert.equal((await state.exec(delayed)).status, 'changed_retry');
+  assert.equal(state.read().notes, 'new editor accepted');
+});
