@@ -6,6 +6,7 @@ import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Send, CheckCircle, Package, Save, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { summarizePartPlan, orderQuantity } from "@/lib/documentPartPlan";
 import PoPartPickerModal from "./PoPartPickerModal";
 
@@ -27,6 +28,15 @@ export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber
     queryKey: ["suppliers"],
     queryFn: () => base44.entities.Supplier.list("-created_date", 200),
   });
+
+  const { data: previousPOs = [] } = useQuery({
+    queryKey: ["purchasing-source-pos", sourceNumber],
+    enabled: !!(open && sourceNumber),
+    queryFn: () => base44.entities.PurchaseOrder.filter({ notes: `Auto-generated from ${sourceNumber}` }, "-created_date", 30),
+  });
+  const unmatched = summarizePartPlan(lineItems, coverage?.saved).breakdown.filter(row =>
+    row.remaining > 0 && (!row.partId || !parts.some(part => part.id === row.partId)),
+  );
 
   useEffect(() => {
     if (!open) {
@@ -208,6 +218,15 @@ export default function GeneratePOModal({ open, onClose, lineItems, sourceNumber
           <div><p className="text-sm font-semibold">What should this PO include?</p><p className="text-xs text-slate-500">Covered quantities are skipped in both modes. Save checklist changes first.</p></div>
           <div className="flex gap-2"><Button size="sm" variant={purchaseMode==='shortages'?'default':'outline'} onClick={()=>setPurchaseMode('shortages')}>Shortages only</Button><Button size="sm" variant={purchaseMode==='all'?'default':'outline'} onClick={()=>setPurchaseMode('all')}>All uncovered parts</Button></div>
         </div>
+        {previousPOs.length > 0 && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+          <strong>Review existing POs before creating another</strong>
+          <div>{previousPOs.map(po => <Link className="mr-3 underline" key={po.id} to={`/PurchaseOrderDetail?id=${po.id}`}>{po.po_number} ({po.status})</Link>)}</div>
+        </div>}
+        {generated && unmatched.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+          <strong>These unchecked parts are not in the generated drafts</strong>
+          <p className="text-xs">Link each item to an inventory part first, or add it manually to a PO.</p>
+          <ul className="mt-1 list-disc pl-5">{unmatched.map(row => <li key={row.key}>{row.name || row.number || row.partId} × {row.remaining}{row.missingCost ? " (cost incomplete)" : ` · $${row.remainingCost.toFixed(2)}`}</li>)}</ul>
+        </div>}
         {coverage && !coverage.ready ? (
           <p className="py-6 text-center text-sm text-slate-600">{coverage.error ? "The purchasing checklist could not be loaded." : "Loading purchasing checklist..."}</p>
         ) : !generated ? (

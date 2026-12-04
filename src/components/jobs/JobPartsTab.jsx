@@ -21,11 +21,18 @@ export default function JobPartsTab({ job, assistanceOffer }) {
     enabled: partIds.length > 0,
   });
   const { data: pos = [] } = useQuery({
-    queryKey: ["job-pos", job.id, job.build_id],
+    queryKey: ["job-pos", job.id, job.build_id, job.estimate_id],
     queryFn: async () => {
-      const byJob = await base44.entities.PurchaseOrder.filter({ job_id: job.id }, "-created_date", 100);
-      const byBuild = job.build_id ? await base44.entities.PurchaseOrder.filter({ build_id: job.build_id }, "-created_date", 100) : [];
-      return [...new Map([...byBuild, ...byJob].map(po => [po.id, po])).values()];
+      const [byJob, byBuild, estimates] = await Promise.all([
+        base44.entities.PurchaseOrder.filter({ job_id: job.id }, "-created_date", 100),
+        job.build_id ? base44.entities.PurchaseOrder.filter({ build_id: job.build_id }, "-created_date", 100) : [],
+        job.estimate_id ? base44.entities.Estimate.filter({ id: job.estimate_id }) : [],
+      ]);
+      const estimateNumber = estimates[0]?.estimate_number;
+      const bySource = estimateNumber
+        ? await base44.entities.PurchaseOrder.filter({ notes: `Auto-generated from ${estimateNumber}` }, "-created_date", 100)
+        : [];
+      return [...new Map([...byBuild, ...byJob, ...bySource].map(po => [po.id, po])).values()];
     },
     enabled: !!job.id,
   });
