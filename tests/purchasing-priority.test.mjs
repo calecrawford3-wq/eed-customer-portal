@@ -38,3 +38,38 @@ test('fund no more than verified receipts, and no reserves from unidentified pay
   a.reserveBalance=0;a.paymentKey='unmatched';assert.deepEqual(purchasingNeeds(a),[]);
   a.paymentKey=receipt.transaction_key;a.ledger=[{...receipt,source_type:'stripe_payout'}];assert.deepEqual(purchasingNeeds(a),[]);
 });
+test('accounting sync posts matched purchasing first and allocates only the remainder to Payroll, once',async()=>{
+  const f=mock();
+  f.invoices[0].payments=[{method:'cash',date:'2026-12-04',amount:3000}];
+  const entries=[];
+  const lists={
+    VirtualAccount:[{id:'clearing',kind:'clearing'},{id:'reserve',kind:'reserve'},{id:'payroll',kind:'payroll'}],
+    AllocationRule:[], MonthlyFundingItem:[{active:true,account_kind:'payroll',amount:5000}],
+    VirtualLedgerEntry:entries, ManualPayment:[], Invoice:f.invoices, Estimate:f.estimates, Job:f.jobs,
+    PurchaseOrder:f.pos, Expense:[], WebsitePartsFulfillment:[],
+  };
+  const entities=Object.fromEntries(Object.entries(lists).map(([name,rows])=>[name,
+    {list:async()=>rows.slice(),create:async row=>{rows.push(row);return row;}}]));
+  const sdk={auth:{me:async()=>({role:'admin'})},asServiceRole:{entities}};
+  const modules={
+    '../../shared/purchasingPriority.ts':exports,
+    '../../shared/expensePosting.ts':{allRecords:async entity=>entity.list(),reconcileOne:async()=>[]},
+    'npm:@base44/sdk@0.8.54':{createClientFromRequest:()=>sdk},
+    'npm:stripe@13.11.0':{default:class {}},
+  };
+  const dest={};
+  const s=readFileSync('base44/functions/syncAccounting/entry.ts','utf8');
+  new Function('exports','require','Deno',ts.transpile(s,{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}))(
+    dest, key=>modules[key], {env:{get:()=>undefined}},
+  );
+  const run=async()=>{
+    const res=await dest.default(new Request('https://example.test',{method:'POST'}));
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  assert.equal((await run()).funded_purchasing_cents,71968);
+  const posted=entries.map(e=>[e.account_id,e.amount_cents]);
+  assert.deepEqual(posted,[['clearing',300000],['clearing',-71968],['reserve',71968],['clearing',-228032],['payroll',228032]]);
+  assert.equal((await run()).funded_purchasing_cents,0);
+  assert.equal(entries.length,5);
+});
