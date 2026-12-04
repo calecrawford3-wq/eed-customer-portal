@@ -21,9 +21,9 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
     setConflict(false);
     const saved = readStoredDraft(key);
     if (!saved) return;
-    const result = applyChanges(baseline, saved, Boolean(id));
-    if (result.conflict) {
-      active.current.blocked = saved;
+    const result = applyChanges(baseline, saved.changes, Boolean(id));
+    if (result.conflict || (result.updated && id && saved.revision && baseline.updated_date && saved.revision !== baseline.updated_date)) {
+      active.current.blocked = saved.changes;
       setConflict(true);
       return;
     }
@@ -47,7 +47,12 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
     const { changes, complete } = encodeChanges(before, current, kind);
     const snapshot = JSON.stringify(changes);
     if (entry.currentSnapshot !== snapshot) {
-      const ok = saveStoredDraft(key, Object.keys(changes).length ? changes : null);
+      const hasChanges = Object.keys(changes).length > 0;
+      // A clean editor must not clear another tab's recovery copy. Clear
+      // only the exact snapshot this editor previously persisted.
+      const stored = !hasChanges && entry.currentSnapshot ? readStoredDraft(key) : null;
+      const ok = hasChanges ? saveStoredDraft(key, changes, before.updated_date)
+        : !stored || JSON.stringify(stored.changes) !== entry.currentSnapshot || saveStoredDraft(key, null);
       entry.written = ok;
       if (ok) entry.currentSnapshot = snapshot;
     }
@@ -106,8 +111,6 @@ export function useDocumentDraft({ kind, id, context, form, formRef, baselineRef
       if (Object.keys(changes).length) {
         if (!saveStoredDraft(scope + `id:${createdId}`, changes)) return;
       }
-      discard();
-    } else if (id && !Object.keys(changes).length && !active.current?.blocked) {
       discard();
     } else {
       flush(formRef.current);
