@@ -20,6 +20,7 @@ import PoKitPickerModal from "@/components/estimates/PoKitPickerModal";
 import EmailsSection from "@/components/emails/EmailsSection";
 import PackingSlipReceiveModal from "@/components/inventory/PackingSlipReceiveModal";
 import {resolveCompanyLogo} from "@/lib/companyLogo";
+import { CUSTOM_PO_PART, selectPurchaseOrderPart, poLineDetailsLocked, escapePurchaseOrderText } from "@/lib/purchaseOrderLine";
 
 const TURN14_SHOP_ADDRESS = "640 N 254 Rd, Mounds, OK 74047";
 const isTurn14Supplier = (supplier) => /turn\s*14/i.test(supplier?.name||"");
@@ -205,9 +206,7 @@ export default function PurchaseOrderDetail() {
       const currentResult = await base44.entities.PurchaseOrder.filter({id});
       const current = (Array.isArray(currentResult)?currentResult:currentResult?.items||[])[0];
       if (!current) throw new Error('Purchase order no longer exists');
-      const received = (current.line_items||[]).some(l=>Number(l.received_qty)>0) ||
-        (current.receipt_log||[]).length>0 || ['partial','received'].includes(current.status);
-      if (received) {
+      if (poLineDetailsLocked(current)) {
         return base44.entities.PurchaseOrder.update(id, {
           notes:data.notes||'', expected_date:data.expected_date||'',
           shipping_address:data.shipping_address||''
@@ -265,15 +264,7 @@ export default function PurchaseOrderDetail() {
   const updateLine = (idx, field, value) => {
     const lines = [...form.line_items];
     lines[idx] = { ...lines[idx], [field]: value };
-    if (field === "part_id") {
-      const part = parts.find(p => p.id === value);
-      if (part) {
-        lines[idx].part_number = part.part_number;
-        lines[idx].description = part.name;
-        lines[idx].unit_cost = part.unit_cost || 0;
-        lines[idx].total = (lines[idx].quantity || 1) * (part.unit_cost || 0);
-      }
-    }
+    if (field === "part_id") lines[idx] = selectPurchaseOrderPart(form.line_items[idx], value, parts);
     if (field === "quantity" || field === "unit_cost") {
       lines[idx].total = (Number(lines[idx].quantity) || 0) * (Number(lines[idx].unit_cost) || 0);
     }
@@ -359,7 +350,7 @@ export default function PurchaseOrderDetail() {
     const subject = `Purchase Order ${form.po_number}${accountRef} from Elite Engine Development`;
     const lineRows = (form.line_items || []).map(l =>
       `<tr>
-        <td style="padding:6px 12px 6px 0;border-bottom:1px solid #eee;font-family:monospace;font-size:13px">${l.part_number || "—"}</td>
+        <td style="padding:6px 12px 6px 0;border-bottom:1px solid #eee;font-family:monospace;font-size:13px">${escapePurchaseOrderText(l.part_number || "—")}</td>
         <td style="padding:6px 12px 6px 0;border-bottom:1px solid #eee">${l.description || ""}</td>
         <td style="padding:6px 0;border-bottom:1px solid #eee;text-align:center">${l.quantity}</td>
       </tr>`
@@ -601,7 +592,7 @@ export default function PurchaseOrderDetail() {
     const itemRows = (poData.line_items || []).map((line, idx) => `
       <tr style="border-bottom:1px solid #eee">
         <td style="padding:8px 12px;color:#999">${idx + 1}</td>
-        <td style="padding:8px 12px;font-family:monospace;font-size:12px">${line.part_number || "—"}</td>
+        <td style="padding:8px 12px;font-family:monospace;font-size:12px">${escapePurchaseOrderText(line.part_number || "—")}</td>
         <td style="padding:8px 12px">${line.description || ""}</td>
         <td style="padding:8px 12px;text-align:center">${line.quantity}</td>
         <td style="padding:8px 12px;text-align:right">${money(line.unit_cost)}</td>
@@ -789,15 +780,24 @@ export default function PurchaseOrderDetail() {
               {(form.line_items || []).map((line, idx) => (
                 <tr key={idx} className="border-b border-slate-100">
                   <td className="py-2 pr-2 w-44">
-                    <Select value={line.part_id || ""} onValueChange={v => updateLine(idx, "part_id", v)}>
-                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select part" /></SelectTrigger>
+                    <Select value={line.part_id || CUSTOM_PO_PART} onValueChange={v => updateLine(idx, "part_id", v)} disabled={poLineDetailsLocked(form)}>
+                     <SelectTrigger aria-label={`Part type for line ${idx + 1}`} className="h-8 text-xs"><SelectValue placeholder="Select part" /></SelectTrigger>
                      <SelectContent>
-                       <SelectItem value={null}>Custom</SelectItem>
+                       <SelectItem value={CUSTOM_PO_PART}>Custom part</SelectItem>
                        {parts
                          .filter(p => !form.supplier_id || p.supplier_id === form.supplier_id || p.id === line.part_id)
                          .map(p => <SelectItem key={p.id} value={p.id}>{p.part_number} - {p.name}</SelectItem>)}
                      </SelectContent>
                     </Select>
+                    {!line.part_id && <Input
+                      aria-label={`Part number for line ${idx + 1}`}
+                      className="h-8 mt-1 text-xs font-mono"
+                      value={line.part_number ?? ""}
+                      onChange={e => updateLine(idx, "part_number", e.target.value)}
+                      placeholder="Part number"
+                      readOnly={poLineDetailsLocked(form)}
+                      title={poLineDetailsLocked(form) ? "Line items are locked after receiving" : undefined}
+                    />}
                   </td>
                   <td className="py-2 pr-3">
                     <Input value={line.description} onChange={e => updateLine(idx, "description", e.target.value)} className="border-0 shadow-none px-0" placeholder="Description..." />
