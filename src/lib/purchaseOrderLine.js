@@ -28,3 +28,33 @@ export function poLineDetailsLocked(po) {
 export function escapePurchaseOrderText(value) {
   return String(value).replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
 }
+
+const manualTransitions = {
+  draft: ["sent", "acknowledged", "ready", "cancelled"],
+  sent: ["acknowledged", "ready", "cancelled"],
+  acknowledged: ["ready", "cancelled"],
+  ready: ["cancelled"],
+};
+
+export function manualPurchaseOrderStatuses(po) {
+  const status = po.status || "draft";
+  return [status, ...(poLineDetailsLocked(po) ? [] : (manualTransitions[status] || []))];
+}
+
+export async function saveManualPurchaseOrderStatus(entity, current, expectedStatus, nextStatus, editable) {
+  if (!current.id || !current.updated_date || current.status !== expectedStatus || nextStatus === current.status ||
+      !manualPurchaseOrderStatuses(current).includes(nextStatus)) {
+    throw new Error("The PO changed or receiving already started. Refresh and review this order.");
+  }
+  // Only send staff-editable fields and compare the revision so neither a supplier
+  // acknowledgment nor an item receipt can be overwritten by a stale save.
+  const fields = ["po_number", "supplier_id", "job_id", "build_id", "order_date", "expected_date",
+    "line_items", "subtotal", "shipping_cost", "tax_amount", "total", "notes", "shipping_address"];
+  const data = Object.fromEntries(fields.filter(key => editable[key] !== undefined).map(key => [key, editable[key]]));
+  const result = await entity.updateMany(
+    { id: current.id, status: expectedStatus, updated_date: current.updated_date },
+    { $set: { ...data, status: nextStatus } },
+  );
+  if (result?.updated !== 1) throw new Error("The PO changed while you were saving. Refresh and review this order.");
+  return { id: current.id, status: nextStatus };
+}

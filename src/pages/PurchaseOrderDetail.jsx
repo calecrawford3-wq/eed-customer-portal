@@ -20,7 +20,7 @@ import PoKitPickerModal from "@/components/estimates/PoKitPickerModal";
 import EmailsSection from "@/components/emails/EmailsSection";
 import PackingSlipReceiveModal from "@/components/inventory/PackingSlipReceiveModal";
 import {resolveCompanyLogo} from "@/lib/companyLogo";
-import { CUSTOM_PO_PART, selectPurchaseOrderPart, poLineDetailsLocked, escapePurchaseOrderText } from "@/lib/purchaseOrderLine";
+import { CUSTOM_PO_PART, selectPurchaseOrderPart, poLineDetailsLocked, escapePurchaseOrderText, manualPurchaseOrderStatuses, saveManualPurchaseOrderStatus } from "@/lib/purchaseOrderLine";
 
 const TURN14_SHOP_ADDRESS = "640 N 254 Rd, Mounds, OK 74047";
 const isTurn14Supplier = (supplier) => /turn\s*14/i.test(supplier?.name||"");
@@ -60,6 +60,7 @@ export default function PurchaseOrderDetail() {
   const [turn14Acknowledge,setTurn14Acknowledge]=useState(false);
   const [sending, setSending] = useState(false);
   const [receiving, setReceiving] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState("");
   const [postingSeconds,setPostingSeconds] = useState(0);
   const pendingReceiptId = useRef(null);
   useEffect(()=>{if(!receiving){setPostingSeconds(0);return}const started=Date.now();const interval=setInterval(()=>setPostingSeconds(Math.floor((Date.now()-started)/1000)),1000);return()=>clearInterval(interval)},[receiving]);
@@ -196,16 +197,24 @@ export default function PurchaseOrderDetail() {
     if (po && po[0]) setForm({ ...po[0] });
   }, [po]);
 
+  const storedPO = po?.[0];
+  const savedStatus = storedPO?.status || form.status;
+  const statusChoices = manualPurchaseOrderStatuses(storedPO || form);
+  const statusChangePending = !!pendingStatus && pendingStatus !== savedStatus;
+
   const saveMutation = useMutation({
-    mutationFn: async (data) => {
+    mutationFn: async ({ data, nextStatus = "", expectedStatus = "" }) => {
       if(isTurn14Supplier(suppliers.find(s=>s.id===data.supplier_id))&&data.website_fulfillment_mode!=="direct_to_customer")data={...data,shipping_address:TURN14_SHOP_ADDRESS};
-      if (!id) return base44.entities.PurchaseOrder.create(data);
+      if (!id) return base44.entities.PurchaseOrder.create({ ...data, status: nextStatus || "draft" });
       // A regular Save must never rewrite receiving-managed quantities,
       // costs, totals, status, receipt IDs or invoice history.
       // Editable PO lines are saved only before any receiving has occurred.
       const currentResult = await base44.entities.PurchaseOrder.filter({id});
       const current = (Array.isArray(currentResult)?currentResult:currentResult?.items||[])[0];
       if (!current) throw new Error('Purchase order no longer exists');
+      if (nextStatus && nextStatus !== expectedStatus && (current.status !== expectedStatus || !manualPurchaseOrderStatuses(current).includes(nextStatus))) {
+        throw new Error("The PO status changed or receiving already started. Refresh and review before changing status.");
+      }
       if (poLineDetailsLocked(current)) {
         return base44.entities.PurchaseOrder.update(id, {
           notes:data.notes||'', expected_date:data.expected_date||'',
@@ -213,11 +222,15 @@ export default function PurchaseOrderDetail() {
         });
       }
       const {receipt_log,receipt_history,receipt_price_history,supplier_invoice_number,received_date,turn14_quote_id,turn14_quote_response,turn14_quote_fingerprint,turn14_quote_created_at,turn14_order_id,turn14_order_response,turn14_order_submitted_at,...editable} = data;
-      // Preserve the current receipt status and accounting fields if the
-      // form is stale, even on an unreceived PO.
-      return base44.entities.PurchaseOrder.update(id,{...editable,status:current.status});
+      const {status: _status, ...withoutStatus} = editable;
+      if (nextStatus && nextStatus !== expectedStatus) {
+        return saveManualPurchaseOrderStatus(base44.entities.PurchaseOrder, current, expectedStatus, nextStatus, withoutStatus);
+      }
+      return base44.entities.PurchaseOrder.update(id, withoutStatus);
     },
-    onSuccess: (result) => {
+    onSuccess: (result, { nextStatus }) => {
+      setPendingStatus("");
+      qc.invalidateQueries({ queryKey: ["sent-po-commitments"] });
       qc.invalidateQueries({ queryKey: ["purchaseOrders"] });
       qc.invalidateQueries({ queryKey: ["po", id] });
       qc.invalidateQueries({ queryKey: ["job-pos"] });
@@ -231,9 +244,10 @@ export default function PurchaseOrderDetail() {
             .finally(()=>setTurn14QuoteBusy(false));
         }
       }
-      toast.success("Purchase order saved; posted receiving and pricing records preserved");
+      toast.success(nextStatus ? "Purchase order saved: " + nextStatus : "Purchase order saved");
       if (isNew) navigate(`/PurchaseOrderDetail?id=${result.id}`);
     },
+    onError: (error) => toast.error(error?.message || "Unable to save purchase order"),
   });
 
   // Quote automatically on opening a saved, unsent Turn 14 PO. Never submit automatically.
@@ -339,7 +353,7 @@ export default function PurchaseOrderDetail() {
     if (!supplier?.email) { toast.error("Supplier has no email address"); return; }
     setSending(true);
     try {
-    const saved = await saveMutation.mutateAsync(form);
+    const saved = await saveMutation.mutateAsync({ data: form });
     const poId = id || saved?.id;
 
     const link = await base44.functions.invoke("generatePurchaseOrderLink", { po_id: poId });
@@ -691,7 +705,7 @@ export default function PurchaseOrderDetail() {
             <PackageCheck className="w-4 h-4 mr-1" /> Receive Items
           </Button>
         )}
-        <Button className="bg-[#e20404] hover:bg-[#c00303] text-white" onClick={() => saveMutation.mutate(form)} disabled={saveMutation.isPending}>
+        <Button className="bg-[#e20404] hover:bg-[#c00303] text-white" onClick={() => saveMutation.mutate({ data: form, nextStatus: statusChangePending ? pendingStatus : "", expectedStatus: savedStatus })} disabled={saveMutation.isPending}>
           {saveMutation.isPending ? "Saving..." : "Save"}
         </Button>
       </div>
@@ -738,12 +752,14 @@ export default function PurchaseOrderDetail() {
             </div>
             <div>
               <Label>Status</Label>
-              <Select value={form.status} onValueChange={v => setForm({...form, status: v})}>
+              <Select value={statusChangePending ? pendingStatus : savedStatus} disabled={statusChoices.length <= 1 || saveMutation.isPending} onValueChange={setPendingStatus}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {["draft","sent","acknowledged","ready","partial","received","cancelled"].map(s => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}
+                  {statusChoices.map(s => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {statusChangePending && <p className="mt-1 text-xs text-amber-700">Status change pending. Click Save to update Purchasing Reserve. No supplier email is sent.</p>}
+              {poLineDetailsLocked(storedPO || form) && <p className="mt-1 text-xs text-slate-500">Receiving controls this status.</p>}
             </div>
           </CardContent>
         </Card>

@@ -78,8 +78,8 @@ export default function Accounting(){
  const input='border border-slate-300 rounded-lg px-3 py-2 bg-white w-full text-sm';const btn='bg-slate-900 text-white rounded-lg px-4 py-2 text-sm disabled:opacity-50';
  return <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6"><header><h1 className="text-3xl font-bold">Accounting</h1><p className="text-slate-500 mt-1">Virtual cash envelopes and allocation rules. These balances are not bank balances and no bank transfers occur.</p></header><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{accounts.filter(a=>a.active!==false).map(a=><div key={a.id} className="bg-white border rounded-xl p-4"><p className="text-xs text-slate-500">{a.kind==='equity'?'distributions':a.kind}</p><p className="font-semibold mt-1">{a.kind==='equity'?'Distributions':a.name}</p>{a.kind==='reserve' ? <div className="mt-2">
  <p className={'text-xl font-bold '+(commitments && (balances[a.id]||0)<commitments.total?'text-red-700':'')}>{commitments?money((balances[a.id]||0)-commitments.total):'—'}</p>
- <p className="text-xs text-slate-600">Available after sent POs</p>
- <p className="mt-2 text-xs">Set aside: {money(balances[a.id])}{commitments && <> · Committed: {money(commitments.total)}</>}</p>
+ <p className="text-xs text-slate-600">Available after open POs</p>
+ <p className="mt-2 text-xs">Set aside: {money(balances[a.id])}{commitments && <> · Open PO commitments: {money(commitments.total)}</>}</p>
  {poError && <p role="alert" className="text-xs text-red-700">Could not load PO commitments.</p>}
  {commitments?.orders.length>0 && <details className="mt-2 text-xs"><summary className="cursor-pointer">View open PO commitments</summary>
   {commitments.orders.map(po=><Link key={po.id} className="mt-1 block underline" to={`/PurchaseOrderDetail?id=${po.id}`}>{po.number} · {money(po.remaining)}</Link>)}
