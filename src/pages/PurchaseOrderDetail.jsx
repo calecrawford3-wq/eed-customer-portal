@@ -349,6 +349,7 @@ export default function PurchaseOrderDetail() {
   };
   const previewTurn14PO=async()=>{if(!id){toast.error("Save the purchase order first");return;}setTurn14QuoteBusy(true);setTurn14Quote(null);try{const response=await base44.functions.invoke("turn14PurchaseOrderQuote",{po_id:id});setTurn14Quote(response.data||response)}catch(e){setTurn14Quote({error:e.response?.data?.error||e.message})}finally{setTurn14QuoteBusy(false)}};
   const sendPO = async () => {
+    if (statusChangePending) { toast.error("Save the status change before emailing the supplier"); return; }
     const supplier = suppliers.find(s => s.id === form.supplier_id);
     if (!supplier?.email) { toast.error("Supplier has no email address"); return; }
     setSending(true);
@@ -697,7 +698,7 @@ export default function PurchaseOrderDetail() {
           <AlertTriangle className="w-4 h-4 mr-1" /> Order Low Stock
         </Button>
         <Button variant="outline" onClick={() => printPO(form, supplier, settings)}><Printer className="w-4 h-4 mr-1" /> Print</Button>
-        <Button variant="outline" onClick={turn14SupplierSelected?handleTurn14Primary:sendPO} disabled={turn14SupplierSelected?(turn14QuoteBusy||!id||!!po?.[0]?.turn14_order_id||turn14ShippingUnavailable):(sending||!form.supplier_id)}>
+        <Button variant="outline" onClick={turn14SupplierSelected?handleTurn14Primary:sendPO} disabled={turn14SupplierSelected?(turn14QuoteBusy||!id||!!po?.[0]?.turn14_order_id||turn14ShippingUnavailable):(sending||!form.supplier_id||statusChangePending)}>
           <Send className="w-4 h-4 mr-1" />{turn14SupplierSelected?(turn14QuoteBusy?"Processing…":po?.[0]?.turn14_order_id?"Test Order Submitted":turn14HasQuote?"Submit Order to Turn 14":"Preparing Quote"):(sending?"Sending...":"Email to Supplier")}
         </Button>
         {id && ["sent","acknowledged","ready","partial"].includes(form.status) && (
