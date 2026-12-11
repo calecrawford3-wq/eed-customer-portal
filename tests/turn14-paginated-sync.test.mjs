@@ -49,7 +49,7 @@ test('strict client counts auth and page calls, never follows redirect, aborts o
  globalThis.Deno={env:{get:()=>'mock'}};
  globalThis.fetch=async(url,init)=>{
   assert.equal(new URL(url).hostname,'apitest.turn14.com');
-  assert.equal(init.redirect,'error');
+  assert.equal(init.redirect,'manual');
   return url.endsWith('/token')?Response.json({access_token:'mock',expires_in:3600}):new Response('',{status:201});
  };
  try{
