@@ -44,7 +44,7 @@
     "checked": {
       "type": "number",
       "default": 0,
-      "description": "Linked products the supplier was asked about in this run"
+      "description": "Linked products found and checked in paginated supplier data."
     },
     "updated": {
       "type": "number",
@@ -75,7 +75,7 @@
     "stopped_early": {
       "type": "boolean",
       "default": false,
-      "description": "True when the run reached its size or time limit and the remainder is picked up by the next run"
+      "description": "True if an error or safety limit stopped the feed before completion."
     },
     "summary": {
       "type": "string"
@@ -116,6 +116,27 @@
             "type": "number"
           }
         }
+      }
+    },
+    "sync_scope": {
+      "type": "string"
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "unmatched": {
+      "type": "number"
+    },
+    "feed_requests": {
+      "type": "number"
+    },
+    "eligible_rows": {
+      "type": "number"
+    },
+    "request_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
       }
     }
   }

@@ -1,11 +1,22 @@
 // Turn 14 account currently has TEST-only permission. Do not use production until approved.
 const ROOT='https://apitest.turn14.com';
 let cachedToken=''; let tokenExpires=0;
-export async function turn14Request(path:string, method:"GET"|"POST"="GET", payload?:any){
+export async function turn14Request(path:string, method:"GET"|"POST"="GET", payload?:any, options?:{strict200?:boolean; onRequest?:(path:string)=>void}){
+ const http=async (route:string,init:RequestInit)=>{
+  options?.onRequest?.(route);
+  const extra=options?.strict200?{signal:AbortSignal.timeout(8000),redirect:'error' as const}:{};
+  const result=await fetch(ROOT+route,{...init,...extra});
+  if(options?.strict200&&result.status!==200){
+   if(result.status===401){cachedToken='';tokenExpires=0;}
+   await result.body?.cancel().catch(()=>{});
+   throw Error('Turn 14 '+route+' returned HTTP '+result.status+'; stopped without retry');
+  }
+  return result;
+ };
  const client_id=Deno.env.get('TURN14_CLIENT_ID');const client_secret=Deno.env.get('TURN14_CLIENT_SECRET');
  if(!client_id||!client_secret)throw new Error('Turn 14 credentials are not configured');
  if(!cachedToken||Date.now()>tokenExpires){
- const auth=await fetch(`${ROOT}/v1/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id,client_secret}).toString()});
+ const auth=await http(`/v1/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id,client_secret}).toString()});
  if(!auth.ok){
   const contentType=auth.headers.get('content-type')||'';
   const responseText=(await auth.text()).slice(0,3000);
@@ -37,7 +48,7 @@ export async function turn14Request(path:string, method:"GET"|"POST"="GET", payl
 // Still reject traversal, fragments, encoded separators and external URLs.
  if(!/^\/v1\/[a-z0-9/_?=&,.-]+$/i.test(path)||path.includes('..')||path.includes('//'))throw new Error('Invalid Turn 14 path');
  if(method==='POST'&&!['/v1/quote','/v1/order/from_quote'].includes(path))throw new Error('Unsupported Turn 14 write endpoint');
- const response=await fetch(`${ROOT}${path}`,{method,headers:{Authorization:`Bearer ${cachedToken}`,Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(payload)}:{})});
+ const response=await http(path,{method,headers:{Authorization:`Bearer ${cachedToken}`,Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(payload)}:{})});
  if(!response.ok){if(response.status===401){cachedToken='';tokenExpires=0;}throw new Error(`Turn 14 ${method} ${path} failed (${response.status}): ${(await response.text()).slice(0,1600)}`);}
  return response.json();
 }

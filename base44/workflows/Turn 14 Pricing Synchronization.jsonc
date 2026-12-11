@@ -1,14 +1,14 @@
 {
-  "description": "Every 6 hours, refreshes supplier purchase cost, MAP and availability for every product linked to Turn 14. Never overwrites Elite's own cost, sell price, markup or website configuration; flags products selling below MAP.",
+  "description": "Daily paginated Turn 14 pricing sandbox check by linked brand. Read-only until supplier data is reviewed.",
   "trigger": {
     "condition": null,
     "config": {
       "trigger_type": "scheduled",
       "events": [],
       "schedule_mode": "recurring",
-      "cron_expression": "0 */6 * * *",
+      "cron_expression": "15 3 * * *",
       "one_time_date": null,
-      "timezone": "America/Chicago",
+      "timezone": "America/New_York",
       "interval_value": null,
       "interval_unit": null,
       "interval_anchor": null,
@@ -27,6 +27,23 @@
     },
     "do": [
       {
+        "check_items": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14SyncLinked",
+            "args": {
+              "mode": "items",
+              "triggered_by": "daily_items_workflow"
+            }
+          },
+          "then": "sync_pricing",
+          "x-base44": {
+            "title": "Check catalog by brand",
+            "description": "Read-only sandbox check of linked item mappings"
+          }
+        }
+      },
+      {
         "sync_pricing": {
           "call": "invoke_backend_function",
           "with": {
@@ -39,7 +56,7 @@
           "then": "end",
           "x-base44": {
             "title": "Refresh supplier cost and MAP",
-            "description": "All linked products, in batches"
+            "description": "Read-only sandbox check; page requests only"
           }
         }
       }

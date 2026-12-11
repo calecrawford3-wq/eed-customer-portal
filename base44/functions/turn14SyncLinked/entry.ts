@@ -1,127 +1,130 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
-import {turn14Request,itemArray} from '../../shared/turn14.ts';
+import {turn14Request} from '../../shared/turn14.ts';
 import {staffOrAutomation} from '../../shared/staffOrAutomation.ts';
+import {feeds, validBrand, idOf, normPart, collectPages, supplierFields} from '../../shared/turn14FeedSync.ts';
 
-// Refreshes Turn 14 supplier data for every linked product.
-// Elite's own inventory (quantity_on_hand), costs, markup and website settings are never written here.
-const BATCH_SIZE=10;
-const MAX_PRODUCTS_PER_RUN=500;
-const TIME_BUDGET_MS=85000;
-
-async function requestWithRetry(path:string){
- let last:any;
- for(let attempt=0;attempt<3;attempt++){
-  try{return await turn14Request(path);}catch(e){
-   last=e;
-   const message=String((e as any)?.message||e);
-   if(!/request failed \((429|500|502|503|504)\)/i.test(message)||attempt===2)throw e;
-   await new Promise(resolve=>setTimeout(resolve,500*Math.pow(2,attempt)));
-  }
+const asRows=(r:any):any[]=>Array.isArray(r)?r:r?.items??[];
+async function readLocal(entity:any,query:any){
+ const records:any[]=[]; const seen=new Set();
+ for(let skip=0;skip<20000;skip+=100){
+  const rows=asRows(await entity.filter(query,'id',100,skip));
+  for(const row of rows){if(!row.id||seen.has(row.id))throw Error('Local catalog changed during pagination');seen.add(row.id);records.push(row);}
+  if(rows.length<100)return records;
  }
- throw last;
+ throw Error('Local catalog limit reached; no data applied');
 }
-function isAuthFailure(message:string){
- return /authentication failed|request failed \(401\)|request failed \(403\)/i.test(message);
-}
-
 export default async function(req:Request){
  if(req.method!=='POST')return Response.json({error:'Method not allowed'},{status:405});
  const sdk=createClientFromRequest(req);
  if(!await staffOrAutomation(sdk))return Response.json({error:'Admin or verified automation access required'},{status:403});
- const body=await req.json().catch(()=>({}));
- const mode=String(body.mode||'inventory');
- if(!['inventory','pricing'].includes(mode))return Response.json({error:'Invalid sync mode'},{status:400});
- const triggeredBy=String(body.triggered_by||'manual').slice(0,40);
+ const body=(await req.json().catch(()=>null))??{};
+ const mode=String(body.mode||'inventory') as typeof feeds[number];
+ const scope=body.scope??'brands';
+ const delta=scope==='delta';
+ const powersports=scope==='powersports';
+ const dry=body.apply!==true;
+ if(!feeds.includes(mode)||!['brands','delta','powersports'].includes(scope)||
+    (delta&&mode==='pricing')||(powersports&&mode!=='items')||
+    (body.brand_ids!==undefined&&(!Array.isArray(body.brand_ids)||body.brand_ids.length>20||body.brand_ids.some((v:any)=>typeof v!=='string'||!validBrand(v))||scope!=='brands')))
+  return Response.json({error:'Invalid feed, scope or brand IDs'},{status:400});
+ // Sandbox responses are not authorized to change production-facing values until the data run is reviewed.
+ if(!dry&&Deno.env.get('TURN14_SANDBOX_ALLOW_APPLY')!=='true')
+  return Response.json({error:'Turn 14 sync is in test-only review mode; products were not changed'},{status:409});
+ const trigger=String(body.triggered_by||'manual').slice(0,40);
  const svc=sdk.asServiceRole.entities;
- const startedAt=Date.now();
- const recent=await svc.Turn14FeedRun.list('-created_date',30);
- const active=(Array.isArray(recent)?recent:recent.items||[]).find((x:any)=>x.mode==='linked_parts_sync'&&x.feed===mode&&x.status==='running'&&Date.now()-Date.parse(x.started_at||'')<120000);
- if(active)return Response.json({error:'A '+mode+' synchronization is already running',existing_run_id:active.id},{status:409});
- const run=await svc.Turn14FeedRun.create({feed:mode,mode:'linked_parts_sync',status:'running',page:1,started_at:new Date().toISOString(),requested_by:triggeredBy,triggered_by:triggeredBy,test_environment:true});
- let checked=0,updated=0,unchanged=0,failed=0,flagged=0,unavailable=0,batches=0,stoppedEarly=false;
- const changes:any[]=[];const errors:any[]=[];const flaggedProducts:any[]=[];
+ const started=Date.now();
+ const active=asRows(await svc.Turn14FeedRun.filter({mode:'linked_parts_sync',feed:mode,status:'running'},'-created_date',10))
+   .find(x=>started-Date.parse(x.started_at||'')<120000);
+ if(active)return Response.json({error:'This feed already has a run in progress',existing_run_id:active.id},{status:409});
+ const run=await svc.Turn14FeedRun.create({feed:mode,mode:'linked_parts_sync',status:'running',page:0,
+   started_at:new Date(started).toISOString(),requested_by:trigger,triggered_by:trigger,test_environment:true,
+   sync_scope:scope,dry_run:dry});
+ let checked=0,updated=0,unchanged=0,missing=0,failed=0,flagged=0,unavailable=0,pages=0,rows=0,eligible=0;
+ const requests:Record<string,number>={};
+ const notes:any[]=[];const changes:any[]=[];const flaggedProducts:any[]=[];
+ const flags=(p:any,reason:string,more:any={})=>{flagged++;if(flaggedProducts.length<100)flaggedProducts.push({part_id:p.id,part_number:p.part_number,name:p.name,reason,...more});};
+ const note=(p:any,error:string)=>{if(notes.length<100)notes.push({sku:p.part_number,error});};
+ const metrics=()=>({checked,updated,unchanged,failed,flagged,unavailable,unmatched:missing,feed_requests:Object.values(requests).reduce((a,b)=>a+b,0),
+    request_counts:requests,batches:pages,page:pages,total_pages:pages,rows_received:rows,eligible_rows:eligible,flagged_products:flaggedProducts});
  try{
-  let cursor:string|undefined=undefined;
-  while(checked<MAX_PRODUCTS_PER_RUN&&Date.now()-startedAt<TIME_BUDGET_MS){
-   const query:any={turn14_item_id:{$exists:true}};
-   const options:any={limit:BATCH_SIZE,sort:'created_date'};
-   if(cursor)options.cursor=cursor;
-   const page:any=await svc.Part.filter(query,options);
-   const rows:any[]=Array.isArray(page)?page:page.items||[];
-   batches++;
-   for(const part of rows){
-    if(checked>=MAX_PRODUCTS_PER_RUN||Date.now()-startedAt>=TIME_BUDGET_MS){stoppedEarly=true;break;}
-    const itemId=String(part.turn14_item_id||'');
-    if(!itemId)continue;
-    if(!/^[a-zA-Z0-9_-]{1,64}$/.test(itemId)){failed++;errors.push({sku:part.part_number,error:'Invalid stored Turn 14 ID'});continue;}
+  const parts=(await readLocal(svc.Part,{turn14_item_id:{'$exists':true}})).filter(p=>p.turn14_item_id);
+  const maps=await readLocal(svc.Turn14ItemMap,{match_status:'matched'});
+  const byPart=new Map<string,any[]>();
+  for(const m of maps){if(!m.elite_part_id)continue;const list=byPart.get(m.elite_part_id)||[];list.push(m);byPart.set(m.elite_part_id,list);}
+  const explicit=new Set<string>(body.brand_ids||[]);
+  const linked=new Map<string,any[]>();
+  const brands=new Set<string>(explicit);
+  for(const p of parts){
+   const id=String(p.turn14_item_id);
+   const links=byPart.get(p.id)||[];
+   const brandSet=new Set(links.filter(m=>String(m.turn14_item_id)===id).map(m=>String(m.brand_id||'')).filter(validBrand));
+   if(brandSet.size!==1||links.some(m=>String(m.turn14_item_id)!==id)){
+    if(!explicit.size){missing++;note(p,'Missing or conflicting brand/item mapping');}continue;
+   }
+   const brand=[...brandSet][0];
+   if(explicit.size&&!explicit.has(brand))continue;
+   brands.add(brand);const group=linked.get(id)||[];group.push({p,brand});linked.set(id,group);
+  }
+  if(brands.size>20)throw Error('More than 20 brands; run narrower brand batches');
+  if(scope==='brands'&&!brands.size)throw Error('No mapped Turn 14 brands yet; select a brand to test');
+  if(!dry&&!linked.size)throw Error('No mapped parts to update');
+  const candidate=new Map<string,any>();const duplicates=new Set<string>();
+  const stats=await collectPages({feed:mode,brands:scope==='brands'?[...brands]:[],powersports,delta,
+   deadline:started+45000,maxPages:80,onPage:(p,r)=>{pages=p;rows=r;},
+   request:(path)=>turn14Request(path,'GET',undefined,{strict200:true,onRequest:(route)=>{const key=route.split('?')[0].replace(/\/brand\/\d+$/,'/brand/{brand_id}');requests[key]=(requests[key]||0)+1;}}),
+   accept:(row,brand)=>{
+    eligible++;
+    const id=idOf(row);const matches=linked.get(id);
+    if(!matches)return;
+    if(candidate.has(id)){duplicates.add(id);return;}
+    candidate.set(id,{row,brand});
+   }
+  });
+  pages=stats.pages;rows=stats.rows;
+  // Nothing is written until all supplier requests have passed and changes are validated.
+  const pending:any[]=[];
+  for(const [id, group] of linked){
+   if(!candidate.has(id)){
+    if(!delta&&!powersports){missing+=group.length;for(const {p} of group)note(p,'Not found in completed supplier feed; unchanged');}
+    continue;
+   }
+   for(const {p,brand} of group){
     checked++;
     try{
-     const [priceData,stockData]=await Promise.all([requestWithRetry('/v1/pricing/'+itemId),requestWithRetry('/v1/inventory/'+itemId)]);
-     const price=itemArray(priceData).find((x:any)=>String(x.id)===itemId);
-     const stock=itemArray(stockData).find((x:any)=>String(x.id)===itemId);
-     if(!price||!stock)throw Error('Missing matching pricing or inventory item ID');
-     const p=price.attributes||{};
-     const inv=stock.attributes?.inventory;
-     if(!inv||typeof inv!=='object')throw Error('Missing supplier inventory');
-     const qty=Object.values(inv).reduce((sum:number,value:any)=>sum+(Number.isFinite(Number(value))?Math.max(0,Number(value)):0),0);
-     const mapEntry=p.pricelists?.find((x:any)=>String(x.name||'').toUpperCase()==='MAP');
-     const cost=Number(p.purchase_cost);
-     if(!Number.isFinite(cost)||cost<0)throw Error('Invalid supplier purchase cost');
-     if(p.has_map&&(!mapEntry||!Number.isFinite(Number(mapEntry.price))||Number(mapEntry.price)<=0))throw Error('Missing required MAP');
-     const map=p.has_map?Number(mapEntry.price):0;
-     const now=new Date().toISOString();
-     const fields:any={turn14_available_quantity:qty,turn14_last_synced_at:now,...(typeof p.can_purchase==='boolean'?{turn14_can_purchase:p.can_purchase}:{})};
-     if(mode==='pricing'){fields.turn14_purchase_cost=cost;fields.turn14_map_price=map;}
-     const diff=Object.entries(fields).filter(([k,v])=>k!=='turn14_last_synced_at'&&String(part[k]??0)!==String(v)).map(([k,v])=>({field:k,before:part[k]??null,after:v}));
-     if(diff.length){
-      await svc.Part.update(part.id,fields);
-      updated++;
-      if(changes.length<200)changes.push({sku:part.part_number,changes:diff});
-     }else{
-      await svc.Part.update(part.id,{turn14_last_synced_at:now});
-      unchanged++;
+     const entry=candidate.get(id);const a=entry.row.attributes||{};
+     if(group.length!==1||duplicates.has(id)||(entry.brand&&entry.brand!==brand))throw Error('Ambiguous supplier item mapping');
+     if(mode==='items'){
+      const supplierSku=normPart(a.part_number);const mfr=normPart(a.mfr_part_number??a.manufacturer_part_number);
+      if(String(a.brand_id??brand)!==brand || ![supplierSku,mfr].some(value=>value&&[p.part_number,p.turn14_supplier_sku,p.manufacturer_part_number,p.supplier_part_number].some(k=>normPart(k)===value)))
+       throw Error('Brand and part number do not match the linked supplier item');
+      unchanged++;continue;
      }
-     // Elite physical stock (quantity_on_hand) and custom selling configuration are never touched.
-     const wasAvailable=Number(part.turn14_available_quantity||0)>0;
-     const nowUnavailable=qty===0||p.can_purchase===false;
-     if(qty===0)unavailable++;
-     if(nowUnavailable){
-      const reason=qty===0?'supplier_out_of_stock':'supplier_not_purchasable';
-      if(wasAvailable||p.can_purchase===false){
-       flagged++;
-       if(flaggedProducts.length<200)flaggedProducts.push({part_id:part.id,part_number:part.part_number,name:part.name,reason,previous_quantity:part.turn14_available_quantity??null,quantity:qty});
-      }
-     }
-     if(mode==='pricing'&&map>0&&Number(part.sell_price)<map){
-      flagged++;
-      if(flaggedProducts.length<200)flaggedProducts.push({part_id:part.id,part_number:part.part_number,name:part.name,reason:'sell_price_below_map',sell_price:part.sell_price??null,map_price:map});
-     }
-    }catch(e){
-     const message=String((e as any)?.message||e);
-     if(isAuthFailure(message))throw e;
-     failed++;errors.push({sku:part.part_number,error:message.slice(0,180)});
-    }
+     const fields=supplierFields(mode,entry.row);
+     const diff=Object.entries(fields).filter(([k,v])=>p[k]!==v).map(([k,v])=>({field:k,before:p[k]??null,after:v}));
+     if(mode==='inventory'&&fields.turn14_available_quantity===0){unavailable++;if(Number(p.turn14_available_quantity)>0)flags(p,'supplier_out_of_stock',{previous_quantity:p.turn14_available_quantity,quantity:0});}
+     if(mode==='pricing'&&fields.turn14_can_purchase===false)flags(p,'supplier_not_purchasable');
+     if(mode==='pricing'&&Number(fields.turn14_map_price)>0&&Number(p.sell_price)<Number(fields.turn14_map_price))flags(p,'sell_price_below_map',{sell_price:p.sell_price,map_price:fields.turn14_map_price});
+     if(diff.length){pending.push({p,fields});if(changes.length<100)changes.push({sku:p.part_number,changes:diff});}
+     else unchanged++;
+    }catch(e){failed++;note(p,String((e as Error).message).slice(0,180));}
    }
-   if(stoppedEarly)break;
-   const nextCursor=Array.isArray(page)?undefined:page.next_cursor;
-   const hasMore=Array.isArray(page)?false:page.has_more;
-   if(!hasMore||!nextCursor){if(hasMore&&!nextCursor)stoppedEarly=true;break;}
-   cursor=nextCursor;
   }
-  if(checked>=MAX_PRODUCTS_PER_RUN||Date.now()-startedAt>=TIME_BUDGET_MS)stoppedEarly=true;
-  const status=failed||stoppedEarly?'partial':'success';
-  const summary=`${mode==='pricing'?'Pricing':'Inventory'} sync: ${checked} checked, ${updated} updated, ${unchanged} unchanged, ${failed} failed, ${flagged} flagged`;
-  await svc.Turn14FeedRun.update(run.id,{
-   status,rows_received:checked,total_pages:batches,page:batches,
-   checked,updated,unchanged,failed,flagged,unavailable,batches,stopped_early:stoppedEarly,
-   summary,flagged_products:flaggedProducts,
-   error:failed?JSON.stringify(errors).slice(0,1000):'',
-   finished_at:new Date().toISOString()
-  });
-  return Response.json({success:failed===0,mode,triggered_by:triggeredBy,checked,updated,unchanged,failed,flagged,unavailable,batches,stopped_early:stoppedEarly,changes,flagged_products:flaggedProducts,errors,run_id:run.id,test_environment:true});
+  if(!dry){
+   for(const [i,{p,fields}] of pending.entries()){
+    if(Date.now()-started>70000){failed+=pending.length-i;break;}
+    try{await svc.Part.update(p.id,{...fields,turn14_last_synced_at:new Date().toISOString()});updated++;}
+    catch{failed++;note(p,'Portal could not save supplier fields');}
+   }
+  }
+  const status=failed||missing?'partial':'success';
+  await svc.Turn14FeedRun.update(run.id,{...metrics(),status,finished_at:new Date().toISOString(),
+   summary:mode+' '+status+': '+pages+' supplier pages; '+checked+' linked matches; '+pending.length+' proposed updates',
+   error:notes.length?JSON.stringify(notes).slice(0,950):''});
+  return Response.json({success:status==='success',status,mode,scope,dry_run:dry,triggered_by:trigger,...metrics(),would_update:pending.length,
+   changes,errors:notes,run_id:run.id,test_environment:true});
  }catch(e){
-  const message=String((e as any)?.message||e).slice(0,250);
-  await svc.Turn14FeedRun.update(run.id,{status:'failed',error:message,checked,updated,unchanged,failed,flagged,unavailable,batches,finished_at:new Date().toISOString()});
-  return Response.json({error:message,checked,updated,unchanged,failed,flagged,batches},{status:502});
+  const error=String((e as Error)?.message||'Turn 14 sync stopped').slice(0,250);
+  await svc.Turn14FeedRun.update(run.id,{...metrics(),status:'failed',stopped_early:true,error,finished_at:new Date().toISOString()});
+  return Response.json({error,stopped:true,...metrics(),run_id:run.id},{status:502});
  }
 }

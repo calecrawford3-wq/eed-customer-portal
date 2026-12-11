@@ -11,8 +11,8 @@ export default function Turn14ApiSettings({form,set}){
  };
  const tests=[
   ['Connection / authentication',()=>base44.functions.invoke('turn14Catalog',{action:'test'})],
-  ['Sync supplier inventory',()=>base44.functions.invoke('turn14SyncLinked',{mode:'inventory'})],
-  ['Sync supplier pricing / MAP',()=>base44.functions.invoke('turn14SyncLinked',{mode:'pricing'})],
+  ['Test paginated supplier inventory',()=>base44.functions.invoke('turn14SyncLinked',{mode:'inventory'})],
+  ['Test paginated supplier pricing / MAP',()=>base44.functions.invoke('turn14SyncLinked',{mode:'pricing'})],
   ['Refresh submitted order tracking',()=>base44.functions.invoke('turn14SyncOrderTracking',{limit:60})],
   ['Prepare paid website orders',()=>base44.functions.invoke('turn14PreparePaidOrders',{})],
  ];
