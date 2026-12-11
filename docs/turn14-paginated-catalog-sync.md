@@ -1,7 +1,12 @@
-# Turn 14 sandbox catalog data
+# Turn 14 data review
 
-In Inventory → Test Data Feeds, select linked brands, or enter specific Turn 14 brand IDs. Test Catalog, Pricing, and Inventory separately. Tests use the sandbox, report requests per endpoint (including OAuth when needed), and do not write product data. Brands are resolved from the existing confirmed Item ID mapping; mismatched or missing mappings are reported, not guessed. The broad catalog filter requires a Boolean powersports_indicator of true. Item deltas keep days=1 on every page; inventory deltas keep minutes=60 on every page. Deltas are not scheduled.
+The portal is restricted to Turn 14’s sandbox. An admin can check brand pages under Inventory → Test Data Feeds. Manual checks show actual request counts and make no product changes. Workflows stage successful results in an admin-only review entity, keyed to the feed run. Live inventory, cost, MAP, website prices, and ordering are not connected to those results.
 
-Each feed stops on the first non-200 or a request/page limit. No automatic retry and no per-SKU fallback. Missing inventory or price entries are not treated as zero. Requests for an explicitly opened individual item or purchase-order review are separate from scheduled feeds. No quoting or ordering changes.
+## Cadence for Mark to review (Eastern time)
 
-Keep the schedules paused until a real sandbox data run is checked and the vendor has reviewed the intended cadence. The proposed daily checks run after 1 AM Eastern. Do not open production access or enable sandbox responses to modify supplier data on the public storefront. Local test: node --experimental-strip-types --test tests/turn14-paginated-sync.test.mjs.
+- 3:15 AM: selected/linked brand item pages, then daily pricing pages.
+- 3:30 AM: one full inventory pull for selected/linked brands, across warehouse locations.
+- 3:05 PM: catalog delta using a one-day lookback.
+- 9:30 AM, 3:30 PM, 9:30 PM: inventory delta using an eight-hour lookback, with overlap between pulls. The global delta responses are filtered to confirmed linked IDs locally.
+
+Brand and supplier item IDs are taken from confirmed mappings. Supplier and manufacturer part numbers remain distinct. Missing records do not mean zero inventory. A first non-200, invalid feed, or budget overrun stops that run; no retries or per-item fallback. A staged snapshot is reviewable only when the parent feed run succeeds. Automated schedules remain paused for review, and no order or quote endpoints are invoked. Local test: node --experimental-strip-types --test tests/turn14-paginated-sync.test.mjs.

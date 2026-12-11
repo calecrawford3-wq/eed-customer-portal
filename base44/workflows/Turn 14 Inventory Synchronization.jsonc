@@ -1,5 +1,5 @@
 {
-  "description": "Daily paginated Turn 14 inventory sandbox check by linked brand. Read-only until supplier data is reviewed.",
+  "description": "Daily paginated Turn 14 inventory sandbox check by linked brand. Stages verified data privately for review; never updates storefront values.",
   "trigger": {
     "condition": null,
     "config": {
@@ -33,13 +33,14 @@
             "function_name": "turn14SyncLinked",
             "args": {
               "mode": "inventory",
-              "triggered_by": "inventory_workflow"
+              "triggered_by": "inventory_workflow",
+              "sandbox_stage": true
             }
           },
           "then": "end",
           "x-base44": {
             "title": "Refresh supplier inventory",
-            "description": "Read-only sandbox check; page requests only"
+            "description": "Stages validated values in the sandbox review shelf"
           }
         }
       }

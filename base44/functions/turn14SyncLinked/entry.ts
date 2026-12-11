@@ -2,7 +2,7 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {turn14Request} from '../../shared/turn14.ts';
 import {staffOrAutomation} from '../../shared/staffOrAutomation.ts';
-import {feeds, validBrand, idOf, normPart, collectPages, supplierFields} from '../../shared/turn14FeedSync.ts';
+import {feeds, validBrand, idOf, normPart, collectPages, supplierFields, inventoryWindows} from '../../shared/turn14FeedSync.ts';
 
 const asRows=(r:any):any[]=>Array.isArray(r)?r:r?.items??[];
 async function readLocal(entity:any,query:any){
@@ -24,7 +24,10 @@ export default async function(req:Request){
  const delta=scope==='delta';
  const powersports=scope==='powersports';
  const dry=body.apply!==true;
+ const stage=body.sandbox_stage===true;
+ const minutes=body.delta_minutes??60;
  if(!feeds.includes(mode)||!['brands','delta','powersports'].includes(scope)||
+    (stage&&!dry)||(body.delta_minutes!==undefined&&(!delta||mode!=='inventory'||!inventoryWindows.includes(minutes)))||
     (delta&&mode==='pricing')||(powersports&&mode!=='items')||
     (body.brand_ids!==undefined&&(!Array.isArray(body.brand_ids)||body.brand_ids.length>20||body.brand_ids.some((v:any)=>typeof v!=='string'||!validBrand(v))||scope!=='brands')))
   return Response.json({error:'Invalid feed, scope or brand IDs'},{status:400});
@@ -39,13 +42,13 @@ export default async function(req:Request){
  if(active)return Response.json({error:'This feed already has a run in progress',existing_run_id:active.id},{status:409});
  const run=await svc.Turn14FeedRun.create({feed:mode,mode:'linked_parts_sync',status:'running',page:0,
    started_at:new Date(started).toISOString(),requested_by:trigger,triggered_by:trigger,test_environment:true,
-   sync_scope:scope,dry_run:dry});
- let checked=0,updated=0,unchanged=0,missing=0,failed=0,flagged=0,unavailable=0,pages=0,rows=0,eligible=0;
+   sync_scope:scope,dry_run:dry,lookback_minutes:delta?(mode==='inventory'?minutes:1440):0});
+ let checked=0,updated=0,unchanged=0,missing=0,failed=0,flagged=0,unavailable=0,pages=0,rows=0,eligible=0,staged=0,stageBatches=0;
  const requests:Record<string,number>={};
  const notes:any[]=[];const changes:any[]=[];const flaggedProducts:any[]=[];
  const flags=(p:any,reason:string,more:any={})=>{flagged++;if(flaggedProducts.length<100)flaggedProducts.push({part_id:p.id,part_number:p.part_number,name:p.name,reason,...more});};
  const note=(p:any,error:string)=>{if(notes.length<100)notes.push({sku:p.part_number,error});};
- const metrics=()=>({checked,updated,unchanged,failed,flagged,unavailable,unmatched:missing,feed_requests:Object.values(requests).reduce((a,b)=>a+b,0),
+ const metrics=()=>({staged,stage_batches:stageBatches,checked,updated,unchanged,failed,flagged,unavailable,unmatched:missing,feed_requests:Object.values(requests).reduce((a,b)=>a+b,0),
     request_counts:requests,batches:pages,page:pages,total_pages:pages,rows_received:rows,eligible_rows:eligible,flagged_products:flaggedProducts});
  try{
   const parts=(await readLocal(svc.Part,{turn14_item_id:{'$exists':true}})).filter(p=>p.turn14_item_id);
@@ -70,8 +73,8 @@ export default async function(req:Request){
   if(scope==='brands'&&!brands.size)throw Error('No mapped Turn 14 brands yet; select a brand to test');
   if(!dry&&!linked.size)throw Error('No mapped parts to update');
   const candidate=new Map<string,any>();const duplicates=new Set<string>();
-  const stats=await collectPages({feed:mode,brands:scope==='brands'?[...brands]:[],powersports,delta,
-   deadline:started+45000,maxPages:80,onPage:(p,r)=>{pages=p;rows=r;},
+  const stats=await collectPages({feed:mode,brands:scope==='brands'?[...brands]:[],powersports,delta,minutes,
+   deadline:started+45000,maxPages:delta?24:80,onPage:(p,r)=>{pages=p;rows=r;},
    request:(path)=>turn14Request(path,'GET',undefined,{strict200:true,onRequest:(route)=>{const key=route.split('?')[0].replace(/\/brand\/\d+$/,'/brand/{brand_id}');requests[key]=(requests[key]||0)+1;}}),
    accept:(row,brand)=>{
     eligible++;
@@ -83,7 +86,7 @@ export default async function(req:Request){
   });
   pages=stats.pages;rows=stats.rows;
   // Nothing is written until all supplier requests have passed and changes are validated.
-  const pending:any[]=[];
+  const pending:any[]=[];const snapshot:any[]=[];
   for(const [id, group] of linked){
    if(!candidate.has(id)){
     if(!delta&&!powersports){missing+=group.length;for(const {p} of group)note(p,'Not found in completed supplier feed; unchanged');}
@@ -98,9 +101,11 @@ export default async function(req:Request){
       const supplierSku=normPart(a.part_number);const mfr=normPart(a.mfr_part_number??a.manufacturer_part_number);
       if(String(a.brand_id??brand)!==brand || ![supplierSku,mfr].some(value=>value&&[p.part_number,p.turn14_supplier_sku,p.manufacturer_part_number,p.supplier_part_number].some(k=>normPart(k)===value)))
        throw Error('Brand and part number do not match the linked supplier item');
+      if(stage)snapshot.push({item_id:id,part_id:p.id,brand_id:brand,supplier_part_number:supplierSku,manufacturer_part_number:mfr});
       unchanged++;continue;
      }
      const fields=supplierFields(mode,entry.row);
+     if(stage)snapshot.push({item_id:id,part_id:p.id,brand_id:brand,...fields});
      const diff=Object.entries(fields).filter(([k,v])=>p[k]!==v).map(([k,v])=>({field:k,before:p[k]??null,after:v}));
      if(mode==='inventory'&&fields.turn14_available_quantity===0){unavailable++;if(Number(p.turn14_available_quantity)>0)flags(p,'supplier_out_of_stock',{previous_quantity:p.turn14_available_quantity,quantity:0});}
      if(mode==='pricing'&&fields.turn14_can_purchase===false)flags(p,'supplier_not_purchasable');
@@ -108,6 +113,18 @@ export default async function(req:Request){
      if(diff.length){pending.push({p,fields});if(changes.length<100)changes.push({sku:p.part_number,changes:diff});}
      else unchanged++;
     }catch(e){failed++;note(p,String((e as Error).message).slice(0,180));}
+   }
+  }
+  // Store only verified supplier values, in an admin-only shelf. No storefront
+  // or purchase flow reads this shelf. Only successful runs are complete snapshots.
+  if(stage&&!missing&&!failed){
+   const batchSize=100;
+   const total=Math.max(1,Math.ceil(snapshot.length/batchSize));
+   for(let batch=0;batch<total;batch++){
+    if(Date.now()-started>70000)throw Error('Time limit while staging; snapshot is incomplete');
+    const records=snapshot.slice(batch*batchSize,(batch+1)*batchSize);
+    await svc.Turn14SandboxSnapshot.create({run_id:run.id,feed:mode,scope,batch:batch+1,total_batches:total,records});
+    stageBatches++;staged+=records.length;
    }
   }
   if(!dry){

@@ -1,0 +1,51 @@
+{
+  "description": "Stage paginated Turn 14 inventory changes into private sandbox review records only.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "30 9,15,21 * * *",
+      "one_time_date": null,
+      "timezone": "America/New_York",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "name": "Turn 14 Inventory Delta",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "turn14_inventory_delta",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "stage_delta": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14SyncLinked",
+            "args": {
+              "mode": "inventory",
+              "scope": "delta",
+              "triggered_by": "inventory_delta_workflow",
+              "sandbox_stage": true,
+              "delta_minutes": 480
+            }
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Stage changed inventory",
+            "description": "Read pages; save to private review shelf only"
+          }
+        }
+      }
+    ]
+  }
+}

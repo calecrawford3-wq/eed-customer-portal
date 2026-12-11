@@ -1,0 +1,101 @@
+{
+  "name": "Turn14SandboxSnapshot",
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string"
+    },
+    "feed": {
+      "type": "string",
+      "enum": [
+        "items",
+        "pricing",
+        "inventory"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "brands",
+        "delta",
+        "powersports"
+      ]
+    },
+    "batch": {
+      "type": "number"
+    },
+    "total_batches": {
+      "type": "number"
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "part_id": {
+            "type": "string"
+          },
+          "brand_id": {
+            "type": "string"
+          },
+          "supplier_part_number": {
+            "type": "string"
+          },
+          "manufacturer_part_number": {
+            "type": "string"
+          },
+          "turn14_purchase_cost": {
+            "type": "number"
+          },
+          "turn14_map_price": {
+            "type": "number"
+          },
+          "turn14_can_purchase": {
+            "type": "boolean"
+          },
+          "turn14_available_quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "item_id",
+          "part_id",
+          "brand_id"
+        ]
+      }
+    }
+  },
+  "required": [
+    "run_id",
+    "feed",
+    "scope",
+    "batch",
+    "total_batches",
+    "records"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

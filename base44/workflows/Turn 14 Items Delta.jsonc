@@ -1,0 +1,50 @@
+{
+  "description": "Stage paginated Turn 14 items changes into private sandbox review records only.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "05 15 * * *",
+      "one_time_date": null,
+      "timezone": "America/New_York",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "name": "Turn 14 Items Delta",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "turn14_items_delta",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "stage_delta": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14SyncLinked",
+            "args": {
+              "mode": "items",
+              "scope": "delta",
+              "triggered_by": "items_delta_workflow",
+              "sandbox_stage": true
+            }
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Stage changed items",
+            "description": "Read pages; save to private review shelf only"
+          }
+        }
+      }
+    ]
+  }
+}

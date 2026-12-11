@@ -57,3 +57,10 @@ test('strict client counts auth and page calls, never follows redirect, aborts o
   assert.deepEqual(seen,['/v1/token','/v1/items/brand/83?page=1']);
  }finally{globalThis.fetch=originalFetch;globalThis.Deno=deno;}
 });
+
+test('inventory delta uses the same overlap window on every page',async()=>{
+ const paths=[];
+ await collectPages({feed:'inventory',delta:true,minutes:480,request:async p=>{paths.push(p);return {meta:{total_pages:2},data:[]};},accept:()=>{}});
+ assert.deepEqual(paths,['/v1/inventory/updates?page=1&minutes=480','/v1/inventory/updates?page=2&minutes=480']);
+ assert.throws(()=>feedPath('inventory',1,'',true,90));
+});
