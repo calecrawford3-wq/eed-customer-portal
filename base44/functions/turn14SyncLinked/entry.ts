@@ -75,7 +75,7 @@ export default async function(req:Request){
   const candidate=new Map<string,any>();const duplicates=new Set<string>();
   const stats=await collectPages({feed:mode,brands:scope==='brands'?[...brands]:[],powersports,delta,minutes,
    deadline:started+45000,maxPages:delta?24:80,onPage:(p,r)=>{pages=p;rows=r;},
-   request:(path)=>turn14Request(path,'GET',undefined,{strict200:true,onRequest:(route)=>{const key=route.split('?')[0].replace(/\/brand\/\d+$/,'/brand/{brand_id}');requests[key]=(requests[key]||0)+1;}}),
+   request:(path)=>turn14Request(path,'GET',undefined,{strict200:true,timeoutMs:delta?18000:8000,onRequest:(route)=>{const key=route.split('?')[0].replace(/\/brand\/\d+$/,'/brand/{brand_id}');requests[key]=(requests[key]||0)+1;}}),
    accept:(row,brand)=>{
     eligible++;
     const id=idOf(row);const matches=linked.get(id);

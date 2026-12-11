@@ -1,12 +1,12 @@
 {
-  "description": "Stage paginated Turn 14 inventory changes into private sandbox review records only.",
+  "description": "Proposed hourly paginated inventory delta, private sandbox staging only. Keep paused while cadence is reviewed.",
   "trigger": {
     "condition": null,
     "config": {
       "trigger_type": "scheduled",
       "events": [],
       "schedule_mode": "recurring",
-      "cron_expression": "30 9,15,21 * * *",
+      "cron_expression": "35 4-23,0-2 * * *",
       "one_time_date": null,
       "timezone": "America/New_York",
       "interval_value": null,
@@ -36,7 +36,7 @@
               "scope": "delta",
               "triggered_by": "inventory_delta_workflow",
               "sandbox_stage": true,
-              "delta_minutes": 480
+              "delta_minutes": 60
             }
           },
           "then": "end",

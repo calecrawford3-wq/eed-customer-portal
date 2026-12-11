@@ -1,10 +1,10 @@
 // Turn 14 account currently has TEST-only permission. Do not use production until approved.
 const ROOT='https://apitest.turn14.com';
 let cachedToken=''; let tokenExpires=0;
-export async function turn14Request(path:string, method:"GET"|"POST"="GET", payload?:any, options?:{strict200?:boolean; onRequest?:(path:string)=>void}){
+export async function turn14Request(path:string, method:"GET"|"POST"="GET", payload?:any, options?:{strict200?:boolean; timeoutMs?:number; onRequest?:(path:string)=>void}){
  const http=async (route:string,init:RequestInit)=>{
   options?.onRequest?.(route);
-  const extra=options?.strict200?{signal:AbortSignal.timeout(8000),redirect:'manual' as const}:{};
+  const extra=options?.strict200?{signal:AbortSignal.timeout(options.timeoutMs??8000),redirect:'manual' as const}:{};
   const result=await fetch(ROOT+route,{...init,...extra});
   if(options?.strict200&&result.status!==200){
    if(result.status===401){cachedToken='';tokenExpires=0;}

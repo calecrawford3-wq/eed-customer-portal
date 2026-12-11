@@ -26,7 +26,7 @@ export async function collectPages({feed,brands=[],powersports=false,delta=false
    if(!Number.isSafeInteger(total)||total<0||total>100000||(total===0&&(page!==1||payload.data.length))||(total>0&&page>total))
     throw Error('Turn 14 returned invalid pagination metadata');
    pages++; rows+=payload.data.length;onPage?.(pages,rows);
-   if(pages+Math.max(0,total-page)>maxPages)throw Error('This supplier feed exceeds the page budget; no data staged');
+   if(pages+Math.max(0,total-page)>maxPages)throw Error('Turn 14 reports '+total+' pages for this feed, above this run’s '+maxPages+'-page budget; no data staged');
    for(const row of payload.data){
     if(powersports&&row?.attributes?.powersports_indicator!==true)continue;
     accept(row,brand);
