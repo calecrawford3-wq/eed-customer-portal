@@ -1,3 +1,4 @@
+// The sandbox transport rejects redirects by treating them as non-200 responses.
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {turn14Request} from '../../shared/turn14.ts';
 import {staffOrAutomation} from '../../shared/staffOrAutomation.ts';
