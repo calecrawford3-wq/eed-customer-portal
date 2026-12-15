@@ -2,6 +2,8 @@ const site = 'https://eliteenginedevelopment.com';
 const pilot = new Map([
   ['6b217893b379f08e0c64ace0', '3737'],
   ['6b217045e6660ac02be25fd2', '14-99-300'],
+  ['6afbb543592063a567c0ea15', '14-203H'],
+  ['6afdd92965504079a1de1149', '14-418'],
 ]);
 export const candidateIds = [...pilot.keys()];
 const lower48 = 'AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
@@ -31,6 +33,7 @@ export function shoppingXml(rows: any[], purchasable: (part:any)=>boolean) {
       id:sku, title:name, description, link:site+'/site/store/product/'+id+'/index.html', image_link:image,
       availability:purchasable(part) ? 'in_stock' : 'out_of_stock', price:price.toFixed(2)+' USD',
       brand, mpn:sku, condition:'new',
+      ...(sku === '3737' ? {gtin:'856428037377'} : {}),
       shipping_label:'supplier_ground', shipping_weight:w+' oz', shipping_length:l+' in', shipping_width:b+' in', shipping_height:h+' in',
       excluded_destination:'Shopping_ads',
     };
