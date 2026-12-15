@@ -19,7 +19,7 @@ const cases=[
  [{...base,evidence:{...evidence,verifiedThrough:'2025-01-01'}},null,'stale evidence'],
  [{...base,evidence:{...evidence,landedUnitCostCents:26000}},null,'loss making'],
 ];
-for(const [x,want,label] of cases)eq(decide(x,now).amountCents,want,label);
+for(const [x,want,label] of cases)eq(decide(x,now).amountCents,want,String(label));
 const q={lines:[{type:'part',totalCents:25000}]}, settings={taxRatePercent:5,freeThresholdCents:20000,flatShippingCents:1500};
 eq(settleWebsiteCart(q,'ship','AK',settings).shippingCents,0,'legacy unchanged behind disabled gate');
 eq(settleWebsiteCart(q,'ship','AK',{...settings,protectedGroundEnabled:true},evidence).shippingQuoteRequired,true,'live gate manual');
