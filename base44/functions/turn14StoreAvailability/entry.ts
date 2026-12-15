@@ -33,7 +33,7 @@ export default async function(req:Request){
  try{
   const products=(await localRows(svc.Part,{website_published:true})).filter(p=>trackedItem(p)&&p.status!=='discontinued');
   const previous=list(await svc.Turn14StoreStockCheck.filter({status:'success'},'-finished_at',1))[0];
-  const render=(run:any, extra={})=>{
+  const render=(run:any, extra={}, status=200)=>{
    const checkedAt=run?.finished_at||null;
    const age=now-readTime(checkedAt);
    const fresh=age>=-60000&&age<hours(30);
@@ -47,7 +47,7 @@ export default async function(req:Request){
      supplierQuantity:match&&Number.isSafeInteger(found.quantity)&&found.quantity>=0?found.quantity:null,
      canPurchase:match&&typeof found.canPurchase==='boolean'?found.canPurchase:null};
    }).sort((a,b)=>a.name.localeCompare(b.name));
-   return reply({parts,checkedAt,fresh,requests:run?.feed_requests??null,...extra});
+   return reply({parts,checkedAt,fresh,requests:run?.feed_requests??null,...extra},status);
   };
   if(action==='read')return render(previous);
   if(previous&&now-readTime(previous.finished_at)<hours(18))return render(previous,{cached:true});
@@ -119,7 +119,7 @@ export default async function(req:Request){
   }catch(e){
    const error=phase+': '+String((e as Error)?.message??'Supplier check failed').slice(0,135);
    await svc.Turn14StoreStockCheck.update(run.id,{status:'failed',finished_at:new Date().toISOString(),error,feed_requests:requests}).catch(()=>{});
-   return render(previous,{error});
+   return render(previous,{error},502);
   }
  }catch{return reply({error:'Could not read the Turn 14 availability view'},503);}
 }
