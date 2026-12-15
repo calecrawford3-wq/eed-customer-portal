@@ -40,7 +40,8 @@ export default async function(req:Request){
   const p=await read('/v1/brands');
   return send({mode,production:true,brandCount:rows(p).length,brands:rows(p).filter((x:any)=>allowBrand.test(String(x.attributes?.name??''))).map((x:any)=>({id:String(x.id),name:clean(x.attributes.name)}))});
  }
- if(mode==='match'?!requested.length:!ids.length)throw Error('Missing filters');
+ const maxProducts=mode==='match'&&brand==='526'&&body.maximaLines===true;
+ if(mode==='match'?(!requested.length&&!maxProducts):!ids.length)throw Error('Missing filters');
  let total=1,found:any[]=[];
  for(let p=1;p<=total;p++){
   if(p>28)throw Error('Page cap reached'); 
@@ -50,15 +51,15 @@ export default async function(req:Request){
   pages++;received+=rows(data).length;
   for(const x of rows(data)){
    const t=x.attributes??{}, id=String(x.id), mpn=norm(t.mfr_part_number??t.manufacturer_part_number), sku=norm(t.part_number);
-   if(mode==='match'){if(!requested.includes(mpn)&&!requested.includes(sku))continue;
+   if(mode==='match'){const label=String(t.product_name??'')+' '+String(t.part_description??'');const maxima=maxProducts&&/pro\s*plus|fab[ -]*1|(^|\W)sc[ -]*1(\W|$)|break[ -]+in/i.test(label)&&!/(bundle|oil change kit|maintenance kit)/i.test(label);if(!requested.includes(mpn)&&!requested.includes(sku)&&!maxima)continue;
     const thumb=String(t.thumbnail??'');
-    found.push({id,mpn,sku,brandId:String(t.brand_id??brand),active:t.active??null,name:clean(t.product_name??t.part_description??t.name),detail:clean(t.part_description,210),thumbnail:/^https:\/\//i.test(thumb)?thumb.slice(0,600):'',dataFields:Object.keys(t).filter(k=>/asset|image|data|photo|upc|fit|haz|weight|pack|qty|dimension|thumbnail/i.test(k)),units:t.units_per_package??t.selling_quantity??null,gtin:clean(t.gtin??t.upc,20),powersports:t.powersports_indicator??null});
+    found.push({id,mpn,sku,brandId:String(t.brand_id??brand),active:t.active??null,name:clean(t.product_name??t.part_description??t.name),detail:clean(t.part_description,210),thumbnail:/^https:\/\//i.test(thumb)?thumb.slice(0,600):'',dataFields:Object.keys(t),dimensions:t.dimensions??null,units:t.units_per_package??t.selling_quantity??t.case_lot_quantity??t.quantity_per_package??null,gtin:clean(t.gtin??t.upc,20),powersports:t.powersports_indicator??null});
    }else if(ids.includes(id)){
     if(mode==='pricing')found.push({id,cost:t.purchase_cost,hasMAP:t.has_map,canPurchase:t.can_purchase,prices:t.pricelists?.map((z:any)=>({name:clean(z.name),price:z.price})),core:t.core_charge??null});
     else found.push({id,stock:t.inventory??{},eta:t.eta??null});
    }
   }
  }
- return send({mode,production:true,brand,pages,received,found:found.slice(0,25),foundTotal:found.length});
+ return send({mode,production:true,brand,pages,received,found:found.slice(0,48),foundTotal:found.length});
  }catch(e){return send({mode,brand,phase,pages,received,error:clean((e as Error).message)});}
 }
