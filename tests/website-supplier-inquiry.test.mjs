@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {websiteQuoteOnly} from '../base44/shared/websiteQuoteOnly.ts';
+import {websiteQuoteOnly} from '../base44/functions/getPublicStoreCatalog/websiteQuoteOnly.ts';
 import {storeProductInquiryHref,storeProductInquiryPrefill} from '../src/lib/storeProductInquiry.js';
 
 const candidate={website_published:true,website_quote_only:true,turn14_item_id:'078595',quantity_on_hand:0,website_inventory_policy:'tracked'};
