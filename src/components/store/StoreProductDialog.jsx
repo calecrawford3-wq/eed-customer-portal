@@ -16,7 +16,7 @@ export default function StoreProductDialog({product,onClose,onAdd,initialPersona
    <div className="grid sm:grid-cols-2 gap-6">
     <div>
      <div className="aspect-square bg-[#22252a] flex items-center justify-center overflow-hidden border border-white/10">
-      {photos[active]?<img src={photos[active]} alt={product.name} className="w-full h-full object-contain"/>:<Package size={60} className="text-zinc-600"/>}
+      {photos[active]?<img src={photos[active]} alt={product.name} className="block w-auto h-auto max-w-full max-h-full object-contain"/>:<Package size={60} className="text-zinc-600"/>}
      </div>
      {photos.length>1&&<div className="flex gap-2 mt-3 flex-wrap">{photos.map((url,i)=><button key={url} type="button" onClick={()=>setActive(i)} aria-label={'Photo '+(i+1)} className={i===active?'w-16 h-16 border border-red-500 overflow-hidden':'w-16 h-16 border border-white/15 overflow-hidden'}><img src={url} alt="" className="w-full h-full object-cover"/></button>)}</div>}
     </div>
