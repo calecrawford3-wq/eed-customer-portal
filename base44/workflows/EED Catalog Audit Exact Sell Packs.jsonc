@@ -1,0 +1,192 @@
+{
+  "name": "EED Catalog Audit Exact Sell Packs",
+  "description": "Temporary read-only Turn 14 product sourcing validation.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2027-01-15T12:00:00Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "eed_catalog_sell_packs",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "check0": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "526",
+              "skus": [
+                "30-23901",
+                "78904",
+                "61920",
+                "30-01901",
+                "30-19901",
+                "30-02901",
+                "78920",
+                "30-199128",
+                "30-039128",
+                "30-019128",
+                "30-02505",
+                "30-01505",
+                "30-029128",
+                "30-03505",
+                "30-03901",
+                "30-19505",
+                "39-10901",
+                "39-109128"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "check1"
+        }
+      },
+      {
+        "check1": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "pricing",
+              "brand": "526",
+              "ids": [
+                "1085364",
+                "618866",
+                "618903",
+                "618912",
+                "618951",
+                "618961",
+                "618975",
+                "618985",
+                "618986",
+                "618988",
+                "619012",
+                "652585",
+                "652588",
+                "652591",
+                "652592",
+                "652595",
+                "747294",
+                "747295"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "check2"
+        }
+      },
+      {
+        "check2": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "inventory",
+              "brand": "526",
+              "ids": [
+                "1085364",
+                "618866",
+                "618903",
+                "618912",
+                "618951",
+                "618961",
+                "618975",
+                "618985",
+                "618986",
+                "618988",
+                "619012",
+                "652585",
+                "652588",
+                "652591",
+                "652592",
+                "652595",
+                "747294",
+                "747295"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "check3"
+        }
+      },
+      {
+        "check3": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "pricing",
+              "brand": "562",
+              "ids": [
+                "710833",
+                "710557",
+                "711458",
+                "711136"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "check4"
+        }
+      },
+      {
+        "check4": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "inventory",
+              "brand": "562",
+              "ids": [
+                "710833",
+                "710557",
+                "711458",
+                "711136"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "check5"
+        }
+      },
+      {
+        "check5": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "562",
+              "skus": [
+                "21-328",
+                "14-99-300",
+                "99-300"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
