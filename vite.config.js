@@ -1,6 +1,21 @@
 import base44 from "@base44/vite-plugin"
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { writeStoreBootstrapPages } from './scripts/generate-store-search-pages.mjs'
+
+function publicStoreBootstrap(){
+  let directory;
+  return {
+    name:'elite-public-store-bootstrap',apply:'build',enforce:'post',
+    configResolved(config){directory=resolve(config.root,config.build.outDir)},
+    closeBundle(){
+      const catalog=JSON.parse(readFileSync(new URL('./scripts/store-search-catalog.json',import.meta.url),'utf8'))
+      writeStoreBootstrapPages(directory,catalog)
+    }
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,5 +30,6 @@ export default defineConfig({
       visualEditAgent: true
     }),
     react(),
+    publicStoreBootstrap(),
   ]
 });

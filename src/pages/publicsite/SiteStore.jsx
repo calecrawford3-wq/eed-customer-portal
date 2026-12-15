@@ -5,6 +5,7 @@ import {base44Public} from '@/api/base44Client';
 import {useCart} from './CartContext';
 import StoreProductDialog from '@/components/store/StoreProductDialog';
 import StoreCategoryCards from '@/components/store/StoreCategoryCards';
+import {collections,partsGuideHref} from '@/lib/storeSearchCollections';
 import {storeCatalogCards,storePartHref} from '@/lib/storeProductFamilies';
 const title=s=>String(s||'other').replace(/_/g,' ').replace(/\b\w/g,x=>x.toUpperCase());
 export default function SiteStore(){
@@ -17,10 +18,14 @@ export default function SiteStore(){
  const groupedCategories=useMemo(()=>categoryList.map(c=>({...c,count:storeCatalogCards(products,c.key).length})),[products,categoryList]);
  return <main className="max-w-7xl mx-auto px-6 lg:px-10 py-24 min-h-[70vh]">
   <p className="text-red-500 uppercase tracking-[.3em] text-xs font-bold">Elite parts &amp; equipment</p>
-  <h1 className="text-6xl md:text-8xl font-black tracking-[-.07em] uppercase mt-5">THE STORE.</h1>
+  <h1 className="text-6xl md:text-8xl font-black tracking-[-.07em] uppercase mt-5">Micro Sprint Parts</h1>
   <p className="text-zinc-400 text-lg max-w-2xl mt-8">Shop 600cc micro sprint racing engine parts, FuelTech engine management equipment, Elite FDS fuel delivery components, motorsport wiring harnesses and performance accessories for Suzuki GSX-R600 and Yamaha R6 race engines. Browse current inventory, specifications and available options.</p>
+  <nav aria-label="Shop by system" className="mt-7 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+   {collections.map(c=><a key={c.slug} href={c.href} className="border border-white/20 px-3 py-3 text-sm font-semibold hover:border-red-400 hover:text-red-400">{c.label}</a>)}
+   <a href={partsGuideHref} className="border border-white/20 px-3 py-3 text-sm font-semibold hover:border-red-400 hover:text-red-400">All parts guides</a>
+  </nav>
   <nav aria-label="Shop and engine resources" className="flex flex-wrap gap-x-6 gap-y-3 mt-6 text-sm"><Link to="/site/injection" className="underline text-red-400">Elite FDS fuel injection</Link><Link to="/site/services/micro-sprint-fuel-injection-methanol" className="underline text-red-400">Methanol fuel systems</Link><Link to="/site/engines" className="underline text-red-400">600cc racing engines</Link><Link to="/site/resources" className="underline text-red-400">Technical resources</Link></nav>
-  <div className="mt-8 border-l-2 border-red-600 pl-5 text-zinc-400 text-sm">{checkoutEnabled?'Secure card checkout is live. Parts ship from our Oklahoma shop or can be picked up locally.':'Online checkout is opening soon. Browse the catalog and contact Elite to order today.'}</div>
+  <div className="mt-8 border-l-2 border-red-600 pl-5 text-zinc-400 text-sm">{checkoutEnabled?'Secure card checkout is live. Shipping and pickup options vary by item.':'Online checkout is opening soon. Browse the catalog and contact Elite to order today.'}</div>
   <div className="mt-14 flex flex-col sm:flex-row gap-3">
    <label className="flex flex-1 items-center gap-3 border border-white/20 bg-[#191b1e] px-4 py-3"><Search size={18} className="text-zinc-500"/><input className="w-full bg-transparent outline-none text-sm placeholder:text-zinc-500" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search parts or part numbers" aria-label="Search products"/></label>
   </div>
