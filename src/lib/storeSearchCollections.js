@@ -54,10 +54,11 @@ export const collections=[
    {label:'Filter oil and SC1',skus:['T14-61920','T14-78904','T14-78920'],note:'FAB-1 foam filter oil and SC1 high-gloss coating are different maintenance products. Both are sold in the specified case size.'}],
   guide:[['Break-in oil is a separate choice','Do not pick a break-in oil solely because its viscosity matches your regular race oil. Follow the instructions for your fresh or rebuilt engine.'],['Read the case count before buying','The package label names both the container size and the number in the case. A case with four gallon jugs is not a one-gallon listing.']],
   links:[['Micro sprint service parts',page('micro-sprint-service-parts')],['Elite technical resources','/site/resources']]},
- {slug:'micro-sprint-service-parts',label:'Service parts & Elite gear',title:'Micro Sprint Service Parts & Elite Gear | Exhaust Gaskets & Intake Covers',heading:'Micro Sprint Service Parts & Elite Gear',
+ {slug:'micro-sprint-service-parts',label:'Service parts & Elite gear',title:'Micro Sprint Service Parts & Elite Gear | Engine Cover Gaskets & Service Parts',heading:'Micro Sprint Service Parts & Elite Gear',
   description:'Find Elite micro sprint shop and service items, including OEM exhaust gasket 14181-46E10, intake boot covers and Powered by Elite apparel.',
   intro:'Shop the small parts and accessories that help finish a build, prepare for the track, or cover parts between events. Start with the exact OEM part number and the listed options.',
   groups:[
+   {label:'Cometic engine cover gasket kits',skus:['C8742','C8720'],note:'Match the engine first: C8742 for Suzuki GSX-R600 and C8720 for 2006–2020 Yamaha YZF-R6. These are cover gaskets, not full rebuild kits.'},
    {label:'Exhaust gasket and intake boot cover',skus:['14181-46E10','EED-1101'],note:'Match the exhaust gasket by part number. Check your intake boot dimensions and personalization options on the cover listing.'},
    {label:'Powered By Elite apparel',skus:['EED-PBE-SLT'],note:'Choose the fit, size or other available options on the item page.'}],
   guide:[['Choose by part number, not engine size alone','Two 600cc engines may use different gaskets or intake parts. Confirm the exact number, dimensions, or your engine generation before ordering.']],
