@@ -55,7 +55,7 @@ export function writeStoreBootstrapPages(outDir,list){
    // This server-rendered lead-in is replaced by the same interactive React route on load.
    const before=template.replace(/<title>[^<]*<\/title>/i,'').replace(/<meta\s+(?:name="description"|property="og:(?:type|site_name|title|description|url)")\s+content="[^"]*"\s*\/?>/gi,'').replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,'');
    if(!before.includes('<div id="root"></div>'))throw Error('Missing app bootstrap root');
-   const html=before.replace('</head>',head(title,desc,path,null)+'<link rel="stylesheet" href="'+style+'"></head>').replace('<div id="root"></div>','<div id="root"><main class="wrap">'+body+'</main></div>');
+   const html=before.replace('</head>',head(title,desc,path,null)+'<style>.eed-crawl-preview{max-width:71rem;margin:auto;padding:3rem 1.5rem;color:#fff;font:1rem/1.6 system-ui,sans-serif}.eed-crawl-preview h1{font-size:clamp(2rem,5vw,4rem);line-height:1.1}.eed-crawl-preview a{color:#ff8c87;text-decoration:underline;margin-right:.8rem}.eed-crawl-preview img{object-fit:contain;max-width:100%;height:auto}</style></head>').replace('<div id="root"></div>','<div id="root"><main class="eed-crawl-preview">'+body+'</main></div>');
    const file=resolve(outDir,path.slice(1),'index.html');
    mkdirSync(dirname(file),{recursive:true});writeFileSync(file,html);
  }
