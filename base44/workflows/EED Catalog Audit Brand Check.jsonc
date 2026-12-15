@@ -1,0 +1,44 @@
+{
+  "name": "EED Catalog Audit Brand Check",
+  "description": "Temporary read-only Turn 14 product sourcing validation.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2027-01-15T12:00:00Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "eed_catalog_brand_audit",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "read": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "brands",
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
