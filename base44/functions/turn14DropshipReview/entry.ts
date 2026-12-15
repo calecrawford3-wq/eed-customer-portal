@@ -1,5 +1,6 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {turn14Request} from '../../shared/turn14.ts';
+import {turn14RegulatoryFields} from '../../shared/turn14Regulatory.ts';
 import {ensureTurn14WebsitePO} from '../../shared/turn14WebsitePO.ts';
 import {turn14Availability} from '../../shared/turn14Availability.ts';
 import {classifyTurn14SubmissionError} from '../../shared/turn14SubmissionSafety.ts';
@@ -61,11 +62,13 @@ export default async function(req:Request){
   const selections=Array.isArray(body.shipping_quote_ids)?body.shipping_quote_ids.map(String):[];
   if(selections.length!==shipments.length)return Response.json({error:'Select shipping for every shipment'},{status:409});
   const shipping=shipments.map((shipment,i)=>{const option=shipment.shipping.find(x=>String(x.shipping_quote_id)===selections[i]);if(!option)throw Error('Invalid shipping selection');return {shipping_id:Number(option.shipping_quote_id),saturday_delivery:false,signature_required:false};});
-  if(body.acknowledge_regulatory!==true)return Response.json({error:'Review and acknowledge regulatory notices'},{status:409});
+  let regulatory:ReturnType<typeof turn14RegulatoryFields>;
+  try{regulatory=turn14RegulatoryFields({quoteId:order.turn14_quote_id,state,acknowledged:body.acknowledge_regulatory,reviewedQuoteId:body.regulatory_quote_id});}
+  catch(e){return Response.json({error:String((e as Error).message)},{status:409});}
   // This integration is locked to the Turn 14 test hostname; never send a production order.
   let response:any;
   try{
-   response=await turn14Request('/v1/order/from_quote','POST',{data:{environment:'testing',quote_id:Number(order.turn14_quote_id),po_number:order.order_number,acknowledge_prop_65:true,acknowledge_epa:true,acknowledge_carb:true,shipping}});
+   response=await turn14Request('/v1/order/from_quote','POST',{data:{environment:'testing',quote_id:Number(order.turn14_quote_id),po_number:order.order_number,...regulatory,shipping}});
   }catch(e){
    const message=String(e instanceof Error?e.message:e);
    const classification=classifyTurn14SubmissionError(message);
