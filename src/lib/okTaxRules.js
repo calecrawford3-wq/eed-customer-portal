@@ -55,6 +55,7 @@ export const STS_FORM_LINES = [
 
 // --- Transaction Classifications ---
 export const TAX_CLASSIFICATIONS = [
+  { value: "oklahoma_delivery", label: "Oklahoma Delivery", desc: "Customer receives the shipment in Oklahoma" },
   { value: "oklahoma_pickup", label: "Oklahoma Pickup", desc: "Customer pickup in Oklahoma" },
   { value: "out_of_state", label: "Out-of-State Shipping", desc: "Shipped out of state" },
   { value: "customer_owned_rebuild", label: "Customer-Owned Engine Rebuild", desc: "Rebuild of customer's engine" },

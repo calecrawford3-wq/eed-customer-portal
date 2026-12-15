@@ -8,10 +8,9 @@ export default async function(req:Request){
  try{
   const body=await req.json().catch(()=>({}));
   const svc=createClientFromRequest(req).asServiceRole;
-  const quoted=await quoteWebsiteCart(svc,body?.items);
+  const [quoted,settings]=await Promise.all([quoteWebsiteCart(svc,body?.items),websiteStoreSettings(svc)]);
   if(quoted.error)return fail(quoted.error,quoted.status);
   const quote:any=quoted.quote;
-  const settings=await websiteStoreSettings(svc);
-  return Response.json({...quote,taxRatePercent:settings.taxRatePercent,protectedShipping:settings.protectedGroundEnabled,flatShippingCents:settings.protectedGroundEnabled?null:settings.flatShippingCents,freeShippingThresholdCents:settings.protectedGroundEnabled?PROTECTED_GROUND_THRESHOLD_CENTS:settings.freeThresholdCents,checkoutEnabled:settings.checkoutEnabled},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({...quote,taxRatePercent:settings.adaptiveTaxEnabled?null:settings.taxRatePercent,addressBasedTax:settings.adaptiveTaxEnabled,protectedShipping:settings.protectedGroundEnabled,flatShippingCents:settings.protectedGroundEnabled?null:settings.flatShippingCents,freeShippingThresholdCents:settings.protectedGroundEnabled?PROTECTED_GROUND_THRESHOLD_CENTS:settings.freeThresholdCents,checkoutEnabled:settings.checkoutEnabled},{headers:{'Cache-Control':'no-store'}});
  }catch{return fail('Unable to verify cart pricing',503)}
 }

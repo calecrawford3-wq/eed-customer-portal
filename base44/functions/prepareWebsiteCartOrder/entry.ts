@@ -1,6 +1,7 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {checkoutSupplierQuote} from '../../shared/websiteSupplierCheckoutLive.ts';
+import {resolveWebsiteDestinationTax} from '../../shared/websiteDestinationTax.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
 import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const fail=(error:string,status=400)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -11,30 +12,34 @@ export default async function(req:Request){
  try{
   const body=await req.json().catch(()=>({}));
   const sdk=createClientFromRequest(req),svc=sdk.asServiceRole;
-  const shopper=body?.checkoutMode==='account'?await sdk.auth.me().catch(()=>null):null;
-  const settings=await websiteStoreSettings(svc);
-  if(!settings.checkoutEnabled)return fail('Online checkout is not open yet',403);
   const buyer=body?.buyer||{},shipping=body?.shipping||{};
   const name=clean(buyer.name,120),email=clean(buyer.email,254).toLowerCase(),phone=clean(buyer.phone,40);
   if(name.length<3||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.length<7)return fail('Valid buyer contact information is required');
   if(!['ship','pickup'].includes(shipping.method))return fail('Select shipping or pickup');
   const address=shipping.address||{};
-  const safeAddress={line1:clean(address.line1,160),line2:clean(address.line2,160),city:clean(address.city,100),state:clean(address.state,60),postal_code:clean(address.postal_code,20),country:clean(address.country,2).toUpperCase()||'US'};
+  const safeAddress={line1:clean(address.line1,160),line2:clean(address.line2,160),city:clean(address.city,100),state:clean(address.state,60).toUpperCase(),postal_code:clean(address.postal_code,20),country:clean(address.country,2).toUpperCase()||'US'};
   if(shipping.method==='ship'&&(!safeAddress.line1||!safeAddress.city||!safeAddress.state||!safeAddress.postal_code||safeAddress.country!=='US'))return fail('A complete US shipping address is required');
   if(shipping.method==='ship'&&!/^\d{5}(?:-\d{4})?$/.test(safeAddress.postal_code))return fail('Enter a valid US ZIP code');
   if(shipping.method==='ship'&&!/^[A-Za-z]{2}$/.test(safeAddress.state))return fail('Enter a two-letter state abbreviation');
 
-  // Light abuse control: one email cannot flood the shop with open draft orders.
-  const recent=await svc.entities.WebsiteCartOrder.filter({buyer_email:email,status:'draft'},{sort:'-created_date',limit:10});
+  const settingsRequest=websiteStoreSettings(svc);
+  const [settings,shopper,recent,quoted,taxResult]=await Promise.all([
+    settingsRequest,
+    body?.checkoutMode==='account'?sdk.auth.me().catch(()=>null):null,
+    svc.entities.WebsiteCartOrder.filter({buyer_email:email,status:'draft'},'-created_date',10),
+    quoteWebsiteCart(svc,body?.items),
+    settingsRequest.then(s=>s.adaptiveTaxEnabled&&s.checkoutEnabled?resolveWebsiteDestinationTax({method:shipping.method,address:safeAddress,pickupAddress:s.pickupTaxAddress,hasParts:Array.isArray(body?.items)&&body.items.some((item:any)=>item?.type==='part')}):null),
+  ]);
+  if(!settings.checkoutEnabled)return fail('Online checkout is not open yet',403);
   if((recent?.items||recent||[]).length>=8)return fail('Too many open checkouts for this email. Finish or discard a cart first.',429);
-
-  const quoted=await quoteWebsiteCart(svc,body?.items);
   if(quoted.error)return fail('Cart prices or availability changed; please review your cart',409);
   const quote:any=quoted.quote;
   if(!quote.lines?.length)return fail('Your cart is empty',400);
   if(shipping.method==='ship'&&quote.missingShippingItems?.length)return fail('These parts need a freight quote. Contact Elite for shipping on: '+quote.missingShippingItems.join(', '),409);
 
   const destinationState=shipping.method==='pickup'?'OK':safeAddress.state.trim().toUpperCase();
+  if(taxResult&&'error' in taxResult)return fail(taxResult.error,taxResult.status);
+  const taxDecision=taxResult?.tax??null;
   const ref='EC-'+crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
   let supplierEvidence:any=null;
   if(quote.shipsOnly){
@@ -43,7 +48,8 @@ export default async function(req:Request){
    if(result.error)return fail(result.error,result.status);
    supplierEvidence=result.evidence;
   }
-  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null);
+  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision);
+  if(settled.taxLookupRequired)return fail('Verify the delivery address before paying.',409);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(!Number.isSafeInteger(settled.totalCents)||settled.totalCents<=0)return fail('Unable to price this order',409);
 
@@ -63,6 +69,7 @@ export default async function(req:Request){
     remaining_engine_cents:quote.remainingEngineCents,
     shipping_cents:settled.shippingCents,
     tax_cents:settled.taxCents,
+    ...(taxDecision?{website_tax_decision:taxDecision}:{}),
     fee_cents:0,
     total_charge_cents:settled.totalCents,
     pricing_verified_at:new Date().toISOString(),

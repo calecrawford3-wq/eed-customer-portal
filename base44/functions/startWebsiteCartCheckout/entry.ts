@@ -2,6 +2,7 @@ import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {matchingSupplierEvidence} from '../../shared/websiteSupplierCheckoutLive.ts';
+import {resolveWebsiteDestinationTax} from '../../shared/websiteDestinationTax.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
 import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const rows=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
@@ -17,9 +18,9 @@ export default async function(req:Request){
   if(typeof orderReference!=='string'||!/^EC-[A-F0-9]{12}$/.test(orderReference))return fail('Invalid order reference');
   if(typeof checkoutToken!=='string'||!/^[a-f0-9]{48}$/.test(checkoutToken))return fail('Invalid checkout authorization');
   const svc=createClientFromRequest(req).asServiceRole;
-  const settings=await websiteStoreSettings(svc);
+  const [settings,orderRows]=await Promise.all([websiteStoreSettings(svc),svc.entities.WebsiteCartOrder.filter({order_reference:orderReference})]);
   if(!settings.checkoutEnabled)return fail('Online checkout is not open yet',403);
-  const order=rows(await svc.entities.WebsiteCartOrder.filter({order_reference:orderReference}))[0];
+  const order=rows(orderRows)[0];
   if(!order?.checkout_token_hash)return fail('Order is not authorized for payment',403);
   if(await sha256(checkoutToken)!==order.checkout_token_hash)return fail('Order is not authorized for payment',403);
   if(!['draft','pending_checkout'].includes(order.status))return fail('Order is not ready for payment',409);
@@ -28,13 +29,21 @@ export default async function(req:Request){
   const cartItems=(order.items_snapshot||[]).map((line:any)=>line.type==='part'
     ?{type:'part',id:line.partId,parentId:line.parentId||undefined,personalization:line.personalization||'',optionChoices:line.optionChoices||{},uploads:line.uploads||{},quantity:line.quantity}
     :{type:'engine',platform:line.platform,stage:line.stage,core:line.core,addonIds:line.addonIds||[],quantity:1});
-  const quoted=await quoteWebsiteCart(svc,cartItems);
+  const method=order.shipping_method==='pickup'?'pickup':'ship';
+  const [quoted,taxResult]=await Promise.all([
+   quoteWebsiteCart(svc,cartItems),
+   settings.adaptiveTaxEnabled?resolveWebsiteDestinationTax({method,address:order.shipping_address,pickupAddress:settings.pickupTaxAddress,hasParts:cartItems.some((x:any)=>x.type==='part')}):null,
+  ]);
+  if(taxResult&&'error' in taxResult)return fail(taxResult.error,taxResult.status);
+  const taxDecision=taxResult?.tax??null;
+  if(taxDecision&&JSON.stringify(taxDecision)!==JSON.stringify(order.website_tax_decision??null))return fail('Sales tax information changed. Please return to your cart to see the new total before paying.',409);
   if(quoted.error)return fail('Cart prices or availability changed. Please review your cart.',409);
   const quote:any=quoted.quote;
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
   const supplierEvidence=order.supplier_checkout_evidence;
   if(!!supplierEvidence!==!!quote.shipsOnly||(quote.shipsOnly&&!matchingSupplierEvidence(supplierEvidence,quoted.supplierLines||[],order.shipping_address,quote.subtotalCents)))return fail('Shipping or availability changed. Please go back and check your shipping total again.',409);
-  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null);
+  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision);
+  if(settled.taxLookupRequired)return fail('Verify the shipping address before paying.',409);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(settled.totalCents!==order.total_charge_cents||quote.subtotalCents!==order.subtotal_cents||quote.dueTodayCents!==order.due_today_cents){
     await svc.entities.WebsiteCartOrder.update(order.id,{items_snapshot:quote.lines,subtotal_cents:quote.subtotalCents,due_today_cents:quote.dueTodayCents,remaining_engine_cents:quote.remainingEngineCents,shipping_cents:settled.shippingCents,tax_cents:settled.taxCents,total_charge_cents:settled.totalCents,status:'draft',pricing_verified_at:new Date().toISOString()});
@@ -51,7 +60,12 @@ export default async function(req:Request){
     mode:'payment',
     ...(supplierEvidence?{expires_at:Math.floor(Date.now()/1000)+31*60,payment_method_types:['card']}:{}),
     customer_email:order.buyer_email,
-    line_items:[{price_data:{currency:'usd',product_data:{name:'Elite order '+order.order_reference},unit_amount:order.total_charge_cents},quantity:1}],
+    line_items:(settings.adaptiveTaxEnabled?[
+      ['Elite order '+order.order_reference,order.due_today_cents],
+      ['Shipping',order.shipping_cents||0],['Sales tax',order.tax_cents||0],['Other charges',order.fee_cents||0],
+    ]:[['Elite order '+order.order_reference,order.total_charge_cents]]).filter(([,amount])=>Number(amount)>0).map(([name,unit_amount])=>({
+      price_data:{currency:'usd',product_data:{name},unit_amount},quantity:1
+    })),
     success_url:origin+'/site/cart/success?session_id={CHECKOUT_SESSION_ID}',
     cancel_url:origin+'/site/cart',
     metadata:{source:'eed_website_cart_v1',base44_app_id:appId,cart_order_id:order.id},

@@ -72,7 +72,7 @@ export default function SiteCart(){
       {!shipsOnly&&delivery==='ship'&&quote.protectedShipping===true&&quote.partCount>0&&<p className="mt-3 text-zinc-400 text-xs">Free standard ground on eligible parts orders of $250 or more in the lower 48. We confirm eligibility with your shipping address. Some orders require a separate shipping quote.</p>}
       {delivery==='ship'&&quote.protectedShipping!==true&&shippingEstimate>0&&<p className="mt-3 text-zinc-400 text-xs">Shipping {usd(shippingEstimate/100)}{quote.freeShippingThresholdCents>0?`, free over ${(quote.freeShippingThresholdCents/100).toFixed(2)}`:' '}</p>}
       {delivery==='pickup'&&<p className="mt-3 text-zinc-400 text-xs">Local pickup — no shipping charge.</p>}
-      {taxRate>0&&<p className="mt-3 text-zinc-400 text-xs">Oklahoma sales tax ({taxRate}%) is calculated on parts and shipping at checkout. Taxes are confirmed by the server before payment.</p>}
+      {quote.addressBasedTax?<p className="mt-3 text-zinc-400 text-xs">Sales tax on parts is based on the delivery address or pickup location. Separately stated shipping is not taxed in Oklahoma.</p>:taxRate>0?<p className="mt-3 text-zinc-400 text-xs">Applicable tax is shown before payment.</p>:null}
      </>:null}
     </div>
     <fieldset className="mt-6 border-t border-white/15 pt-5"><legend className="font-semibold text-sm">Fulfillment method</legend>
@@ -92,13 +92,14 @@ export default function SiteCart(){
      </>}
     </section>
     {items.some(i=>i.type==='engine')&&<p className="text-xs text-amber-200 mt-5"><strong>Engine shipping billed separately.</strong> Freight, packaging, and insurance are calculated when your engine is completed. Engine freight is not included in today's payment.</p>}
+    {shipsOnly&&submitting&&!preparedOrder&&<p role="status" className="mt-3 text-xs text-zinc-400">Checking the shipping price for your address. This can take a few seconds.</p>}
     {shipsOnly&&preparedOrder&&<div className="mt-5 space-y-2 border border-white/20 p-4 text-sm" role="status">
      <p className="flex justify-between"><span>Shipping</span><strong>{usd(preparedOrder.shippingCents/100)}</strong></p>
-     <p className="flex justify-between"><span>Tax</span><strong>{usd(preparedOrder.taxCents/100)}</strong></p>
+     <p className="flex justify-between"><span>Tax{preparedOrder.taxRate>0?' ('+preparedOrder.taxRate.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')+'%)':''}</span><strong>{usd(preparedOrder.taxCents/100)}</strong></p>
      <p className="flex justify-between text-base"><span>Total before payment</span><strong>{usd(preparedOrder.totalCents/100)}</strong></p>
     </div>}
     {submitError&&<p role="alert" className="mt-5 text-sm text-red-400">{submitError}</p>}
-    <button type="submit" disabled={!checkoutEnabled||submitting||verifying||!quote||!!quoteError} className="mt-6 w-full bg-red-600 hover:bg-red-700 disabled:bg-zinc-600 disabled:cursor-not-allowed text-white p-4 text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2">{submitting?(shipsOnly&&!preparedOrder?'Checking shipping…':'Redirecting to secure payment…'):<><ShieldCheck size={16}/>{shipsOnly&&!preparedOrder?'Check shipping and total':'Checkout securely'}</>}</button>
+    <button type="submit" disabled={!checkoutEnabled||submitting||verifying||!quote||!!quoteError} className="mt-6 w-full bg-red-600 hover:bg-red-700 disabled:bg-zinc-600 disabled:cursor-not-allowed text-white p-4 text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2">{submitting?(shipsOnly&&!preparedOrder?'Checking live shipping…':'Redirecting to secure payment…'):<><ShieldCheck size={16}/>{shipsOnly&&!preparedOrder?'Check shipping and total':'Checkout securely'}</>}</button>
     <p className="text-xs text-zinc-500 mt-3 text-center">{checkoutEnabled?'Payment is handled by Stripe. Elite never sees your card details.':'Online checkout opens soon — contact Elite to place this order.'}</p>
     <Link to="/site/store" className="block text-center mt-5 text-sm underline">Continue shopping</Link>
    </aside>

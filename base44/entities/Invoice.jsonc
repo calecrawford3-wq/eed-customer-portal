@@ -373,11 +373,13 @@
     "tax_amount": {
       "type": "number"
     },
+    "website_tax_decision":{"type":"object","description":"Oklahoma jurisdiction and rate used in public cart checkout."},
     "tax_classification": {
       "type": "string",
       "enum": [
         "",
         "oklahoma_pickup",
+        "oklahoma_delivery",
         "out_of_state",
         "customer_owned_rebuild",
         "engine_sale",

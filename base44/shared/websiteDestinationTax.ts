@@ -42,7 +42,7 @@ async function loadShard(quarter:string,zipcode:string):Promise<Shard>{
  const hit=shards.get(path);
  if(hit)return hit;
  const p=(async()=>{
-  const response=await fetch(host+path,{signal:AbortSignal.timeout(3500),redirect:'error'});
+  const response=await fetch(host+path,{signal:AbortSignal.timeout(3500),redirect:'manual'});
   if(!response.ok)throw Error(settingsError);
   const content=await response.text();
   if(content.length<25||content.length>800_000||!/^[A-Za-z0-9+/=]+$/.test(content))throw Error(settingsError);

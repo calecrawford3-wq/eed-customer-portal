@@ -40,6 +40,7 @@
         "pickup"
       ]
     },
+    "website_tax_decision":{"type":"object","description":"Destination tax rate and jurisdiction snapshot used to prepare the checkout."},
     "supplier_checkout_evidence": {"type":"object","description":"Admin only. Verified rate selections, quote, amount and cart fingerprint."},
     "shipping_address": {
       "type": "object",
