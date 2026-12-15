@@ -25,7 +25,7 @@ export default function SiteCart(){
  const taxRate=Number(quote?.taxRatePercent||0);
  const submit=async event=>{
   event.preventDefault();setSubmitError('');
-  if(shipsOnly&&(delivery!=='ship'||!shopper||checkoutMode!=='account')){setSubmitError('Sign in and select shipping to check out these items.');return}
+  if(shipsOnly&&delivery!=='ship'){setSubmitError('Select shipping to check out these items.');return}
   if(!buyer.name.trim()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyer.email)||buyer.phone.trim().length<7){setSubmitError('Enter your full name, a valid email, and a phone number.');return}
   if(delivery==='ship'&&(!shippingAddress.line1.trim()||!shippingAddress.city.trim()||!shippingAddress.state.trim()||!/^\d{5}(-\d{4})?$/.test(shippingAddress.postal_code.trim()))){setSubmitError('Enter a complete US shipping address with a valid ZIP code.');return}
   setSubmitting(true);

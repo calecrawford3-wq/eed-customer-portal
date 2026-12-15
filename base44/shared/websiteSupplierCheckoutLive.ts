@@ -10,7 +10,6 @@ export function reviewedSupplierStock(part:any, snapshot:any, quantity=1){
   supplierPartEligibility(part,record,snapshot?.checkedAt,quantity).eligible;
 }
 export async function readReviewedSupplierStock(svc:any) {
- if(!supplierCheckoutEnabled())return null;
  try{
   const check=rows(await svc.entities.Turn14StoreStockCheck.filter({status:'success'},'-finished_at',1))[0];
   if(!check)return null;
@@ -31,26 +30,33 @@ export function matchingSupplierEvidence(stored:any,lines:any[],address:any,subt
    Number.isSafeInteger(stored.shippingCents)&&stored.shippingCents>=0&&Array.isArray(stored.shippingIds)&&stored.shippingIds.length>0;
 }
 
-export async function checkoutSupplierQuote({svc,req,shopper,ref,buyer,address,lines,subtotalCents,settings}:any){
+export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,subtotalCents,settings}:any){
  if(!supplierCheckoutEnabled()||!approvedOrigin.test(req.headers.get('origin')||''))return {error:'Shipping checkout is not available here.',status:403};
- if(!shopper?.id||String(shopper.email||'').toLowerCase()!==buyer.email)return {error:'Sign in to confirm shipping and checkout for these items.',status:403};
  const [line1,line2,city,state,zip,country]=addrFor(address);
  if(country!=='US'||!lower48Launch.test(state)||!line1||!city||!/^\d{5}(-\d{4})?$/.test(zip)||/\bP\.?\s*O\.?\s+Box\b/i.test(line1))return {error:'Online shipping is not available for this address. Contact Elite for help.',status:409};
  const wanted=itemsFor(lines);
  if(!wanted.length||wanted.length>12||new Set(wanted.map(x=>x.itemId)).size!==wanted.length)return {error:'Please separate this cart into smaller orders.',status:409};
- const before=new Date(Date.now()-60_000).toISOString(), lockout=new Date(Date.now()-30*60_000).toISOString();
+ const gateEntity=svc.entities.WebsiteSupplierQuoteGate;
+ const gates=rows(await gateEntity.filter({key:'global'},'id',2));
+ const tooBusy={error:'Shipping checks are temporarily busy. Please try again in a moment.',status:429};
+ if(gates.length!==1)return {error:'Online shipping is not yet configured.',status:503};
+ const gate=gates[0],lock=crypto.randomUUID(),now=new Date().toISOString();
+ await gateEntity.updateMany({id:gate.id,$or:[{hold_until:{$lte:now}},{hold_until:''},{hold_until:null},{hold_until:{$exists:false}}]},{$set:{lock,hold_until:new Date(Date.now()+35000).toISOString()}});
+ const recheck=await gateEntity.get(gate.id);
+ if(recheck?.lock!==lock)return tooBusy;
  const attempts=svc.entities.WebsiteSupplierQuoteAttempt;
- // Restrict quotes to signed-in buyers with a real cart and address;
- // never request a vendor quote for browsing, quantity changes, or retries.
- const [globalRecent,ownRecent,blocked]=await Promise.all([
-  attempts.filter({created_date:{$gte:before}},'-created_date',4),
-  attempts.filter({shopper_id:String(shopper.id),created_date:{$gte:lockout}},'-created_date',3),
-  attempts.filter({status:'rate_limited',created_date:{$gte:lockout}},'-created_date',1),
- ]);
- if(rows(globalRecent).length>=4||rows(ownRecent).length>=3||rows(blocked).length)return {error:'Shipping checks are temporarily busy. Please try again later.',status:429};
- const attempt=await attempts.create({shopper_id:String(shopper.id),status:'started'});
- let phase='auth';
+ let phase='admission',attempt:any;
  try{
+  const before=new Date(Date.now()-60_000).toISOString(),lockout=new Date(Date.now()-30*60_000).toISOString();
+  const buyerKey=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(buyer.email)))].map(v=>v.toString(16).padStart(2,'0')).join('');
+  const [globalRecent,ownRecent,blocked]=await Promise.all([
+   attempts.filter({created_date:{$gte:before}},'-created_date',4),
+   attempts.filter({buyer_key:buyerKey,created_date:{$gte:lockout}},'-created_date',3),
+   attempts.filter({status:'rate_limited',created_date:{$gte:lockout}},'-created_date',1),
+  ]);
+  if(rows(globalRecent).length>=4||rows(ownRecent).length>=3||rows(blocked).length)return tooBusy;
+  attempt=await attempts.create({buyer_key:buyerKey,status:'started'});
+  phase='auth';
   const id=Deno.env.get('TURN14_PRODUCTION_CLIENT_ID'),secret=Deno.env.get('TURN14_PRODUCTION_CLIENT_SECRET');
   const client_id=id&&secret?id:Deno.env.get('TURN14_CLIENT_ID'),client_secret=id&&secret?secret:Deno.env.get('TURN14_CLIENT_SECRET');
   if(!client_id||!client_secret)throw Error('Missing wholesale checkout authentication');
@@ -71,7 +77,7 @@ export async function checkoutSupplierQuote({svc,req,shopper,ref,buyer,address,l
  }catch(e){
   const failure=String((e as Error)?.message||'unknown');
   const throttled=failure==='HTTP 429';
-  await attempts.update(attempt.id,{status:throttled?'rate_limited':'stopped',reason:phase+': '+failure.slice(0,100)}).catch(()=>{});
-  return {error:'We couldn’t verify shipping and availability for this order. Your card wasn’t charged.',status:throttled?429:409};
- }
+  if(attempt?.id)await attempts.update(attempt.id,{status:throttled?'rate_limited':'stopped',reason:phase+': '+failure.slice(0,100)}).catch(()=>{});
+  return {error:'We couldn’t verify shipping for this order. Your card wasn’t charged.',status:throttled?429:409};
+ }finally{await gateEntity.updateMany({id:gate.id,lock},{$set:{lock:'',hold_until:''}}).catch(()=>{});}
 }

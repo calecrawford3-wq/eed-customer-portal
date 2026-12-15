@@ -1,0 +1,6 @@
+{
+ "name":"WebsiteSupplierQuoteGate","type":"object",
+ "properties":{"key":{"type":"string"},"lock":{"type":"string"},"hold_until":{"type":"string"}},
+ "required":["key"],
+ "rls":{"read":{"user_condition":{"role":"admin"}},"create":{"user_condition":{"role":"admin"}},"update":{"user_condition":{"role":"admin"}},"delete":{"user_condition":{"role":"admin"}}}
+}
