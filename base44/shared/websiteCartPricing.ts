@@ -48,7 +48,7 @@ export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: 
     }
   }
   // Separately stated retail delivery is not incoming inventory freight.
-  const taxLookupRequired=settings.adaptiveTaxEnabled===true&&partsSubtotalCents>0&&!taxDecision;
+  const taxLookupRequired=settings.adaptiveTaxEnabled===true&&partsSubtotalCents>0&&(!taxDecision||taxDecision.method!==method||(state==='OK'?taxDecision.source!=='ok-otc-quarterly':taxDecision.source!=='out_of_state'));
   const taxRate = taxDecision ? taxDecision.rateMilliPercent/1000 : settings.adaptiveTaxEnabled===true ? 0 : settings.taxRatePercent;
   const taxableCents=state==='OK'?(partsSubtotalCents+(settings.adaptiveTaxEnabled===true?0:shippingCents)):0;
   const taxCents = taxDecision ? Math.round(taxableCents*taxDecision.rateMilliPercent/100000) : Math.round(taxableCents*(Number(taxRate)||0)/100);

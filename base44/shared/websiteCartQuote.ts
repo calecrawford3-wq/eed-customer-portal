@@ -7,7 +7,16 @@ const cents=(x:any)=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))
 
 export async function quoteWebsiteCart(svc:any,cart:any){
  if(!Array.isArray(cart)||cart.length<1||cart.length>40)return {error:'Cart must contain 1 to 40 items',status:400};
- const parts=rows(await svc.entities.Part.list());
+ const ids=new Set<string>();
+ for(const item of cart){
+  if(!item||!['part','engine'].includes(item.type))return {error:'Invalid cart item',status:400};
+  if(item.type!=='part')continue;
+  if(typeof item.id!=='string'||!/^[-_a-zA-Z0-9]{1,100}$/.test(item.id)||
+     (item.parentId!=null&&item.parentId!==''&&(typeof item.parentId!=='string'||!/^[-_a-zA-Z0-9]{1,100}$/.test(item.parentId))))return {error:'Invalid product selection',status:400};
+  ids.add(item.id);if(item.parentId)ids.add(item.parentId);
+ }
+ // Exact IDs replace transferring an entire page of the shop catalog.
+ const parts=ids.size?rows(await svc.entities.Part.filter({id:{$in:[...ids]}},'id',ids.size)):[];
  const pm=new Map(parts.map((p:any)=>[p.id,p]));
  let supplierStock:any=undefined;const supplierLines=new Map<string,any>();
  const requestedParts=new Map<string,number>();const lines:any[]=[];

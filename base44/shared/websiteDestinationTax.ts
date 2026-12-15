@@ -5,6 +5,11 @@ type Address={line1?:string;city?:string;state?:string;postal_code?:string;count
 type Segment=[number,number,'B'|'E'|'O',number,number,number,number,number];
 type Shard={v:1;quarter:string;data:Record<string,Record<string,Segment[]>>};
 export type WebsiteDestinationTax={source:'ok-otc-quarterly'|'out_of_state'|'no_taxable_parts';rateMilliPercent:number;quarter?:string;countyCode?:string;cityCode?:string;method:'ship'|'pickup'};
+export function sameWebsiteTaxDecision(a:WebsiteDestinationTax,b:any){
+ return !!b&&a.source===b.source&&a.rateMilliPercent===b.rateMilliPercent&&
+  a.method===b.method&&(a.quarter||'')===(b.quarter||'')&&
+  (a.countyCode||'')===(b.countyCode||'')&&(a.cityCode||'')===(b.cityCode||'');
+}
 const host='https://eliteenginedevelopment.com';
 const settingsError='Oklahoma sales tax lookup is temporarily unavailable. Please try again shortly.';
 const verifyAddress='We couldn’t verify the Oklahoma tax rate for this address. Check the street number, street name, and ZIP code. If available, enter your ZIP+4.';

@@ -31,7 +31,7 @@ export default async function(req:Request){
     settingsRequest.then(s=>s.adaptiveTaxEnabled&&s.checkoutEnabled?resolveWebsiteDestinationTax({method:shipping.method,address:safeAddress,pickupAddress:s.pickupTaxAddress,hasParts:Array.isArray(body?.items)&&body.items.some((item:any)=>item?.type==='part')}):null),
   ]);
   if(!settings.checkoutEnabled)return fail('Online checkout is not open yet',403);
-  if((recent?.items||recent||[]).length>=8)return fail('Too many open checkouts for this email. Finish or discard a cart first.',429);
+  if((Array.isArray(recent)?recent:[]).length>=8)return fail('Too many open checkouts for this email. Finish or discard a cart first.',429);
   if(quoted.error)return fail('Cart prices or availability changed; please review your cart',409);
   const quote:any=quoted.quote;
   if(!quote.lines?.length)return fail('Your cart is empty',400);

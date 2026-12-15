@@ -2,7 +2,7 @@ import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {matchingSupplierEvidence} from '../../shared/websiteSupplierCheckoutLive.ts';
-import {resolveWebsiteDestinationTax} from '../../shared/websiteDestinationTax.ts';
+import {resolveWebsiteDestinationTax,sameWebsiteTaxDecision} from '../../shared/websiteDestinationTax.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
 import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const rows=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
@@ -36,7 +36,7 @@ export default async function(req:Request){
   ]);
   if(taxResult&&'error' in taxResult)return fail(taxResult.error,taxResult.status);
   const taxDecision=taxResult?.tax??null;
-  if(taxDecision&&JSON.stringify(taxDecision)!==JSON.stringify(order.website_tax_decision??null))return fail('Sales tax information changed. Please return to your cart to see the new total before paying.',409);
+  if(taxDecision&&!sameWebsiteTaxDecision(taxDecision,order.website_tax_decision))return fail('Sales tax information changed. Please return to your cart to see the new total before paying.',409);
   if(quoted.error)return fail('Cart prices or availability changed. Please review your cart.',409);
   const quote:any=quoted.quote;
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
