@@ -32,3 +32,16 @@ Deno.test('free shipping is limited by carrier price, contribution, destination 
  assertEquals(supplierShippingCharge({...x,landedCostCents:25000}),{free:false,shippingCents:1200});
  assertThrows(()=>supplierShippingCharge({...x,landedCostCents:29000}));
 });
+
+import {normalizeTurn14CheckoutQuote} from '../base44/shared/websiteSupplierCheckout.ts';
+Deno.test('normalize sandbox freight wire format and reject backorders or unknown fees',()=>{
+ const shipping={shipping_quote_id:701,shipping_code:27,cost:12.93};
+ const item={item_id:710535,quantity:1,unit_price:54.2,core_charge:0,line_total:54.2};
+ const shipment={type:'in_stock',items:[item],shipping:[shipping]};
+ const q=(s:unknown)=>({data:{id:300,attributes:{shipment:[s]}}});
+ const items=[{itemId:'710535',quantity:1}];
+ assertEquals(normalizeTurn14CheckoutQuote(q(shipment),items),{carrierCents:1293,shippingIds:['701'],landedCostCents:5420,quoteId:'300'});
+ assertThrows(()=>normalizeTurn14CheckoutQuote(q({...shipment,type:'backorder'}),items));
+ assertThrows(()=>normalizeTurn14CheckoutQuote(q({...shipment,shipping:[{...shipping,cost:undefined}]}),items));
+ assertThrows(()=>normalizeTurn14CheckoutQuote(q({...shipment,items:[{...item,core_charge:3.11}]}),items));
+});

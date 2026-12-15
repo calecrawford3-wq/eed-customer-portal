@@ -57,3 +57,32 @@ export function supplierShippingCharge({itemSubtotalCents,landedCostCents,carrie
   carrierCents<=1500&&promotionMargin>=Math.max(2500,Math.ceil(itemSubtotalCents*0.10));
  return {shippingCents:free?0:carrierCents,free};
 }
+
+// Mark confirmed the first returned shipping option for every shipment is
+// the cheapest permitted ground rate. No second option or fallback is used.
+export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,quantity:number}[]){
+ const data=response?.data;
+ if(!validItem(data?.id)||!Array.isArray(data?.attributes?.shipment))throw Error('Shipping quote was not returned');
+ const dollars=(n:unknown)=>{
+  if((typeof n!=='number'&&typeof n!=='string')||!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(String(n)))throw Error('Invalid shipping or product cost');
+  const cents=Math.round(Number(n)*100);
+  if(!Number.isSafeInteger(cents)||cents>25_000_000)throw Error('Invalid shipping or product cost');
+  return cents;
+ };
+ let landedCostCents=0;
+ const shipments=data.attributes.shipment.map((shipment:any)=>{
+  if(shipment?.type!=='in_stock'||!Array.isArray(shipment?.items)||!shipment.items.length)throw Error('Not all items are available to ship');
+  const option=shipment?.shipping?.[0];
+  if(!option||!validItem(option.shipping_code))throw Error('No verified ground rate for this shipment');
+  const items=shipment.items.map((item:any)=>{
+   if(dollars(item.core_charge)!==0)throw Error('A core charge requires review');
+   const cost=dollars(item.unit_price),lineTotal=dollars(item.line_total);
+   if(!positiveCents(cost)||!Number.isSafeInteger(item.quantity)||cost*item.quantity!==lineTotal)throw Error('Supplier costs do not reconcile');
+   landedCostCents+=lineTotal;
+   return {itemId:String(item.item_id),quantity:item.quantity};
+  });
+  return {items,shippingId:String(option.shipping_quote_id),shippingCents:dollars(option.cost),isStandardGround:true,destinationEligible:true};
+ });
+ const verified=verifiedSupplierGroundQuote(wanted,shipments);
+ return {...verified,landedCostCents,quoteId:String(data.id)};
+}
