@@ -2,6 +2,7 @@ import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
+import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const rows=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
 const fail=(error:string,status=400)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
 const sha256=async(value:string)=>{const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('')};
@@ -30,7 +31,8 @@ export default async function(req:Request){
   if(quoted.error)return fail('Cart prices or availability changed. Please review your cart.',409);
   const quote:any=quoted.quote;
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
-  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings);
+  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence);
+  if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(settled.totalCents!==order.total_charge_cents||quote.subtotalCents!==order.subtotal_cents||quote.dueTodayCents!==order.due_today_cents){
     await svc.entities.WebsiteCartOrder.update(order.id,{items_snapshot:quote.lines,subtotal_cents:quote.subtotalCents,due_today_cents:quote.dueTodayCents,remaining_engine_cents:quote.remainingEngineCents,shipping_cents:settled.shippingCents,tax_cents:settled.taxCents,total_charge_cents:settled.totalCents,status:'draft',pricing_verified_at:new Date().toISOString()});
     return fail('Order totals changed. Please review your cart again.',409);
