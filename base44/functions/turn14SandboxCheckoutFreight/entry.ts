@@ -6,7 +6,7 @@ export default async function(req:Request){
  const sdk=createClientFromRequest(req);
  if(!await staffOrAutomation(sdk))return new Response(null,{status:403});
  const previous=await sdk.asServiceRole.entities.Turn14FeedRun.filter({mode:'eed_checkout_freight_fixture'});
- if((previous.items||previous).length)return Response.json({message:'Sandbox quote already attempted'});
+ if((Array.isArray(previous)?previous:[]).length)return Response.json({message:'Sandbox quote already attempted'});
  const row=await sdk.asServiceRole.entities.Turn14FeedRun.create({mode:'eed_checkout_freight_fixture',feed:'sandbox_quote',status:'running',test_environment:true,started_at:new Date().toISOString()});
  let phase='token';
  try{
