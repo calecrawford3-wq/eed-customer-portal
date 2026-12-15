@@ -232,6 +232,29 @@
       "type": "number",
       "minimum": 0
     },
+    "website_ground_parcel_review": {
+      "type": "object",
+      "description": "Admin-reviewed single-unit lower-48 standard ground parcel. Set only for non-hazmat local stock after verifying packed dimensions, worst-case ground postage and landed cost.",
+      "properties": {
+        "landed_unit_cost_cents": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_ground_postage_cents": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verified_through": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "landed_unit_cost_cents",
+        "max_ground_postage_cents",
+        "verified_through"
+      ]
+    },
     "website_shipping_requires_quote": {
       "type": "boolean",
       "default": false,
@@ -255,7 +278,10 @@
     "turn14_map_price": {
       "type": "number"
     },
-    "turn14_can_purchase": {"type":"boolean","description":"Supplier explicitly allows purchase; false blocks new supplier orders"},
+    "turn14_can_purchase": {
+      "type": "boolean",
+      "description": "Supplier explicitly allows purchase; false blocks new supplier orders"
+    },
     "turn14_available_quantity": {
       "type": "number",
       "default": 0
