@@ -22,13 +22,16 @@ export async function websiteStoreSettings(svc: any) {
 }
 
 // Parts are paid in full and taxed; engine deposits are collected now and freight is billed later.
-export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: string, settings: any, shippingEvidence: any = null) {
+export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: string, settings: any, shippingEvidence: any = null, supplierShippingCents: number|null=null) {
   const lines = Array.isArray(quote?.lines) ? quote.lines : [];
   const partsSubtotalCents = lines.filter((line: any) => line.type === 'part').reduce((sum: number, line: any) => sum + cents(line.totalCents), 0);
   const engineDueCents = lines.filter((line: any) => line.type === 'engine').reduce((sum: number, line: any) => sum + cents(line.dueCents), 0);
   let shippingCents = 0;
   let shippingQuoteRequired = false;
-  if (method === 'ship' && partsSubtotalCents > 0) {
+  if (quote?.shipsOnly===true) {
+    shippingQuoteRequired=method!=='ship'||!Number.isSafeInteger(supplierShippingCents)||Number(supplierShippingCents)<0;
+    shippingCents=shippingQuoteRequired?0:Number(supplierShippingCents);
+  } else if (method === 'ship' && partsSubtotalCents > 0) {
     if (settings.protectedGroundEnabled === true) {
       const decision=protectedGroundDecision({state,partsSubtotalCents,evidence:shippingEvidence});
       shippingQuoteRequired=decision.amountCents===null;

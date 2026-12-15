@@ -1,5 +1,6 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
+import {checkoutSupplierQuote} from '../../shared/websiteSupplierCheckoutLive.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
 import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const fail=(error:string,status=400)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -34,13 +35,22 @@ export default async function(req:Request){
   if(shipping.method==='ship'&&quote.missingShippingItems?.length)return fail('These parts need a freight quote. Contact Elite for shipping on: '+quote.missingShippingItems.join(', '),409);
 
   const destinationState=shipping.method==='pickup'?'OK':safeAddress.state.trim().toUpperCase();
-  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence);
+  const ref='EC-'+crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase();
+  let supplierEvidence:any=null;
+  if(quote.shipsOnly){
+   if(shipping.method!=='ship')return fail('These items are available for shipping only.',409);
+   const result=await checkoutSupplierQuote({svc,req,shopper,ref,buyer:{name,email},address:safeAddress,lines:quoted.supplierLines,subtotalCents:quote.subtotalCents,settings});
+   if(result.error)return fail(result.error,result.status);
+   supplierEvidence=result.evidence;
+  }
+  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(!Number.isSafeInteger(settled.totalCents)||settled.totalCents<=0)return fail('Unable to price this order',409);
 
   const token=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,'0')).join('');
   const order=await svc.entities.WebsiteCartOrder.create({
-    order_reference:'EC-'+crypto.randomUUID().replace(/-/g,'').slice(0,12).toUpperCase(),
+    order_reference:ref,
+    ...(supplierEvidence?{supplier_checkout_evidence:supplierEvidence}:{}),
     status:'draft',
     checkout_token_hash:await sha256(token),
     shopper_user_id:shopper?.id&&String(shopper.email||'').toLowerCase()===email?String(shopper.id):'',

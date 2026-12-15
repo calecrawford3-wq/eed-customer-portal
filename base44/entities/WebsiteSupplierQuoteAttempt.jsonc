@@ -1,0 +1,7 @@
+{
+  "name":"WebsiteSupplierQuoteAttempt",
+  "type":"object",
+  "properties":{"shopper_id":{"type":"string"},"status":{"type":"string","enum":["started","quoted","stopped","rate_limited"]},"reason":{"type":"string"}},
+  "required":["shopper_id","status"],
+  "rls":{"read":{"user_condition":{"role":"admin"}},"create":{"user_condition":{"role":"admin"}},"update":{"user_condition":{"role":"admin"}},"delete":{"user_condition":{"role":"admin"}}}
+}

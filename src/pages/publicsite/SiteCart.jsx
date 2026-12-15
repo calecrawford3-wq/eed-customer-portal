@@ -20,10 +20,12 @@ export default function SiteCart(){
  const subtotal=items.reduce((n,x)=>n+(Number(x.price)||0)*x.quantity,0);
  const deposit=items.reduce((n,x)=>n+(x.type==='engine'?(Number(x.deposit)||0):(Number(x.price)||0))*x.quantity,0);
  const checkoutEnabled=quote?.checkoutEnabled===true;
- const shippingEstimate=delivery==='pickup'?0:(quote?.flatShippingCents||0);
+ const shipsOnly=quote?.shipsOnly===true;
+ const shippingEstimate=delivery==='pickup'||shipsOnly?0:(quote?.flatShippingCents||0);
  const taxRate=Number(quote?.taxRatePercent||0);
  const submit=async event=>{
   event.preventDefault();setSubmitError('');
+  if(shipsOnly&&(delivery!=='ship'||!shopper||checkoutMode!=='account')){setSubmitError('Sign in and select shipping to check out these items.');return}
   if(!buyer.name.trim()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyer.email)||buyer.phone.trim().length<7){setSubmitError('Enter your full name, a valid email, and a phone number.');return}
   if(delivery==='ship'&&(!shippingAddress.line1.trim()||!shippingAddress.city.trim()||!shippingAddress.state.trim()||!/^\d{5}(-\d{4})?$/.test(shippingAddress.postal_code.trim()))){setSubmitError('Enter a complete US shipping address with a valid ZIP code.');return}
   setSubmitting(true);
@@ -60,7 +62,8 @@ export default function SiteCart(){
       <p className="flex justify-between mt-3"><span>Due with engine deposits</span><strong>{usd(quote.dueTodayCents/100)}</strong></p>
       <p className="flex justify-between mt-3 text-zinc-400"><span>Remaining engine balances</span><span>{usd(quote.remainingEngineCents/100)}</span></p>
       {quote.missingShippingItems?.length>0&&<p className="mt-3 text-amber-300 text-xs" role="status">Freight quote required for: {quote.missingShippingItems.join(', ')}. Order those parts by phone or email.</p>}
-      {delivery==='ship'&&quote.protectedShipping===true&&quote.partCount>0&&<p className="mt-3 text-zinc-400 text-xs">Free standard ground on eligible parts orders of $250 or more in the lower 48. We confirm eligibility with your shipping address. Some orders require a separate shipping quote.</p>}
+      {shipsOnly&&<p className="mt-3 text-zinc-300 text-xs">Available for shipping only. Your rate and final total are confirmed before you pay.</p>}
+      {!shipsOnly&&delivery==='ship'&&quote.protectedShipping===true&&quote.partCount>0&&<p className="mt-3 text-zinc-400 text-xs">Free standard ground on eligible parts orders of $250 or more in the lower 48. We confirm eligibility with your shipping address. Some orders require a separate shipping quote.</p>}
       {delivery==='ship'&&quote.protectedShipping!==true&&shippingEstimate>0&&<p className="mt-3 text-zinc-400 text-xs">Shipping {usd(shippingEstimate/100)}{quote.freeShippingThresholdCents>0?`, free over ${(quote.freeShippingThresholdCents/100).toFixed(2)}`:' '}</p>}
       {delivery==='pickup'&&<p className="mt-3 text-zinc-400 text-xs">Local pickup — no shipping charge.</p>}
       {taxRate>0&&<p className="mt-3 text-zinc-400 text-xs">Oklahoma sales tax ({taxRate}%) is calculated on parts and shipping at checkout. Taxes are confirmed by the server before payment.</p>}
@@ -68,8 +71,8 @@ export default function SiteCart(){
     </div>
     <fieldset className="mt-6 border-t border-white/15 pt-5"><legend className="font-semibold text-sm">Fulfillment method</legend>
      <label className="flex items-center gap-3 mt-3 text-sm"><input type="radio" name="delivery" value="ship" checked={delivery==='ship'} onChange={()=>setDelivery('ship')}/> Shipping</label>
-     <label className="flex items-center gap-3 mt-3 text-sm"><input type="radio" name="delivery" value="pickup" checked={delivery==='pickup'} onChange={()=>setDelivery('pickup')}/> Free local pickup</label>
-     <p className="text-xs text-zinc-500 mt-3">{delivery==='pickup'?'Pickup is free. We will email you when your order is ready to collect. Oklahoma sales tax still applies.':quote?.protectedShipping?'Shipping is verified before payment. Engine freight is billed separately.':'Shipping is charged at the store flat rate. Engine freight is billed separately when the build is complete.'}</p>
+     <label className="flex items-center gap-3 mt-3 text-sm"><input type="radio" name="delivery" value="pickup" disabled={shipsOnly} checked={delivery==='pickup'} onChange={()=>setDelivery('pickup')}/> Free local pickup</label>
+     <p className="text-xs text-zinc-500 mt-3">{shipsOnly?'Enter your shipping address to check delivery and the final price.':delivery==='pickup'?'Pickup is free. We will email you when your order is ready to collect. Oklahoma sales tax still applies.':quote?.protectedShipping?'Shipping is verified before payment. Engine freight is billed separately.':'Shipping is charged at the store flat rate. Engine freight is billed separately when the build is complete.'}</p>
     </fieldset>
     <section className="mt-6 border-t border-white/15 pt-5">
      <h3 className="font-semibold text-sm">Checkout options</h3>

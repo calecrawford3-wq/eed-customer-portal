@@ -1,6 +1,7 @@
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
+import {matchingSupplierEvidence} from '../../shared/websiteSupplierCheckoutLive.ts';
 import {websiteStoreSettings,settleWebsiteCart} from '../../shared/websiteCartPricing.ts';
 import {PROTECTED_SHIPPING_MESSAGE} from '../../shared/websiteProtectedShipping.ts';
 const rows=(v:any):any[]=>Array.isArray(v)?v:v?.items||[];
@@ -31,7 +32,9 @@ export default async function(req:Request){
   if(quoted.error)return fail('Cart prices or availability changed. Please review your cart.',409);
   const quote:any=quoted.quote;
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
-  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence);
+  const supplierEvidence=order.supplier_checkout_evidence;
+  if(!!supplierEvidence!==!!quote.shipsOnly||(quote.shipsOnly&&!matchingSupplierEvidence(supplierEvidence,quoted.supplierLines||[],order.shipping_address,quote.subtotalCents)))return fail('Shipping or availability changed. Please go back and check your shipping total again.',409);
+  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(settled.totalCents!==order.total_charge_cents||quote.subtotalCents!==order.subtotal_cents||quote.dueTodayCents!==order.due_today_cents){
     await svc.entities.WebsiteCartOrder.update(order.id,{items_snapshot:quote.lines,subtotal_cents:quote.subtotalCents,due_today_cents:quote.dueTodayCents,remaining_engine_cents:quote.remainingEngineCents,shipping_cents:settled.shippingCents,tax_cents:settled.taxCents,total_charge_cents:settled.totalCents,status:'draft',pricing_verified_at:new Date().toISOString()});
@@ -46,6 +49,7 @@ export default async function(req:Request){
   const stripe=new Stripe(key);
   const options:any={
     mode:'payment',
+    ...(supplierEvidence?{expires_at:Math.floor(Date.now()/1000)+31*60,payment_method_types:['card']}:{}),
     customer_email:order.buyer_email,
     line_items:[{price_data:{currency:'usd',product_data:{name:'Elite order '+order.order_reference},unit_amount:order.total_charge_cents},quantity:1}],
     success_url:origin+'/site/cart/success?session_id={CHECKOUT_SESSION_ID}',

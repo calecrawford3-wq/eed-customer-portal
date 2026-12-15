@@ -16,6 +16,7 @@ export default async function(req:Request){
  const svc=sdk.asServiceRole.entities;
  const order=await svc.WebsitePartsFulfillment.get(id);
  if(!order)return Response.json({error:'Order not found'},{status:404});
+ if(order.supplier_checkout_confirmed===true&&body.action!=='review')return Response.json({error:'This paid website order has a production checkout quote. Place it in the supplier portal. Do not submit a test order.'},{status:409});
  if(body.action==='quote'||body.action==='submit'){
   try{
   if(!order.payment_verified||order.shipping_method!=='ship'||order.status==='cancelled')return Response.json({error:'Verified payment and active shipping order required'},{status:409});

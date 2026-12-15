@@ -1,5 +1,6 @@
 // Server-side cart pricing. Catalog prices, stock and core availability are read here,
 // never trusted from the browser.
+import {reviewedSupplierStock,readReviewedSupplierStock} from './websiteSupplierCheckoutLive.ts';
 import {quoteEngineConfiguration} from './websiteEngineQuote.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const cents=(x:any)=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>=0?Math.round(Number(x)*100):null;
@@ -8,6 +9,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
  if(!Array.isArray(cart)||cart.length<1||cart.length>40)return {error:'Cart must contain 1 to 40 items',status:400};
  const parts=rows(await svc.entities.Part.list());
  const pm=new Map(parts.map((p:any)=>[p.id,p]));
+ let supplierStock:any=undefined;const supplierLines=new Map<string,any>();
  const requestedParts=new Map<string,number>();const lines:any[]=[];
  let subtotal=0,due=0,engineCount=0,partCount=0,eliteCoreCount=0;
  const missingShipping:string[]=[];
@@ -36,7 +38,18 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    const p:any=pm.get(id),baseUnit=cents(p?.sell_price),unit=baseUnit===null?null:baseUnit+addonCents;
    if(!p||(!parentId&&p.website_published!==true)||p.status==='discontinued'||unit===null)return {error:'A part is no longer available',status:409};
    const totalQty=(requestedParts.get(id)||0)+qty;requestedParts.set(id,totalQty);
-   if((parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&Number(p.quantity_on_hand||0)<totalQty)return {error:`Insufficient inventory for ${String(p.name||'a part')}`,status:409};
+   const supplierOnly=!parentId&&!custom&&groups.length===0&&Number(p.quantity_on_hand||0)===0&&p.website_supplier_checkout_reviewed===true;
+   const lacksPhysical=(parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&Number(p.quantity_on_hand||0)<totalQty;
+   let fromSupplier=false;
+   if(lacksPhysical){
+    if(supplierOnly&&supplierStock===undefined)supplierStock=await readReviewedSupplierStock(svc);
+    fromSupplier=supplierOnly&&reviewedSupplierStock(p,supplierStock,totalQty);
+    if(!fromSupplier)return {error:`Insufficient inventory for ${String(p.name||'a part')}`,status:409};
+    const mapCents=cents(p.turn14_map_price);
+    if(mapCents===null||unit<mapCents)return {error:'This part needs a price review before checkout',status:409};
+    if([...supplierLines.values()].some(x=>x.partId!==id&&x.itemId===String(p.turn14_item_id)))return {error:'Conflicting part in cart',status:409};
+    supplierLines.set(id,{partId:id,itemId:String(p.turn14_item_id),quantity:totalQty,freeShippingEligible:p.website_supplier_free_shipping_reviewed===true});
+   }
    const pack=[p.website_shipping_weight_oz,p.website_shipping_length_in,p.website_shipping_width_in,p.website_shipping_height_in];
    if(cart.length===1&&qty===1&&!parentId&&!custom&&groups.length===0&&addonCents===0&&Number(p.quantity_on_hand)>=1&&p.website_shipping_requires_quote!==true&&!p.turn14_item_id&&p.turn14_dropship_enabled!==true&&pack.every((v:any)=>typeof v==='number'&&Number.isFinite(v)&&v>0)){
     const review=p.website_ground_parcel_review;
@@ -44,7 +57,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    }
    const amount=unit*qty;subtotal+=amount;due+=amount;partCount+=qty;
    // Store shipping is a flat rate; oversized or special-handling parts need a staff quote.
-   if(p.website_shipping_requires_quote===true)missingShipping.push(String(p.part_number||p.name||id));
+   if(p.website_shipping_requires_quote===true&&!fromSupplier)missingShipping.push(String(p.part_number||p.name||id));
    lines.push({type:'part',partId:id,parentId:parentId||undefined,personalization:custom||undefined,optionChoices:selections,optionLabels,uploads,customizationCents:addonCents,sku:String(p.part_number||''),name:parentId?String(parent.website_store_name||parent.name||'')+' — '+String(parent.website_variants?.find((v:any)=>v.partId===id)?.label||p.name||''):String(p.website_store_name||p.name||''),quantity:qty,unitCents:unit,totalCents:amount,dueCents:amount});
   }else{
    if(item.quantity!==1||!Number.isInteger(item.stage)||!Array.isArray(item.addonIds))return {error:'Invalid engine configuration',status:400};
@@ -69,5 +82,6 @@ export async function quoteWebsiteCart(svc:any,cart:any){
   for(const [id,qty] of demand){const core:any=coreMap.get(id);if(!core||core.status!=='active'||Number(core.quantity_on_hand||0)<qty)return {error:'Insufficient Elite engine cores for this cart',status:409};}
  }
  if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(due)||subtotal<=0)return {error:'Invalid cart amount',status:409};
- return {shippingEvidence:candidateGroundEvidence,quote:{lines,engineCount,partCount,subtotalCents:subtotal,dueTodayCents:due,remainingEngineCents:subtotal-due,shippingStatus:partCount===0?'engine_shipping_invoiced_separately':missingShipping.length?'manual_quote_required':'flat_rate',missingShippingItems:missingShipping,taxStatus:'calculated_at_checkout',pricedAt:new Date().toISOString()}};
+ if(supplierLines.size&&(engineCount>0||lines.some(l=>l.type!=='part'||!supplierLines.has(l.partId))))return {error:'Please check out the items that are available for shipping separately from the rest of your cart.',status:409};
+ return {supplierLines:[...supplierLines.values()],shippingEvidence:candidateGroundEvidence,quote:{lines,shipsOnly:supplierLines.size>0,engineCount,partCount,subtotalCents:subtotal,dueTodayCents:due,remainingEngineCents:subtotal-due,shippingStatus:partCount===0?'engine_shipping_invoiced_separately':missingShipping.length?'manual_quote_required':'flat_rate',missingShippingItems:missingShipping,taxStatus:'calculated_at_checkout',pricedAt:new Date().toISOString()}};
 }

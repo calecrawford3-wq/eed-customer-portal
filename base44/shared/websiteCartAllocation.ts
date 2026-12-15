@@ -128,8 +128,10 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
   }
 
   // Inventory moves once, on the same guarded run that records fulfillment.
+  const supplierCheckout=!!order.supplier_checkout_evidence;
   const shortages: string[] = [];
   for (const line of lines.filter((item: any) => item.type === 'part')) {
+    if(supplierCheckout)continue;
     const part = rows(await svc.entities.Part.filter({ id: line.partId }))[0];
     if (!part) { shortages.push(`${line.name || line.sku || line.partId} (removed from inventory)`); continue; }
     if (part.website_inventory_policy === 'unlimited' || (line.parentId && rows(await svc.entities.Part.filter({id:line.parentId}))[0]?.website_inventory_policy === 'unlimited')) continue;
@@ -149,7 +151,8 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
         order_number: order.order_reference,
         customer_id: customerId,
         invoice_id: invoice.id,
-        status: 'ready_to_pick',
+        status: supplierCheckout?'on_hold':'ready_to_pick',
+        ...(supplierCheckout?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place order in supplier portal using the verified checkout quote',turn14_quote_id:String(order.supplier_checkout_evidence.quoteId||''),turn14_quote_created_at:order.supplier_checkout_evidence.createdAt}:{}),
         payment_verified: true,
         recipient_name: order.buyer_name,
         recipient_email: order.buyer_email,

@@ -40,6 +40,7 @@
         "pickup"
       ]
     },
+    "supplier_checkout_evidence": {"type":"object","description":"Admin only. Verified rate selections, quote, amount and cart fingerprint."},
     "shipping_address": {
       "type": "object",
       "properties": {
