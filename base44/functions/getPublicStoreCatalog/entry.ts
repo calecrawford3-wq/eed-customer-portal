@@ -1,6 +1,7 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {websiteStoreSettings} from '../../shared/websiteCartPricing.ts';
 import {reviewedSupplierStock,readReviewedSupplierStock} from '../../shared/websiteSupplierCheckoutLive.ts';
+import {verifiedManufacturerStock} from '../../shared/websiteSupplierCheckout.ts';
 import {websiteQuoteOnly} from './websiteQuoteOnly.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const images=(part:any)=>{
@@ -8,11 +9,13 @@ const images=(part:any)=>{
  return [...new Set(list)].slice(0,8);
 };
 function webShipState(part:any,snapshot:any){
+ if(Number(verifiedManufacturerStock(part))>0)return 'checkout_pending';
  const r=snapshot?.byPart?.get(String(part.id)), age=Date.now()-Date.parse(String(snapshot?.checkedAt??''));
  if(!r||String(r.item)!==String(part.turn14_item_id)||r.sku!==part.part_number||!Number.isFinite(age)||age<0||age>30*60*60_000)return 'pending';
  if(r.canPurchase===false)return 'out';
  if(r.canPurchase===true&&typeof r.quantity==='number'&&r.quantity>0)return 'checkout_pending';
- if(r.quantity===0&&!String(part.turn14_dropship_controller_id||'').trim())return 'out';
+ // Zero at the distributor alone does not rule out manufacturer fulfillment.
+ if(r.quantity===0&&verifiedManufacturerStock(part)===0)return 'out';
  return 'pending';
 }
 const details=(part:any)=>(Array.isArray(part.website_details)?part.website_details:[])

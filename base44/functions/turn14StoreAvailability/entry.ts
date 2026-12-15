@@ -1,4 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
+import {verifiedManufacturerStock} from '../../shared/websiteSupplierCheckout.ts';
 import {staffOrAutomation} from '../../shared/staffOrAutomation.ts';
 import {collectPages,idOf,supplierFields,validBrand} from '../../shared/turn14FeedSync.ts';
 
@@ -44,7 +45,7 @@ export default async function(req:Request){
     const found=byPart.get(String(p.id));
     const match=String(p.turn14_item_id)===found?.item&&String(p.part_number||'')===found?.sku;
     return {id:String(p.id),name:String(p.website_store_name||p.name||''),sku:String(p.part_number||''),quoteOnly:p.website_quote_only===true,shopQuantity:Math.max(0,Number(p.quantity_on_hand)||0),
-     supplierQuantity:match&&Number.isSafeInteger(found.quantity)&&found.quantity>=0?found.quantity:null,
+     manufacturerQuantity:verifiedManufacturerStock(p,now),supplierQuantity:match&&Number.isSafeInteger(found.quantity)&&found.quantity>=0?found.quantity:null,
      canPurchase:match&&typeof found.canPurchase==='boolean'?found.canPurchase:null};
    }).sort((a,b)=>a.name.localeCompare(b.name));
    return reply({parts,checkedAt,fresh,requests:run?.feed_requests??null,...extra},status);

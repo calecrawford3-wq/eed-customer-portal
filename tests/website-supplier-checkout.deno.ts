@@ -45,3 +45,13 @@ Deno.test('normalize sandbox freight wire format and reject backorders or unknow
  assertThrows(()=>normalizeTurn14CheckoutQuote(q({...shipment,shipping:[{...shipping,cost:undefined}]}),items));
  assertThrows(()=>normalizeTurn14CheckoutQuote(q({...shipment,items:[{...item,core_charge:3.11}]}),items));
 });
+
+import {verifiedManufacturerStock} from '../base44/shared/websiteSupplierCheckout.ts';
+Deno.test('manufacturer stock is separate, exact and expires; zero has a different meaning than unknown',()=>{
+ const p={...part,website_supplier_direct_stock_check:{sku:part.part_number,item:part.turn14_item_id,quantity:98,checked_at:checkedAt}};
+ assertEquals(verifiedManufacturerStock(p,now),98);
+ assertEquals(verifiedManufacturerStock({...p,part_number:'different package'},now),null);
+ assertEquals(verifiedManufacturerStock(p,now+25*60*60*1000),null);
+ assertEquals(verifiedManufacturerStock({...p,website_supplier_direct_stock_check:{...p.website_supplier_direct_stock_check,quantity:0}},now),0);
+ assertEquals(supplierPartEligibility(p,{...r,quantity:0},checkedAt,1,now).eligible,false);
+});

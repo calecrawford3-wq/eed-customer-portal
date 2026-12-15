@@ -4,6 +4,13 @@ const positiveCents=(amount:unknown)=>typeof amount==='number'&&Number.isSafeInt
 const validItem=(id:unknown)=>/^[1-9]\d{0,14}$/.test(String(id??''));
 const MAX_AGE_MS=30*60*60*1000;
 
+export function verifiedManufacturerStock(part:any,now=Date.now()):number|null{
+ const r=part?.website_supplier_direct_stock_check;
+ const age=now-Date.parse(String(r?.checked_at??''));
+ if(!r||r.sku!==part.part_number||String(r.item)!==String(part.turn14_item_id)||!Number.isFinite(age)||age<0||age>24*60*60_000||
+    !Number.isSafeInteger(r.quantity)||r.quantity<0)return null;
+ return r.quantity;
+}
 export function supplierPartEligibility(part:any, record:any, checkedAt:unknown, quantity=1, now=Date.now()){
  const age=now-Date.parse(String(checkedAt??''));
  const qty=record?.quantity;
