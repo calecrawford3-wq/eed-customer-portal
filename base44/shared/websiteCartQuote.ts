@@ -38,7 +38,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    const totalQty=(requestedParts.get(id)||0)+qty;requestedParts.set(id,totalQty);
    if((parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&Number(p.quantity_on_hand||0)<totalQty)return {error:`Insufficient inventory for ${String(p.name||'a part')}`,status:409};
    const pack=[p.website_shipping_weight_oz,p.website_shipping_length_in,p.website_shipping_width_in,p.website_shipping_height_in];
-   if(cart.length===1&&qty===1&&Number(p.quantity_on_hand)>=1&&p.website_shipping_requires_quote!==true&&!p.turn14_item_id&&p.turn14_dropship_enabled!==true&&pack.every((v:any)=>typeof v==='number'&&Number.isFinite(v)&&v>0)){
+   if(cart.length===1&&qty===1&&!parentId&&!custom&&groups.length===0&&addonCents===0&&Number(p.quantity_on_hand)>=1&&p.website_shipping_requires_quote!==true&&!p.turn14_item_id&&p.turn14_dropship_enabled!==true&&pack.every((v:any)=>typeof v==='number'&&Number.isFinite(v)&&v>0)){
     const review=p.website_ground_parcel_review;
     if(review)candidateGroundEvidence={landedUnitCostCents:review.landed_unit_cost_cents,maxGroundPostageCents:review.max_ground_postage_cents,verifiedThrough:review.verified_through};
    }
