@@ -261,6 +261,7 @@
       ]
     },
     "website_supplier_checkout_reviewed": {"type":"boolean","description":"A staff member has verified this exact supplier SKU is eligible for standard continental US checkout."},
+    "website_supplier_allowed_states": {"type":"array","items":{"type":"string"},"description":"When present, exact destinations cleared for this restricted SKU. An empty list blocks online sale."},
     "website_supplier_free_shipping_reviewed": {"type":"boolean","description":"Exact SKU can be considered for the free ground promotion if the quoted cost and margin qualify."},
     "website_shipping_requires_quote": {
       "type": "boolean",

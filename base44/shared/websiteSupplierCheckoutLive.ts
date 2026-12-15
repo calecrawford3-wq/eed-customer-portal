@@ -34,6 +34,7 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
  if(!supplierCheckoutEnabled()||!approvedOrigin.test(req.headers.get('origin')||''))return {error:'Shipping checkout is not available here.',status:403};
  const [line1,line2,city,state,zip,country]=addrFor(address);
  if(country!=='US'||!lower48Launch.test(state)||!line1||!city||!/^\d{5}(-\d{4})?$/.test(zip)||/\bP\.?\s*O\.?\s+Box\b/i.test(line1))return {error:'Online shipping is not available for this address. Contact Elite for help.',status:409};
+ if(lines.some((line:any)=>Array.isArray(line.allowedStates)&&!line.allowedStates.includes(state)))return {error:'An item in this cart cannot be sold to the selected state. Your card wasn’t charged.',status:409};
  const wanted=itemsFor(lines);
  if(!wanted.length||wanted.length>12||new Set(wanted.map(x=>x.itemId)).size!==wanted.length)return {error:'Please separate this cart into smaller orders.',status:409};
  const gateEntity=svc.entities.WebsiteSupplierQuoteGate;

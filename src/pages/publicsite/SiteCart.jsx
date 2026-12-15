@@ -12,7 +12,7 @@ export default function SiteCart(){
  const [shippingAddress,setShippingAddress]=useState({line1:'',line2:'',city:'',state:'',postal_code:''});
  const [addressSuggestions,setAddressSuggestions]=useState([]),[addressLoading,setAddressLoading]=useState(false),[addressConfigured,setAddressConfigured]=useState(null),[addressChosen,setAddressChosen]=useState(false);
  const [quote,setQuote]=useState(null),[quoteError,setQuoteError]=useState(''),[verifying,setVerifying]=useState(false),[delivery,setDelivery]=useState('ship');
- const [submitting,setSubmitting]=useState(false),[submitError,setSubmitError]=useState('');
+ const [submitting,setSubmitting]=useState(false),[submitError,setSubmitError]=useState(''),[confirmed,setConfirmed]=useState(null);
  const cartPayload=()=>items.map(i=>i.type==='part'?{type:'part',id:i.id,parentId:i.parentId||undefined,personalization:i.personalization||'',optionChoices:i.optionChoices||{},uploads:i.uploads||{},quantity:i.quantity}:{type:'engine',platform:i.platform,stage:i.stage,core:i.core,addonIds:i.addonIds||[],quantity:1});
  useEffect(()=>{if(!items.length){setQuote(null);return}let active=true;setQuote(null);setQuoteError('');setVerifying(true);const timer=setTimeout(()=>{base44Public.functions.invoke('quoteWebsiteCart',{items:items.map(i=>i.type==='part'?{type:'part',id:i.id,parentId:i.parentId||undefined,personalization:i.personalization||'',optionChoices:i.optionChoices||{},uploads:i.uploads||{},quantity:i.quantity}:{type:'engine',platform:i.platform,stage:i.stage,core:i.core,addonIds:i.addonIds||[],quantity:1})}).then(r=>{if(active)setQuote(r?.data||r)}).catch(e=>{if(active)setQuoteError(err(e))}).finally(()=>{if(active)setVerifying(false)})},350);return()=>{active=false;clearTimeout(timer)}},[items]);
  useEffect(()=>{const q=shippingAddress.line1.trim();if(delivery!=='ship'||addressChosen||q.length<4){setAddressSuggestions([]);return}let active=true;const timer=setTimeout(async()=>{setAddressLoading(true);try{const r=await base44Public.functions.invoke('suggestCheckoutAddress',{text:q}),d=r.data||r;if(active){setAddressSuggestions(d.suggestions||[]);setAddressConfigured(d.configured===true)}}catch{if(active)setAddressSuggestions([])}finally{if(active)setAddressLoading(false)}},350);return()=>{active=false;clearTimeout(timer)}},[shippingAddress.line1,addressChosen,delivery]);
@@ -21,6 +21,8 @@ export default function SiteCart(){
  const deposit=items.reduce((n,x)=>n+(x.type==='engine'?(Number(x.deposit)||0):(Number(x.price)||0))*x.quantity,0);
  const checkoutEnabled=quote?.checkoutEnabled===true;
  const shipsOnly=quote?.shipsOnly===true;
+ const confirmationKey=JSON.stringify({items,buyer,shippingAddress,delivery,checkoutMode});
+ const preparedOrder=confirmed?.key===confirmationKey?confirmed.order:null;
  const shippingEstimate=delivery==='pickup'||shipsOnly?0:(quote?.flatShippingCents||0);
  const taxRate=Number(quote?.taxRatePercent||0);
  const submit=async event=>{
@@ -30,14 +32,18 @@ export default function SiteCart(){
   if(delivery==='ship'&&(!shippingAddress.line1.trim()||!shippingAddress.city.trim()||!shippingAddress.state.trim()||!/^\d{5}(-\d{4})?$/.test(shippingAddress.postal_code.trim()))){setSubmitError('Enter a complete US shipping address with a valid ZIP code.');return}
   setSubmitting(true);
   try{
-   const prepared=await (checkoutMode==='account'&&shopper?base44:base44Public).functions.invoke('prepareWebsiteCartOrder',{items:cartPayload(),buyer,checkoutMode,shipping:{method:delivery,address:delivery==='ship'?{...shippingAddress,country:'US'}:{}}});
-   const order=prepared?.data||prepared;
-   if(!order?.orderReference)throw new Error(order?.error||'Unable to prepare your order');
+   let order=preparedOrder;
+   if(!order){
+    const prepared=await (checkoutMode==='account'&&shopper?base44:base44Public).functions.invoke('prepareWebsiteCartOrder',{items:cartPayload(),buyer,checkoutMode,shipping:{method:delivery,address:delivery==='ship'?{...shippingAddress,country:'US'}:{}}});
+    order=prepared?.data||prepared;
+    if(!order?.orderReference)throw new Error(order?.error||'Unable to prepare your order');
+    if(shipsOnly){setConfirmed({key:confirmationKey,order});setSubmitting(false);return}
+   }
    const started=await base44Public.functions.invoke('startWebsiteCartCheckout',{orderReference:order.orderReference,checkoutToken:order.checkoutToken});
    const payment=started?.data||started;
    if(!payment?.checkoutUrl)throw new Error(payment?.error||'Unable to start secure payment');
    window.location.href=payment.checkoutUrl;
-  }catch(e){setSubmitError(err(e));setSubmitting(false)}
+  }catch(e){setConfirmed(null);setSubmitError(err(e));setSubmitting(false)}
  };
  return <main className="max-w-6xl mx-auto px-6 lg:px-10 py-20 min-h-[70vh]">
   <p className="text-xs text-red-500 tracking-[.3em] uppercase font-bold">Elite online store</p>
@@ -86,8 +92,13 @@ export default function SiteCart(){
      </>}
     </section>
     {items.some(i=>i.type==='engine')&&<p className="text-xs text-amber-200 mt-5"><strong>Engine shipping billed separately.</strong> Freight, packaging, and insurance are calculated when your engine is completed. Engine freight is not included in today's payment.</p>}
+    {shipsOnly&&preparedOrder&&<div className="mt-5 space-y-2 border border-white/20 p-4 text-sm" role="status">
+     <p className="flex justify-between"><span>Shipping</span><strong>{usd(preparedOrder.shippingCents/100)}</strong></p>
+     <p className="flex justify-between"><span>Tax</span><strong>{usd(preparedOrder.taxCents/100)}</strong></p>
+     <p className="flex justify-between text-base"><span>Total before payment</span><strong>{usd(preparedOrder.totalCents/100)}</strong></p>
+    </div>}
     {submitError&&<p role="alert" className="mt-5 text-sm text-red-400">{submitError}</p>}
-    <button type="submit" disabled={!checkoutEnabled||submitting||verifying||!quote||!!quoteError} className="mt-6 w-full bg-red-600 hover:bg-red-700 disabled:bg-zinc-600 disabled:cursor-not-allowed text-white p-4 text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2">{submitting?'Redirecting to secure payment…':<><ShieldCheck size={16}/>Checkout securely</>}</button>
+    <button type="submit" disabled={!checkoutEnabled||submitting||verifying||!quote||!!quoteError} className="mt-6 w-full bg-red-600 hover:bg-red-700 disabled:bg-zinc-600 disabled:cursor-not-allowed text-white p-4 text-xs font-bold tracking-widest uppercase flex items-center justify-center gap-2">{submitting?(shipsOnly&&!preparedOrder?'Checking shipping…':'Redirecting to secure payment…'):<><ShieldCheck size={16}/>{shipsOnly&&!preparedOrder?'Check shipping and total':'Checkout securely'}</>}</button>
     <p className="text-xs text-zinc-500 mt-3 text-center">{checkoutEnabled?'Payment is handled by Stripe. Elite never sees your card details.':'Online checkout opens soon — contact Elite to place this order.'}</p>
     <Link to="/site/store" className="block text-center mt-5 text-sm underline">Continue shopping</Link>
    </aside>
