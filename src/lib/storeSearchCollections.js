@@ -64,3 +64,12 @@ export const collections=[
   links:[['Maxima engine oil and maintenance',page('micro-sprint-engine-oil')],['Elite machining services','/site/machining'],['Engine builds','/site/engines']]}
 ].map(x=>({...x,href:page(x.slug)}));
 export const collectionForSku=sku=>collections.find(c=>c.groups.some(g=>g.skus.includes(sku)));
+export const productSearchTitle=(p, fallback)=>({
+ 'GSL392':'Walbro GSL392 Micro Sprint Fuel Pump | Elite Engine Development',
+ '9-250':'DeatschWerks 9-250 Micro Sprint Fuel Pump | Elite',
+ '25-302BK':'AEM 25-302BK Micro Sprint Fuel Pressure Regulator | Elite',
+ '3737':'Innovate 3737 Bosch LSU 4.2 Wideband O₂ Sensor | Elite',
+ '14181-46E10':'Suzuki OEM Exhaust Gasket 14181-46E10 | Elite',
+ 'EED-1101':'Micro Sprint Intake Boot Cover | Elite Engine Development',
+ 'EED-PBE-SLT':'Powered By Elite Racing T-Shirt | Elite Engine Development',
+}[String(p?.sku||'')]||fallback);
