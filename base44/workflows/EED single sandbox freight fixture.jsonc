@@ -1,0 +1,41 @@
+{
+  "name": "EED single sandbox freight fixture",
+  "description": "One sandbox shipping quote for implementation verification. Cannot order or charge.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2026-12-20T02:00:00Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "eed_sandbox_checkout_freight",
+      "version": "1.0.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "freight_probe": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14SandboxCheckoutFreight",
+            "args": {}
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
