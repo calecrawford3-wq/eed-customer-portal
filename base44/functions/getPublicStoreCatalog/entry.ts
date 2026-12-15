@@ -1,6 +1,6 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {websiteStoreSettings} from '../../shared/websiteCartPricing.ts';
-import {websiteQuoteOnly} from '../../shared/websiteQuoteOnly.ts';
+import {websiteQuoteOnly} from './websiteQuoteOnly.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const images=(part:any)=>{
  const list=[part.website_image_url,...(Array.isArray(part.website_images)?part.website_images:[])].filter((u:any)=>typeof u==='string'&&/^https:\/\//.test(u));
