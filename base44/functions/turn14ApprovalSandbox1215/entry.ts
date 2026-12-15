@@ -19,13 +19,13 @@ export default async function(req:Request){
  try{
  const client_id=Deno.env.get('TURN14_CLIENT_ID'),client_secret=Deno.env.get('TURN14_CLIENT_SECRET');
  if(!client_id||!client_secret)throw Error('Sandbox account credentials not configured');
- const auth=await fetch(host+'/v1/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id,client_secret}),redirect:'error',signal:AbortSignal.timeout(8500)});
+ const auth=await fetch(host+'/v1/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id,client_secret}),redirect:'manual',signal:AbortSignal.timeout(8500)});
  if(auth.status!==200)throw new Upstream('/v1/token',auth.status,'Authentication stopped without retry');
  const token=(await auth.json())?.access_token;
  if(!token)throw Error('No token returned');
  async function request(route:string,payload?:unknown) {
   if(!(route==='/v1/shipping'||/^\/v1\/inventory\/brand\/(562|19|526|148)\?page=[1-9][0-9]?$/.test(route)||route==='/v1/quote'||route==='/v1/order/from_quote'))throw Error('Blocked route');
-  const rsp=await fetch(host+route,{method:payload?'POST':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{}),redirect:'error',signal:AbortSignal.timeout(12500)});
+  const rsp=await fetch(host+route,{method:payload?'POST':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json',...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{}),redirect:'manual',signal:AbortSignal.timeout(12500)});
   const data=await rsp.json().catch(()=>null);
   if(rsp.status!==200) {
    const errors=(Array.isArray(data?.errors)?data.errors:[]).slice(0,5).map((e:any)=>({title:cap(e?.title),detail:cap(e?.detail),code:cap(e?.code),pointer:cap(e?.source?.pointer)}));
