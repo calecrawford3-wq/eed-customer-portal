@@ -1,0 +1,43 @@
+{
+  "name": "EED Turn 14 staff stock check",
+  "description": "Read live inventory and orderability for currently published linked SKUs. Saves a staff-only snapshot; never quotes or places an order.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "0 7 * * *",
+      "one_time_date": null,
+      "timezone": "America/Chicago",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "eed_turn14_availability_daily",
+      "version": "1.0.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "refresh_stock": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14StoreAvailability",
+            "args": {
+              "action": "refresh"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
