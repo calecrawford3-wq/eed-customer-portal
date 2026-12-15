@@ -7,11 +7,13 @@ const norm=(s:unknown)=>String(s??'').trim().toUpperCase();
 const clean=(x:unknown,n=130)=>String(x??'').replace(/[\r\n\t]/g,' ').slice(0,n);
 const okId=(x:string)=>/^[0-9]{1,12}$/.test(x);
 const rows=(p:any)=>Array.isArray(p?.data)?p.data:[];
-const send=(o:any)=>{console.log('EED_CATALOG_1215 '+JSON.stringify(o));return Response.json(o);};
+
 export default async function(req:Request){
  if(req.method!=='POST'||Date.now()>Date.parse('2026-12-16T02:00:00Z'))return new Response(null,{status:404});
  const body=await req.json().catch(()=>null);
- if(body?.authorization!==pass||!await staffOrAutomation(createClientFromRequest(req)))return new Response(null,{status:403});
+ const sdk=createClientFromRequest(req);
+ if(body?.authorization!==pass||!await staffOrAutomation(sdk))return new Response(null,{status:403});
+ const send=async (o:any)=>{const summary=JSON.stringify(o);console.log('EED_CATALOG_1215 '+summary);await sdk.asServiceRole.entities.Turn14FeedRun.create({mode:'catalog_listing_research_1215',feed:o.mode,status:o.error?'failed':'success',test_environment:false,dry_run:true,started_at:new Date().toISOString(),finished_at:new Date().toISOString(),summary});return Response.json(o);};
  const mode=String(body.mode??''), brand=String(body.brand??'');
  const requested:Array<string>=Array.isArray(body.skus)?[...new Set<string>(body.skus.map(norm))]:[];
  const ids:Array<string>=Array.isArray(body.ids)?[...new Set<string>(body.ids.map((x:any)=>String(x)))]:[];
