@@ -1,0 +1,208 @@
+{
+  "name": "EED Catalog Audit Exact Matches",
+  "description": "Temporary read-only Turn 14 product sourcing validation.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2027-01-15T12:00:00Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "eed_catalog_match_audit",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "brand19": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "19",
+              "skus": [
+                "DW550-48-14-14-1",
+                "FI114962",
+                "FI114962-60S-4",
+                "FI114962-60S-8",
+                "9-250",
+                "88-1751",
+                "FI114962-60S"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand78"
+        }
+      },
+      {
+        "brand78": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "78",
+              "skus": [
+                "2360",
+                "CR10EK",
+                "CR9E",
+                "6263",
+                "CR9EK"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand92"
+        }
+      },
+      {
+        "brand92": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "92",
+              "skus": [
+                "M4061"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand134"
+        }
+      },
+      {
+        "brand134": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "134",
+              "skus": [
+                "3022000965",
+                "17014",
+                "0258007057"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand148"
+        }
+      },
+      {
+        "brand148": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "148",
+              "skus": [
+                "20-0262"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand475"
+        }
+      },
+      {
+        "brand475": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "475",
+              "skus": [
+                "33-4172",
+                "33-4175",
+                "40-3-0060",
+                "40-3-0050"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand526"
+        }
+      },
+      {
+        "brand526": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "526",
+              "skus": [
+                "39-109128",
+                "39-10901",
+                "30-02901",
+                "61920"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand558"
+        }
+      },
+      {
+        "brand558": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "558",
+              "skus": [
+                "HF204",
+                "HF138",
+                "HF204RC",
+                "HF138RC"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "brand562"
+        }
+      },
+      {
+        "brand562": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "turn14CatalogAudit1215",
+            "args": {
+              "mode": "match",
+              "brand": "562",
+              "skus": [
+                "14-203H",
+                "14-418",
+                "10-451H",
+                "21-825"
+              ],
+              "authorization": "eed-catalog-audit-1215-0a971"
+            }
+          },
+          "then": "end"
+        }
+      }
+    ]
+  }
+}
