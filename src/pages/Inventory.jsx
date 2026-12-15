@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import PartCsvImportModal from "@/components/inventory/PartCsvImportModal";
 import Turn14ImportModal from "@/components/inventory/Turn14ImportModal";
 import Turn14FeedDiagnostics from "@/components/inventory/Turn14FeedDiagnostics";
+import Turn14StoreAvailability from "@/components/inventory/Turn14StoreAvailability";
 import QuickCreateSupplierModal from "@/components/QuickCreateSupplierModal";
 import KitManager from "@/components/inventory/KitManager";
 import CoreManager from "@/components/inventory/CoreManager";
@@ -251,6 +252,7 @@ export default function Inventory() {
 
         {/* ─── Parts Tab ─── */}
         <TabsContent value="parts">
+          <Turn14StoreAvailability />
           <Turn14FeedDiagnostics />
           <div className="flex gap-3 mb-4 flex-wrap">
             <div className="relative flex-1 min-w-[200px]">
