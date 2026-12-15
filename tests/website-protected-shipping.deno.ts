@@ -27,7 +27,7 @@ eq(settleWebsiteCart(q,'ship','OK',{...settings,protectedGroundEnabled:true},evi
 eq(settleWebsiteCart(q,'pickup','HI',{...settings,protectedGroundEnabled:true}).shippingQuoteRequired,false,'pickup unchanged');
 const fixture={id:'abc',part_number:'ABC',sell_price:250,website_published:true,quantity_on_hand:3,website_shipping_weight_oz:16,website_shipping_width_in:4,website_shipping_length_in:8,website_shipping_height_in:2,website_ground_parcel_review:{landed_unit_cost_cents:20000,max_ground_postage_cents:1500,verified_through:expiry}};
 const cart=[{type:'part',id:'abc',quantity:1}];
-const quote=(record:any,entries:any[])=>quoteWebsiteCart({entities:{Part:{list:async()=>[record]}}},entries);
+const quote=(record:any,entries:any[])=>quoteWebsiteCart({entities:{Part:{filter:async(query:any)=>query.id.$in.includes(record.id)?[record]:[]}}},entries);
 const ready=await quote(fixture,cart);
 eq(ready.shippingEvidence?.landedUnitCostCents,20000,'evidence from inventory');
 eq(JSON.stringify(ready.quote).includes('landedUnitCostCents'),false,'cost not exposed');
