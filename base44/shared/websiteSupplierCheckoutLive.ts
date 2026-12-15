@@ -23,9 +23,10 @@ const addrFor=(a:any)=>[a.line1,a.line2,a.city,String(a.state??'').toUpperCase()
 export function supplierCheckoutKey(lines:any[],address:any,subtotalCents:number){
  return JSON.stringify({items:itemsFor(lines),address:addrFor(address),subtotalCents});
 }
+const destinationCleared=(lines:any[],state:string)=>lines.every((line:any)=>Array.isArray(line.allowedStates)?line.allowedStates.includes(state):state!=='CA');
 export function matchingSupplierEvidence(stored:any,lines:any[],address:any,subtotalCents:number){
  const age=Date.now()-Date.parse(String(stored?.createdAt??''));
- return supplierCheckoutEnabled()&&Number.isFinite(age)&&age>=0&&age<5*60_000&&
+ return supplierCheckoutEnabled()&&destinationCleared(lines,String(address?.state??'').trim().toUpperCase())&&Number.isFinite(age)&&age>=0&&age<5*60_000&&
    stored?.fingerprint===supplierCheckoutKey(lines,address,subtotalCents)&&
    Number.isSafeInteger(stored.shippingCents)&&stored.shippingCents>=0&&Array.isArray(stored.shippingIds)&&stored.shippingIds.length>0;
 }
@@ -34,7 +35,7 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
  if(!supplierCheckoutEnabled()||!approvedOrigin.test(req.headers.get('origin')||''))return {error:'Shipping checkout is not available here.',status:403};
  const [line1,line2,city,state,zip,country]=addrFor(address);
  if(country!=='US'||!lower48Launch.test(state)||!line1||!city||!/^\d{5}(-\d{4})?$/.test(zip)||/\bP\.?\s*O\.?\s+Box\b/i.test(line1))return {error:'Online shipping is not available for this address. Contact Elite for help.',status:409};
- if(lines.some((line:any)=>Array.isArray(line.allowedStates)?!line.allowedStates.includes(state):state==='CA'))return {error:'An item in this cart cannot be sold to the selected state. Your card wasn’t charged.',status:409};
+ if(!destinationCleared(lines,state))return {error:'An item in this cart cannot be sold to the selected state. Your card wasn’t charged.',status:409};
  const wanted=itemsFor(lines);
  if(!wanted.length||wanted.length>12||new Set(wanted.map(x=>x.itemId)).size!==wanted.length)return {error:'Please separate this cart into smaller orders.',status:409};
  const gateEntity=svc.entities.WebsiteSupplierQuoteGate;

@@ -31,12 +31,15 @@ Deno.test('guest checkout freight uses a complete supplier response; restricted 
   const address={line1:'400 Civic Center',city:'Tulsa',state:'OK',postal_code:'74103',country:'US'};
   const args={svc,req,buyer:{name:'Preview Only',email:'preview@example.com'},ref:'EC-PREVIEWONLY1',address,lines,subtotalCents:10495,settings:{freeThresholdCents:25000}};
   const restricted=await checkoutSupplierQuote({...args,address:{...address,state:'NY',postal_code:'10001'}});
-  assertMatch(restricted.error!,/cannot be sold/);assertEquals(calls.length,0);
+  assertMatch(restricted.error!,/cannot be sold/);
+  const california=await checkoutSupplierQuote({...args,address:{...address,state:'CA',postal_code:'90210'}});
+  assertMatch(california.error!,/cannot be sold/);assertEquals(calls.length,0);
   const result=await checkoutSupplierQuote(args);
   assertEquals(calls.map(x=>new URL(x).pathname),['/v1/token','/v1/quote']);
   assertEquals(result.evidence?.shippingCents,1293);
   assertEquals(status,['quoted']);assertEquals(holder.lock,'');
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,10495),true);
+  assertEquals(matchingSupplierEvidence(result.evidence,[{...lines[0],allowedStates:[]}],address,10495),false);
   assertEquals(matchingSupplierEvidence(result.evidence,lines,{...address,postal_code:'74047'},10495),false);
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,10995),false);
   const quote={shipsOnly:true,lines:[{type:'part',totalCents:10495}]};
