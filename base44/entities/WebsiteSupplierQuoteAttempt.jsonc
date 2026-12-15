@@ -1,7 +1,7 @@
 {
   "name":"WebsiteSupplierQuoteAttempt",
   "type":"object",
-  "properties":{"buyer_key":{"type":"string"},"status":{"type":"string","enum":["started","quoted","stopped","rate_limited"]},"reason":{"type":"string"}},
+  "properties":{"buyer_key":{"type":"string"},"status":{"type":"string","enum":["started","quoted","stopped","rate_limited"]},"reason":{"type":"string"},"timings":{"type":"object","description":"Admin-only timings in milliseconds and whether an OAuth token was reused."}},
   "required":["buyer_key","status"],
   "rls":{"read":{"user_condition":{"role":"admin"}},"create":{"user_condition":{"role":"admin"}},"update":{"user_condition":{"role":"admin"}},"delete":{"user_condition":{"role":"admin"}}}
 }

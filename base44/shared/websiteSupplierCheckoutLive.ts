@@ -31,6 +31,26 @@ export function matchingSupplierEvidence(stored:any,lines:any[],address:any,subt
    Number.isSafeInteger(stored.shippingCents)&&stored.shippingCents>=0&&Array.isArray(stored.shippingIds)&&stored.shippingIds.length>0;
 }
 
+type CachedToken={clientId:string;secret:string;token:string;usableUntil:number};
+let quoteToken:CachedToken|null=null;
+async function getSupplierToken(clientId:string,secret:string){
+ if(quoteToken?.clientId===clientId&&quoteToken.secret===secret&&Date.now()<quoteToken.usableUntil)
+  return {token:quoteToken.token,cached:true};
+ quoteToken=null;
+ const started=Date.now();
+ const response=await fetch(root+'/v1/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id:clientId,client_secret:secret}),redirect:'manual',signal:AbortSignal.timeout(8500)});
+ if(response.status!==200)throw Error('HTTP '+response.status);
+ const auth=await response.json();
+ const token=auth?.access_token;
+ if(typeof token!=='string'||!token)throw Error('No token');
+ const expires=Number(auth?.expires_in);
+ // Only reuse when the provider states the expiry. Keep a safety interval and a short cap.
+ if(Number.isFinite(expires)&&expires>30)quoteToken={clientId,secret,token,usableUntil:started+Math.min(300_000,expires*1000-30_000)};
+ return {token,cached:false};
+}
+const elapsed=(start:number)=>Math.max(0,Math.round(performance.now()-start));
+const contactValid=(email:string,phone:string)=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&phone.replace(/\D/g,'').length>=10;
+
 export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,subtotalCents,settings}:any){
  if(!supplierCheckoutEnabled()||!approvedOrigin.test(req.headers.get('origin')||''))return {error:'Shipping checkout is not available here.',status:403};
  const [line1,line2,city,state,zip,country]=addrFor(address);
@@ -38,6 +58,8 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
  if(!destinationCleared(lines,state))return {error:'An item in this cart cannot be sold to the selected state. Your card wasn’t charged.',status:409};
  const wanted=itemsFor(lines);
  if(!wanted.length||wanted.length>12||new Set(wanted.map(x=>x.itemId)).size!==wanted.length)return {error:'Please separate this cart into smaller orders.',status:409};
+ const started=performance.now();
+ const timings:Record<string,number|boolean>={};
  const gateEntity=svc.entities.WebsiteSupplierQuoteGate;
  const gates=rows(await gateEntity.filter({key:'global'},'id',2));
  const tooBusy={error:'Shipping checks are temporarily busy. Please try again in a moment.',status:429};
@@ -46,9 +68,11 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
  await gateEntity.updateMany({id:gate.id,$or:[{hold_until:{$lte:now}},{hold_until:''},{hold_until:null},{hold_until:{$exists:false}}]},{$set:{lock,hold_until:new Date(Date.now()+35000).toISOString()}});
  const recheck=await gateEntity.get(gate.id);
  if(recheck?.lock!==lock)return tooBusy;
+ timings.gate_ms=elapsed(started);
  const attempts=svc.entities.WebsiteSupplierQuoteAttempt;
  let phase='admission',attempt:any;
  try{
+  const admissionStarted=performance.now();
   const before=new Date(Date.now()-60_000).toISOString(),lockout=new Date(Date.now()-30*60_000).toISOString();
   const buyerKey=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(buyer.email)))].map(v=>v.toString(16).padStart(2,'0')).join('');
   const [globalRecent,ownRecent,blocked]=await Promise.all([
@@ -58,28 +82,37 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
   ]);
   if(rows(globalRecent).length>=4||rows(ownRecent).length>=3||rows(blocked).length)return tooBusy;
   attempt=await attempts.create({buyer_key:buyerKey,status:'started'});
+  timings.admission_ms=elapsed(admissionStarted);
   phase='auth';
   const id=Deno.env.get('TURN14_PRODUCTION_CLIENT_ID'),secret=Deno.env.get('TURN14_PRODUCTION_CLIENT_SECRET');
   const client_id=id&&secret?id:Deno.env.get('TURN14_CLIENT_ID'),client_secret=id&&secret?secret:Deno.env.get('TURN14_CLIENT_SECRET');
   if(!client_id||!client_secret)throw Error('Missing wholesale checkout authentication');
-  const response=await fetch(root+'/v1/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},body:new URLSearchParams({grant_type:'client_credentials',client_id,client_secret}),redirect:'manual',signal:AbortSignal.timeout(8500)});
-  if(response.status!==200)throw Error('HTTP '+response.status);
-  const token=(await response.json()).access_token;
-  if(typeof token!=='string'||!token)throw Error('No token');
+  const authStarted=performance.now();
+  const auth=await getSupplierToken(client_id,client_secret);
+  const token=auth.token;
+  timings.auth_ms=elapsed(authStarted); timings.token_cached=auth.cached;
   phase='quote';
-  const receiving=rows(await svc.entities.AppSettings.filter({key:'global'}))[0]||{};
-  const email=String(receiving.turn14_receiving_email||'').trim(),phone=String(receiving.turn14_receiving_phone||'').trim();
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||phone.replace(/\D/g,'').length<10)throw Error('Missing verified shop receiving contact');
+  let email=String(settings.supplierReceivingEmail||'').trim(),phone=String(settings.supplierReceivingPhone||'').trim();
+  if(!contactValid(email,phone)){
+   const receiving=rows(await svc.entities.AppSettings.filter({key:'global'}))[0]||{};
+   email=String(receiving.turn14_receiving_email||'').trim(); phone=String(receiving.turn14_receiving_phone||'').trim();
+  }
+  if(!contactValid(email,phone))throw Error('Missing verified shop receiving contact');
+  // Never send a quote if the lease could expire before the bounded supplier request completes.
+  if(Date.parse(recheck.hold_until)-Date.now()<12_000)throw Error('Checkout shipping lease nearly expired');
+  const quoteStarted=performance.now();
   const quote=await fetch(root+'/v1/quote',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({data:{environment:'production',po_number:ref,sales_source:2,locations:[{location:'default',combine_in_out_stock:false,items:wanted.map(x=>({item_identifier:x.itemId,item_identifier_type:'item_id',quantity:x.quantity}))}],recipient:{name:buyer.name,company:'',address:line1,address_2:line2,city,state,zip,country,email_address:email,phone_number:phone,is_shop_address:false}}}),redirect:'manual',signal:AbortSignal.timeout(11000)});
-  if(quote.status!==200) throw Error('HTTP '+quote.status);
+  timings.quote_ms=elapsed(quoteStarted);
+  if(quote.status===401&&quoteToken?.token===token)quoteToken=null;
+  if(quote.status!==200)throw Error('HTTP '+quote.status);
   const validated=normalizeTurn14CheckoutQuote(await quote.json(),wanted);
   const paid=supplierShippingCharge({itemSubtotalCents:subtotalCents,landedCostCents:validated.landedCostCents,carrierCents:validated.carrierCents,freeThresholdCents:settings.freeThresholdCents,state,eligibleForPromotion:lines.every((r:any)=>r.freeShippingEligible===true)});
-  await attempts.update(attempt.id,{status:'quoted'});
+  await attempts.update(attempt.id,{status:'quoted',timings:{...timings,total_ms:elapsed(started)}});
   return {evidence:{...validated,shippingCents:paid.shippingCents,createdAt:new Date().toISOString(),fingerprint:supplierCheckoutKey(lines,address,subtotalCents)}};
  }catch(e){
   const failure=String((e as Error)?.message||'unknown');
   const throttled=failure==='HTTP 429';
-  if(attempt?.id)await attempts.update(attempt.id,{status:throttled?'rate_limited':'stopped',reason:phase+': '+failure.slice(0,100)}).catch(()=>{});
+  if(attempt?.id)await attempts.update(attempt.id,{status:throttled?'rate_limited':'stopped',reason:phase+': '+failure.slice(0,100),timings:{...timings,total_ms:elapsed(started)}}).catch(()=>{});
   return {error:'We couldn’t verify shipping for this order. Your card wasn’t charged.',status:throttled?429:409};
  }finally{await gateEntity.updateMany({id:gate.id,lock},{$set:{lock:'',hold_until:''}}).catch(()=>{});}
 }
