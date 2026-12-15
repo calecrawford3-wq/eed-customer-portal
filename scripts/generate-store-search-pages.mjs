@@ -5,7 +5,7 @@ const root='https://eliteenginedevelopment.com';
 const safe=(v)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const url=(p)=>root+p;
 const store='/site/store';
-const detail=(id)=>store+'/product/'+id;
+const detail=(id)=>store+'/product/'+id+'/index.html';
 const schema=(v)=>JSON.stringify(v).replace(/</g,'\\u003c');
 const isImage=(v)=>typeof v==='string'&&/^https:\/\//.test(v);
 const nav=(links)=>links.map(([label,href])=>'<a href="'+safe(href)+'">'+safe(label)+'</a>').join('');
@@ -56,7 +56,7 @@ export function writeStoreBootstrapPages(outDir,list){
    const before=template.replace(/<title>[^<]*<\/title>/i,'').replace(/<meta\s+(?:name="description"|property="og:(?:type|site_name|title|description|url)")\s+content="[^"]*"\s*\/?>/gi,'').replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,'');
    if(!before.includes('<div id="root"></div>'))throw Error('Missing app bootstrap root');
    const html=before.replace('</head>',head(title,desc,path,null)+'<style>.eed-crawl-preview{max-width:71rem;margin:auto;padding:3rem 1.5rem;color:#fff;font:1rem/1.6 system-ui,sans-serif}.eed-crawl-preview h1{font-size:clamp(2rem,5vw,4rem);line-height:1.1}.eed-crawl-preview a{color:#ff8c87;text-decoration:underline;margin-right:.8rem}.eed-crawl-preview img{object-fit:contain;max-width:100%;height:auto}</style></head>').replace('<div id="root"></div>','<div id="root"><main class="eed-crawl-preview">'+body+'</main></div>');
-   const file=resolve(outDir,path.slice(1),'index.html');
+   const file=path.endsWith('/index.html')?resolve(outDir,path.slice(1)):resolve(outDir,path.slice(1),'index.html');
    mkdirSync(dirname(file),{recursive:true});writeFileSync(file,html);
  }
  stamp(store,copy.title,copy.description,`<p class="eyebrow">Elite Racing Parts</p><h1>${copy.heading}</h1><p class="lede">${copy.description}</p><nav class="related" aria-label="Shop by system">${nav([['All parts guides',partsGuideHref],...collections.map(c=>[c.heading,c.href])])}</nav><section><h2>Part listings</h2><ul>${list.map(p=>'<li><a href="'+detail(p.id)+'">'+safe(p.name)+'</a></li>').join('')}</ul></section>`);

@@ -17,7 +17,7 @@ const families = [
  ['ricks-suzuki-kit','Rick’s Suzuki GSX-R600 / 750 Charging Kit','Choose the kit that matches your battery type.',['Battery type'],[['14-99-300','Lithium'],['99-300','Lead-acid']]],
 ].map(([key,name,description,axes,entries])=>({key,name,description,axes,entries}));
 
-export const storePartHref = product => '/site/store/product/'+encodeURIComponent(product.id);
+export const storePartHref = product => '/site/store/product/'+encodeURIComponent(product.id)+'/index.html';
 const tokens=s=>String(s||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
 const matches=(fields,query)=>{
  const haystack=fields.join(' ').toLowerCase();

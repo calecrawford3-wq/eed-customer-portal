@@ -23,7 +23,7 @@ test('weight selection keeps packaging when possible and otherwise picks a real 
  assert.equal(selectFamilyOption(family,ten.id,1,'4 × 1-gallon jugs').product,gal);
  assert.equal(selectFamilyOption(family,gal.id,0,'5W-40').product,five);
  assert.equal(selectFamilyOption(family,five.id,1,'4 × 1-gallon jugs'),null);
- assert.equal(storePartHref(gal),'/site/store/product/30-019128');
+ assert.equal(storePartHref(gal),'/site/store/product/30-019128/index.html');
  assert.equal(new URL(storeProductInquiryHref(gal),'https://example.com').searchParams.get('part'),gal.sku);
 });
 test('groups by verified MPN, never by fuzzy title or ambiguous record',()=>{

@@ -261,6 +261,7 @@ const routes = createRoutesFromElements(
       <Route path="machining/superfinishing-work-order" element={<SiteSuperfinishingForm />} />
       <Route path="store" element={<SiteStore />} />
       <Route path="store/product/:id" element={<SiteStoreProduct />} />
+      <Route path="store/product/:id/index.html" element={<SiteStoreProduct />} />
       <Route path="cart" element={<SiteCart />} />
       <Route path="account" element={<SiteAccount />} />
       <Route path="portal" element={<SiteFullPortal />} />
