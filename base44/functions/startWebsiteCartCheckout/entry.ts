@@ -46,7 +46,7 @@ export default async function(req:Request){
   const appId=Deno.env.get('BASE44_APP_ID');
   if(!appId)return fail('App configuration is missing',503);
 
-  const stripe=new Stripe(key,{apiVersion:'2023-10-16'});
+  const stripe=new (Stripe as any)(key);
   const options:any={
     mode:'payment',
     ...(supplierEvidence?{expires_at:Math.floor(Date.now()/1000)+31*60,payment_method_types:['card']}:{}),
