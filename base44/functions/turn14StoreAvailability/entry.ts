@@ -2,7 +2,6 @@ import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {staffOrAutomation} from '../../shared/staffOrAutomation.ts';
 import {collectPages,idOf,supplierFields,validBrand} from '../../shared/turn14FeedSync.ts';
 
-const mode='production_store_availability';
 const prod='https://api.turn14.com';
 const list=(r:any):any[]=>Array.isArray(r)?r:r?.items??[];
 const hours=(n:number)=>n*60*60*1000;
@@ -33,7 +32,7 @@ export default async function(req:Request){
  const now=Date.now();
  try{
   const products=(await localRows(svc.Part,{website_published:true})).filter(p=>trackedItem(p)&&p.status!=='discontinued');
-  const previous=list(await svc.Turn14FeedRun.filter({mode,status:'success',test_environment:false},'-finished_at',1))[0];
+  const previous=list(await svc.Turn14StoreStockCheck.filter({status:'success'},'-finished_at',1))[0];
   const render=(run:any, extra={})=>{
    const checkedAt=run?.finished_at||null;
    const age=now-readTime(checkedAt);
@@ -52,11 +51,11 @@ export default async function(req:Request){
   };
   if(action==='read')return render(previous);
   if(previous&&now-readTime(previous.finished_at)<hours(18))return render(previous,{cached:true});
-  const latest=list(await svc.Turn14FeedRun.filter({mode,test_environment:false},'-started_at',1))[0];
+  const latest=list(await svc.Turn14StoreStockCheck.filter({},'-started_at',1))[0];
   if(latest&&now-readTime(latest.started_at)<(latest.status==='running'?120000:1800000)){
    return render(previous,{cached:true,message:latest.status==='running'?'A supplier check is already running.':'The last check stopped. Wait 30 minutes before trying again.'});
   }
-  const run=await svc.Turn14FeedRun.create({mode,feed:'inventory_and_purchasability',status:'running',test_environment:false,dry_run:true,started_at:new Date(now).toISOString()});
+  const run=await svc.Turn14StoreStockCheck.create({status:'running',started_at:new Date(now).toISOString()});
   let phase='mapping',requests=0;
   try{
    const maps=await localRows(svc.Turn14ItemMap,{match_status:'matched'});
@@ -115,11 +114,11 @@ export default async function(req:Request){
    const records=[...byItem].map(([item,{p}])=>({partId:String(p.id),sku:String(p.part_number||''),item,quantity:quantities.get(item)??null,canPurchase:purchase.get(item)??null}));
    if(!quantities.size)throw Error('No linked parts matched live supplier inventory');
    const values={status:'success',finished_at:new Date().toISOString(),checked:quantities.size,unmatched:products.length-quantities.size,feed_requests:requests,summary:JSON.stringify({records})};
-   await svc.Turn14FeedRun.update(run.id,values);
+   await svc.Turn14StoreStockCheck.update(run.id,values);
    return render(values);
   }catch(e){
    const error=phase+': '+String((e as Error)?.message??'Supplier check failed').slice(0,135);
-   await svc.Turn14FeedRun.update(run.id,{status:'failed',finished_at:new Date().toISOString(),error,feed_requests:requests,stopped_early:true}).catch(()=>{});
+   await svc.Turn14StoreStockCheck.update(run.id,{status:'failed',finished_at:new Date().toISOString(),error,feed_requests:requests}).catch(()=>{});
    return render(previous,{error});
   }
  }catch{return reply({error:'Could not read the Turn 14 availability view'},503);}
