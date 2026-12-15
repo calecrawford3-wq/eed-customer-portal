@@ -120,6 +120,11 @@
       "default": false,
       "description": "Explicit opt-in to display this part in the public Elite website store"
     },
+    "website_quote_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "Explicitly offer availability inquiries on published, standalone Turn 14-linked products with no tracked Elite stock. This never enables checkout."
+    },
     "website_inventory_policy": {
       "type": "string",
       "enum": [
