@@ -3,6 +3,8 @@ Usage: python scripts/build-ok-sales-tax-data.py QUARTER OTC_CSV_ZIP COPO_TEXT O
 COPO_TEXT is extracted from the matching Oklahoma Tax Commission PDF, in text order.
 Only governmental address ranges and tax jurisdiction codes are emitted.
 """
+import base64
+import gzip
 import csv
 from collections import Counter, defaultdict
 from decimal import Decimal
@@ -74,5 +76,6 @@ for k,zipmap in sorted(partitions.items()):
             else: out.append([lo,hi,p,rate,cc,mc,zlo,zhi])
         return out
     value={z:{s:merge(rs) for s,rs in sorted(streets.items())} for z,streets in sorted(zipmap.items())}
-    (dest / (k+".json")).write_text(json.dumps({"v":1,"quarter":quarter,"data":value},separators=(",",":"))+"\n")
-print(quarter,"source ranges",all_rows,"shards",len(partitions),"COPO fallback codes",misses.most_common(16),"total fallback",sum(misses.values()),"largest",max(p.stat().st_size for p in dest.glob("*.json")))
+    payload = json.dumps({"v":1,"quarter":quarter,"data":value},separators=(",",":")).encode("utf8")
+    (dest / (k+".txt")).write_bytes(base64.b64encode(gzip.compress(payload,mtime=0)))
+print(quarter,"source ranges",all_rows,"shards",len(partitions),"COPO fallback codes",misses.most_common(16),"total fallback",sum(misses.values()),"largest",max(p.stat().st_size for p in dest.glob("*.txt")))
