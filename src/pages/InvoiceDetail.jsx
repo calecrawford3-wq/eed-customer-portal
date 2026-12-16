@@ -1002,8 +1002,7 @@ function InvoiceEditor({ search }) {
         <Button variant="outline" size="sm" onClick={sendInvoice} disabled={sending || !form.customer_id}>
           <Send className="w-4 h-4 mr-1" />{sending ? "Sending..." : "Send"}
         </Button>
-      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={result=>{
-        if(result.documentStatus)setForm(f=>({...f,status:result.documentStatus}));
+      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={()=>{
         qc.invalidateQueries({queryKey:["invoices"]});
         qc.invalidateQueries({queryKey:["invoice",id]});
         qc.invalidateQueries({queryKey:["messages"]});

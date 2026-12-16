@@ -1836,8 +1836,7 @@ function EstimateEditor({ search }) {
         context={{ type: "estimate", id, number: form.estimate_number, buildId: form.build_id }}
       />
 
-      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={result=>{
-        if(result.documentStatus)setForm(f=>({...f,status:result.documentStatus}));
+      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={()=>{
         qc.invalidateQueries({queryKey:["estimates"]});
         qc.invalidateQueries({queryKey:["estimate",id]});
         qc.invalidateQueries({queryKey:["messages"]});

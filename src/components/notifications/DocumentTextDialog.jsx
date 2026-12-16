@@ -26,10 +26,11 @@ export default function DocumentTextDialog({draft,onClose,onSent}){
   lock.current=true;setBusy(true);setError('');
   try{
    const {data}=await base44.functions.invoke('documentSms',{kind,documentId,action:'send',review:preview.review,requestId:crypto.randomUUID(),confirmedPermission});
+   if(['sent','unknown','failed'].includes(data?.status))onSent?.(data);
    if(data?.status==='sent'){
     toast.success('Text accepted by the shop phone provider.');
     if(!data.logged)toast.warning('Text accepted, but the conversation log could not be saved.');
-    onSent?.(data);onClose();
+    onClose();
    }else if(data?.status==='unknown'){
     setOutcome('unknown');setError('Delivery wasn’t confirmed. It may still arrive. Check the text inbox with Cale before retrying.');
    }else if(data?.status==='failed'){
