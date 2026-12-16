@@ -14,9 +14,10 @@ export async function websiteShopHolds(svc: any, ids: Iterable<string>) {
  if (!Array.isArray(rows) || rows.length >= 1000) throw new Error('Could not verify available shop inventory');
  for (const row of rows) {
   if (!scoped.includes(row.part_id) || !['reserved','partially_consumed'].includes(row.status)) continue;
-  const reserved = Number(row.quantity_reserved ?? 0), consumed = Number(row.quantity_consumed ?? 0);
-  if (![reserved,consumed].every(x=>Number.isSafeInteger(x)&&x>=0)) throw new Error('Could not verify available shop inventory');
-  held.set(row.part_id,(held.get(row.part_id)||0)+Math.max(0,reserved-consumed));
+  // Active reservations already store the remaining held quantity.
+  const reserved = Number(row.quantity_reserved ?? 0);
+  if (!Number.isSafeInteger(reserved)||reserved<0) throw new Error('Could not verify available shop inventory');
+  held.set(row.part_id,(held.get(row.part_id)||0)+reserved);
  }
  return held;
 }
