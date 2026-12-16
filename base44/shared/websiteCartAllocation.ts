@@ -1,5 +1,6 @@
 // Turns a paid WebsiteCartOrder into Elite records: customer, invoice, engine jobs,
 // parts fulfillment and inventory movement. Every step is retry-safe.
+import {protectsShopReservations,websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
 const rows = (value: any): any[] => Array.isArray(value) ? value : value?.items || [];
 
 async function ensureCartCustomer(svc: any, order: any) {
@@ -131,6 +132,7 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
   // Inventory moves once, on the same guarded run that records fulfillment.
   const supplierCheckout=!!order.supplier_checkout_evidence;
   const shortages: string[] = [];
+  let protectedShortage = false;
   for (const line of lines.filter((item: any) => item.type === 'part')) {
     if(supplierCheckout)continue;
     const part = rows(await svc.entities.Part.filter({ id: line.partId }))[0];
@@ -138,6 +140,15 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
     if (part.website_inventory_policy === 'unlimited' || (line.parentId && rows(await svc.entities.Part.filter({id:line.parentId}))[0]?.website_inventory_policy === 'unlimited')) continue;
     const quantity = Number(line.quantity) || 0;
     const onHand = Number(part.quantity_on_hand) || 0;
+    if (protectsShopReservations(part.id)) {
+      let available = 0;
+      try { available = websiteShopAvailable(part, await websiteShopHolds(svc, [part.id])); } catch { /* Do not deduct unverified stock. */ }
+      if (available < quantity) {
+        protectedShortage = true;
+        shortages.push(`${line.name || line.sku || part.part_number} (${available} of ${quantity} available after job reservations)`);
+        continue;
+      }
+    }
     if (onHand < quantity) shortages.push(`${line.name || line.sku || part.part_number} (${onHand} of ${quantity} in stock)`);
     await svc.entities.Part.update(part.id, { quantity_on_hand: Math.max(0, onHand - quantity) });
   }
@@ -152,7 +163,7 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
         order_number: order.order_reference,
         customer_id: customerId,
         invoice_id: invoice.id,
-        status: supplierCheckout?'on_hold':'ready_to_pick',
+        status: supplierCheckout||protectedShortage?'on_hold':'ready_to_pick',
         ...(supplierCheckout?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place order in supplier portal using the verified checkout quote',turn14_quote_id:String(order.supplier_checkout_evidence.quoteId||''),turn14_quote_created_at:order.supplier_checkout_evidence.createdAt}:{}),
         payment_verified: true,
         recipient_name: order.buyer_name,

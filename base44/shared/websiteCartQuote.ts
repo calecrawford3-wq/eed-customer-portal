@@ -1,6 +1,7 @@
 // Server-side cart pricing. Catalog prices, stock and core availability are read here,
 // never trusted from the browser.
 import {reviewedSupplierStock,readReviewedSupplierStock} from './websiteSupplierCheckoutLive.ts';
+import {websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
 import {quoteEngineConfiguration} from './websiteEngineQuote.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const cents=(x:any)=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>=0?Math.round(Number(x)*100):null;
@@ -17,6 +18,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
  }
  // Exact IDs replace transferring an entire page of the shop catalog.
  const parts=ids.size?rows(await svc.entities.Part.filter({id:{$in:[...ids]}},'id',ids.size)):[];
+ const held=await websiteShopHolds(svc,ids);
  const pm=new Map(parts.map((p:any)=>[p.id,p]));
  let supplierStock:any=undefined;const supplierLines=new Map<string,any>();
  const requestedParts=new Map<string,number>();const lines:any[]=[];
@@ -48,7 +50,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    if(!p||(!parentId&&p.website_published!==true)||p.status==='discontinued'||unit===null)return {error:'A part is no longer available',status:409};
    const totalQty=(requestedParts.get(id)||0)+qty;requestedParts.set(id,totalQty);
    const supplierOnly=!parentId&&!custom&&groups.length===0&&Number(p.quantity_on_hand||0)===0&&p.website_supplier_checkout_reviewed===true;
-   const lacksPhysical=(parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&Number(p.quantity_on_hand||0)<totalQty;
+   const lacksPhysical=(parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&websiteShopAvailable(p,held)<totalQty;
    let fromSupplier=false;
    if(lacksPhysical){
     if(supplierOnly&&supplierStock===undefined)supplierStock=await readReviewedSupplierStock(svc);
