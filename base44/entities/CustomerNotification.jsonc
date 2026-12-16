@@ -89,7 +89,15 @@
     },
     "body_preview": {
       "type": "string",
-      "description": "Short preview of the message body for display in notification history"
+      "description": "Short preview of the message body for display in notification history",
+      "rls": {
+        "read": {
+          "user_condition": {
+            "role": "admin",
+            "id": "6ad7f47dbbde3f3008f81fa0"
+          }
+        }
+      }
     },
     "link_url": {
       "type": "string",

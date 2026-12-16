@@ -94,12 +94,7 @@
     "body"
   ],
   "rls": {
-    "read": {
-      "user_condition": {
-        "role": "admin",
-        "id": "6ad7f47dbbde3f3008f81fa0"
-      }
-    },
+    "read": false,
     "create": {
       "user_condition": {
         "role": "admin",
@@ -112,11 +107,6 @@
         "id": "6ad7f47dbbde3f3008f81fa0"
       }
     },
-    "delete": {
-      "user_condition": {
-        "role": "admin",
-        "id": "6ad7f47dbbde3f3008f81fa0"
-      }
-    }
+    "delete": false
   }
 }

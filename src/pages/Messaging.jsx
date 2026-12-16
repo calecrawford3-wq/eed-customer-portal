@@ -33,8 +33,17 @@ import DeleteConversationDialog from "@/components/messaging/DeleteConversationD
 export default function Messaging() {
   const {data: access,isPending}=useQuery({queryKey:['sms-inbox-access'],queryFn:()=>smsInbox('access'),refetchInterval:15000});
   if (isPending) return <p className="p-6 text-slate-500">Checking text inbox access…</p>;
-  if (!access?.allowed) return <section className="p-6"><h2 className="font-semibold">Text inbox is private</h2><p className="text-slate-600">Cale can grant access in Communications settings.</p></section>;
+  if (!access?.allowed) return <RestrictedMessaging />;
   return <MessagingInbox canDelete={access.owner===true} />;
+}
+
+function RestrictedMessaging() {
+  const [calls,setCalls]=useState(()=>new URLSearchParams(window.location.search).has("callId"));
+  return <section className="p-4 md:p-6 space-y-3">
+    {!calls && <div><h2 className="font-semibold">Text inbox is private</h2><p className="text-slate-600">Cale can grant access in Communications settings.</p></div>}
+    <Button type="button" variant="outline" onClick={()=>setCalls(!calls)}>{calls?"Back to messages":"View call history"}</Button>
+    {calls && <CallsView />}
+  </section>;
 }
 
 function MessagingInbox({canDelete}) {
@@ -454,10 +463,10 @@ function MessagingInbox({canDelete}) {
                 }
                 onCreateCustomer={() => setCreateCustomerOpen(true)}
                 onCreateSupplier={() => setCreateSupplierOpen(true)}
-                onDeleteConversation={() => {
+                onDeleteConversation={canDelete ? () => {
                   setDeleteConfirmation("");
                   setDeleteDialogOpen(true);
-                }}
+                } : undefined}
               />
 
               <MessageThread

@@ -297,9 +297,9 @@ Deno.serve(async (req) => {
 
       // Push notification — mobile
       await sendPushToAllSubscriptions(base44, {
-        title: pushTitle,
-        body: pushBody,
-        url: deepLink,
+        title: isMms ? "New shop MMS" : "New shop SMS",
+        body: "Open your Elite text inbox to read it.",
+        url: "/Messaging",
         recipientUserId: SMS_OWNER_ID,
       });
     } catch (pushError) {

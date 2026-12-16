@@ -568,8 +568,8 @@ Deno.serve(async (req) => {
       try {
         await sendPushToAllSubscriptions(base44, {
           title: "SMS failed to send",
-          body: notifMessage,
-          url: `/Messaging?phone=${canonicalTo}`,
+          body: "Open your Elite text inbox to check delivery.",
+          url: "/Messaging",
           recipientUserId: SMS_OWNER_ID,
         });
       } catch (e) {

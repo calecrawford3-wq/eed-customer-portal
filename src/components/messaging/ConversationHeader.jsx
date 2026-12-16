@@ -73,7 +73,7 @@ export default function ConversationHeader({
         </DropdownMenu>
       )}
 
-      <Button
+      {onDeleteConversation && (<Button
         variant="outline"
         size="sm"
         className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
@@ -81,7 +81,7 @@ export default function ConversationHeader({
         title="Delete entire conversation"
       >
         <Trash2 className="w-4 h-4" />
-      </Button>
+      </Button>)}
     </div>
   );
 }
