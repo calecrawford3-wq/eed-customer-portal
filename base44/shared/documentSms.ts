@@ -81,14 +81,15 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  if(typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.requestId))return failure(400,'A send request ID is required.');
  if(!transport.from)return failure(503,'The Elite shop text number is not configured.');
  const prior=doc.document_sms_claim;
- if(prior===body.requestId)return failure(409,'This send was already attempted. Check the text inbox before trying again.');
+ if(String(prior||"").split(":")[0]===body.requestId)return failure(409,'This send was already attempted. Check the text inbox before trying again.');
  const priorTime=Date.parse(doc.document_sms_attempted_at||'');
  if(Number.isFinite(priorTime)&&Date.now()-priorTime<120000)return failure(409,'This document was just texted or is sending. Check the inbox before retrying.');
  const token=doc.public_access_token||crypto.randomUUID().replace(/-/g,'');
+ const claim=body.requestId+':'+crypto.randomUUID();
  const sentAt=new Date().toISOString();
- await entity.updateMany({id:doc.id,$and:[unchanged('document_sms_claim',prior),unchanged('public_access_token',doc.public_access_token),{customer_id:customer.id},{status:doc.status}]},{$set:{document_sms_claim:body.requestId,document_sms_attempted_at:sentAt,public_access_token:token}});
+ await entity.updateMany({id:doc.id,$and:[unchanged('document_sms_claim',prior),unchanged('public_access_token',doc.public_access_token),{customer_id:customer.id},{status:doc.status}]},{$set:{document_sms_claim:claim,document_sms_attempted_at:sentAt,public_access_token:token}});
  const current=await one(entity,doc.id);
- if(!current||current.document_sms_claim!==body.requestId||current.public_access_token!==token)return failure(409,'Another send is in progress. Reopen the text preview.');
+ if(!current||current.document_sms_claim!==claim||current.public_access_token!==token)return failure(409,'Another send is in progress. Reopen the text preview.');
  const fresh=await one(svc.entities.Customer,customer.id);
  if(!fresh||smsEligibility(fresh,cfg.pref)||phone(fresh.phone)!==to||current.customer_id!==customer.id||current.status!==doc.status||
     docCopy(kind,current,fresh,doc.public_access_token||placeholder)!==reviewed)
@@ -99,12 +100,12 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  const outcome=['sent','failed','unknown'].includes(result?.status)?result.status:'unknown';
  let logged=true;
  try{
-  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,media_urls:[],channel:'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
+  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,media_urls:[],channel:message.length>160?'mms':'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
  }catch{logged=false;}
  let status=current.status;
  if(outcome==='sent'&&current.status==='draft'&&kind!=='additional_work'){
   try{
-   await entity.updateMany({id:doc.id,status:'draft',document_sms_claim:body.requestId},{$set:{status:'sent'}});
+   await entity.updateMany({id:doc.id,status:'draft',document_sms_claim:claim},{$set:{status:'sent'}});
    status=(await one(entity,doc.id))?.status||status;
   }catch{/* A confirmed text never becomes retryable because a status write failed. */}
  }

@@ -12,7 +12,7 @@ export default async function(req:Request){
   const from=d.length===10?'1'+d:/^1\d{10}$/.test(d)?d:'';
   const result=await documentSmsAction(api.asServiceRole,user,body,{from,send:async({to,message}:any)=>{
    try{
-    const r=await voipMsCall('sendSMS',{did:from.slice(1),dst:to.slice(1),message});
+    const r=await voipMsCall(message.length>160?'sendMMS':'sendSMS',{did:from.slice(1),dst:to.slice(1),message});
     return {status:r?.status==='success'?'sent':'failed',providerId:String(r?.sms||r?.sms_id||r?.message_id||r?.id||'')||null};
    }catch(e){
     return {status:e instanceof VoipMsError&&e.permanent?'failed':'unknown',providerId:null};

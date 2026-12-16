@@ -1,6 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.54";
 import { voipMsCall, VoipMsError } from "../../shared/voipMsApi.ts";
 
+import {notificationSmsCopy,smsEligibility} from '../../shared/documentSms.ts';
 import {hasSmsInboxAccess,isSmsOwner,smsStaffSender} from '../../shared/smsInboxAccess.ts';
 
 // Unified customer notification workflow — sends email and SMS in one call,
@@ -45,7 +46,8 @@ export default async function (req) {
       channels = [],
       subject,
       email_body,
-      sms_body,
+      sms_body: submittedSmsBody,
+      preview_sms = false,
       link_url,
       job_id,
       entity_id,
@@ -55,7 +57,7 @@ export default async function (req) {
     const preferences = { estimate_ready: 'notif_customer_estimate_ready', additional_work_ready: 'notif_customer_additional_work', stage_change: 'notif_customer_stage_change', completion: 'notif_customer_completion' };
     if (!Object.hasOwn(preferences, event_type)) return Response.json({ error: 'Unsupported notification event' }, { status: 400 });
     if (!Array.isArray(channels) || channels.some(c => !['email', 'sms'].includes(c))) return Response.json({ error: 'Invalid notification channels' }, { status: 400 });
-    if (channels.includes('sms') && !await hasSmsInboxAccess(base44.asServiceRole,user)) return Response.json({error:'Text inbox access is off. Choose email instead.'},{status:403});
+    let sms_body = submittedSmsBody;
     if (typeof idempotency_key !== 'string' || idempotency_key !== `${event_type}:${entity_id || customer_id}`) return Response.json({ error: 'Invalid event identity' }, { status: 400 });
     if (!event_type || !idempotency_key || !customer_id) {
       return Response.json(
@@ -96,6 +98,19 @@ export default async function (req) {
     const existing = (existingRes.items || existingRes || [])[0];
     const summary = (r, idempotent) => ({id:r.id,email_status:r.email_status,sms_status:r.sms_status,
       email_error:r.email_error,...(isSmsOwner(user)?{sms_error:r.sms_error}:{}),idempotent});
+
+    if (channels.includes('sms')) {
+      const pref=event_type==='estimate_ready'||event_type==='additional_work_ready'?'notification_estimates':'notification_build_updates';
+      const eligibility=smsEligibility(customer,pref);
+      if(eligibility&&preview_sms)return Response.json({error:eligibility},{status:409});
+      const fixed=await notificationSmsCopy(base44.asServiceRole,{event_type,entity_id,job_id},customer);
+      if(!fixed)return Response.json({error:'The notification does not match a saved document or job.'},{status:409});
+      const canEdit=await hasSmsInboxAccess(base44.asServiceRole,user);
+      if(preview_sms)return Response.json({body:fixed,canEdit});
+      if(!canEdit||!String(submittedSmsBody||'').trim())sms_body=fixed;
+    }else if(preview_sms){
+      return Response.json({error:'Select text to open a preview.'},{status:400});
+    }
 
     // Respect customer preferences while retaining legacy behavior for accounts
     // that have never configured a notification category.

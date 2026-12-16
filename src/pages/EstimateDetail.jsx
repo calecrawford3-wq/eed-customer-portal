@@ -19,7 +19,7 @@ import {
   Plus, Trash2, Send, Package, Wrench, Search,
   Wrench as WrenchIcon, Receipt, Recycle, Sparkles, Clock
 } from "lucide-react";
-import { openSmsDraft } from "@/lib/shareDocText";
+import DocumentTextDialog from "@/components/notifications/DocumentTextDialog";
 import { useNavigate } from "react-router-dom";
 import { useCustomerNotification } from "@/hooks/useCustomerNotification";
 import { toast } from "sonner";
@@ -152,6 +152,7 @@ function EstimateEditor({ search }) {
     }
   }, hasEditorDraft);
   const [sending, setSending] = useState(false);
+  const [documentText,setDocumentText]=useState(null);
   const [partPickerOpen, setPartPickerOpen] = useState(false);
   const [pickingIdx, setPickingIdx] = useState(null);
   const [poModalOpen, setPoModalOpen] = useState(false);
@@ -1536,39 +1537,9 @@ function EstimateEditor({ search }) {
     }
   };
 
-  const sendEstimateByText = async () => {
-    const customer = customers.find(c => c.id === form.customer_id);
-    if (!customer?.phone) { toast.error("Customer has no phone number"); return; }
-    if (!id) { toast.error("Save the estimate first"); return; }
-    setSending(true);
-    try {
-      let publicAccessToken = form.public_access_token;
-      if (!publicAccessToken) {
-        publicAccessToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      }
-      // No checkout session is generated until the customer chooses to pay.
-      const status = form.status === "draft" ? "sent" : form.status;
-      await base44.entities.Estimate.update(id, {
-        public_access_token: publicAccessToken,
-        stripe_checkout_url: null,
-        status,
-      });
-      setForm(f => ({ ...f, public_access_token: publicAccessToken, stripe_checkout_url: null, status }));
-      try {
-        await base44.functions.invoke("syncEstimateSnapshot", { estimateId: id, publicAccessToken });
-      } catch { /* link still usable */ }
-      const viewUrl = `https://portal.eedpower.com/estimate/${publicAccessToken}`;
-      const body = `Hi ${customer.first_name}, your estimate ${form.estimate_number} from Elite Engine Development is ready. Total: $${Number(form.total || 0).toFixed(2)}. Review & approve here: ${viewUrl}`;
-      if (openSmsDraft(customer.phone, body)) {
-        toast.success("Opening text message with estimate link…");
-      } else {
-        toast.error("Could not open messages — check the customer phone number");
-      }
-    } catch (e) {
-      toast.error("Failed to prepare text: " + (e?.message || "error"));
-    } finally {
-      setSending(false);
-    }
+  const sendEstimateByText = () => {
+    if (!id || isDirty()) {toast.error("Save the estimate and any changes before texting.");return;}
+    setDocumentText({kind:"estimate",documentId:id});
   };
 
   const { triggerNotify, notifyDialog } = useCustomerNotification();
@@ -1865,6 +1836,12 @@ function EstimateEditor({ search }) {
         context={{ type: "estimate", id, number: form.estimate_number, buildId: form.build_id }}
       />
 
+      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={result=>{
+        if(result.documentStatus)setForm(f=>({...f,status:result.documentStatus}));
+        qc.invalidateQueries({queryKey:["estimates"]});
+        qc.invalidateQueries({queryKey:["estimate",id]});
+        qc.invalidateQueries({queryKey:["messages"]});
+      }}/>
       {notifyDialog}
 
       <EstimateHeader

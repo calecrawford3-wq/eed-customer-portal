@@ -1,3 +1,4 @@
+import DocumentTextDialog from '@/components/notifications/DocumentTextDialog';
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,8 @@ export default function AdditionalWorkCard({ aw, job, findings }) {
   const [busy, setBusy] = useState(null);
   const [showDecline, setShowDecline] = useState(false);
   const [note, setNote] = useState("");
-  const [showSend, setShowSend] = useState(null); // "email" | "text" | null
+  const [showSend, setShowSend] = useState(null);
+  const [documentText,setDocumentText]=useState(null);
 
   const customerId = aw.customer_id || job?.customer_id;
   const { data: customer } = useQuery({
@@ -60,18 +62,7 @@ export default function AdditionalWorkCard({ aw, job, findings }) {
     setBusy(null);
   };
 
-  const sendText = async () => {
-    if (!customer?.phone) { toast.error("Customer has no phone on file"); return; }
-    setBusy("text");
-    try {
-      const msg = `Hello ${customer.first_name || "there"}, we have additional findings for your engine that need approval: ${approvalUrl}`;
-      const res = await base44.functions.invoke("sendVoipSms", { to: customer.phone, message: msg });
-      if (res?.data?.error) throw new Error(res.data.error);
-      toast.success(`Approval text sent to ${customer.phone}`);
-      setShowSend(null); setNote("");
-    } catch (e) { toast.error(e.message || "Failed to send text"); }
-    setBusy(null);
-  };
+
 
   const act = async (action) => {
     setBusy(action);
@@ -128,7 +119,7 @@ export default function AdditionalWorkCard({ aw, job, findings }) {
             <Button size="sm" variant="outline" onClick={() => setShowSend("email")} disabled={!!busy}>
               <Mail className="w-3.5 h-3.5" /> Email Link
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setShowSend("text")} disabled={!!busy}>
+            <Button size="sm" variant="outline" onClick={() => setDocumentText({kind:"additional_work",documentId:aw.id})} disabled={!!busy}>
               <MessageSquare className="w-3.5 h-3.5" /> Text Link
             </Button>
             <Button size="sm" variant="ghost" onClick={() => window.open(approvalUrl, "_blank")} disabled={!!busy}>
@@ -173,7 +164,7 @@ export default function AdditionalWorkCard({ aw, job, findings }) {
             </p>
             <Textarea value={note} onChange={e => setNote(e.target.value)} placeholder="Optional personal note" rows={2} className="text-sm" />
             <div className="flex gap-2">
-              <Button size="sm" className="bg-[#e20404] hover:bg-[#c00303]" onClick={showSend === "email" ? sendEmail : sendText} disabled={!!busy || (showSend === "email" ? !customer?.email : !customer?.phone)}>
+              <Button size="sm" className="bg-[#e20404] hover:bg-[#c00303]" onClick={sendEmail} disabled={!!busy || (showSend === "email" ? !customer?.email : !customer?.phone)}>
                 {busy === showSend ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : showSend === "email" ? <Mail className="w-3.5 h-3.5" /> : <MessageSquare className="w-3.5 h-3.5" />}
                 Send {showSend === "email" ? "Email" : "Text"}
               </Button>
@@ -181,6 +172,7 @@ export default function AdditionalWorkCard({ aw, job, findings }) {
             </div>
           </div>
         )}
+      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={()=>qc.invalidateQueries({queryKey:["messages"]})}/>
       </CardContent>
     </Card>
   );

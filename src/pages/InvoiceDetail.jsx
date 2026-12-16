@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowLeft, Plus, Trash2, Send, Printer, DollarSign, Package, Wrench, Search, Cog, Recycle, FileText, Paperclip, Download, Unlink, History, MessageSquare, Layers } from "lucide-react";
-import { openSmsDraft } from "@/lib/shareDocText";
+import DocumentTextDialog from "@/components/notifications/DocumentTextDialog";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import PartPickerModal from "@/components/estimates/PartPickerModal";
@@ -122,6 +122,7 @@ function InvoiceEditor({ search }) {
     }
   }, hasEditorDraft);
   const [sending, setSending] = useState(false);
+  const [documentText,setDocumentText]=useState(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
   const [partPickerOpen, setPartPickerOpen] = useState(false);
@@ -866,35 +867,9 @@ function InvoiceEditor({ search }) {
     toast.success(`Invoice sent to ${customer.email}`);
   };
 
-  const sendInvoiceByText = async () => {
-    const customer = customers.find(c => c.id === form.customer_id);
-    if (!customer?.phone) { toast.error("Customer has no phone number"); return; }
-    setSending(true);
-    try {
-      let accessToken = form.public_access_token;
-      if (!accessToken) {
-        accessToken = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      }
-      const status = form.status === "draft" ? "sent" : form.status;
-      const formToSave = { ...form, public_access_token: accessToken, status };
-      setForm(f => ({ ...f, public_access_token: accessToken, status }));
-      const saved = await saveMutation.mutateAsync(formToSave);
-      const invoiceId = id || saved?.id;
-      try {
-        await base44.functions.invoke("syncInvoiceSnapshot", { invoiceId, publicAccessToken: accessToken });
-      } catch { /* link still usable */ }
-      const viewUrl = `https://portal.eedpower.com/invoice/${accessToken}`;
-      const body = `Hi ${customer.first_name}, your invoice ${form.invoice_number} from Elite Engine Development is ready. Amount due: $${Number(form.balance_due ?? form.total ?? 0).toFixed(2)}. View & pay here: ${viewUrl}`;
-      if (openSmsDraft(customer.phone, body)) {
-        toast.success("Opening text message with invoice link…");
-      } else {
-        toast.error("Could not open messages — check the customer phone number");
-      }
-    } catch (e) {
-      toast.error("Failed to prepare text: " + (e?.message || "error"));
-    } finally {
-      setSending(false);
-    }
+  const sendInvoiceByText = () => {
+    if (!id || isDirty()) {toast.error("Save the invoice and any changes before texting.");return;}
+    setDocumentText({kind:"invoice",documentId:id});
   };
 
   const customer = customers.find(c => c.id === form.customer_id);
@@ -1027,6 +1002,12 @@ function InvoiceEditor({ search }) {
         <Button variant="outline" size="sm" onClick={sendInvoice} disabled={sending || !form.customer_id}>
           <Send className="w-4 h-4 mr-1" />{sending ? "Sending..." : "Send"}
         </Button>
+      <DocumentTextDialog draft={documentText} onClose={()=>setDocumentText(null)} onSent={result=>{
+        if(result.documentStatus)setForm(f=>({...f,status:result.documentStatus}));
+        qc.invalidateQueries({queryKey:["invoices"]});
+        qc.invalidateQueries({queryKey:["invoice",id]});
+        qc.invalidateQueries({queryKey:["messages"]});
+      }}/>
         <Button variant="outline" size="sm" onClick={sendInvoiceByText} disabled={sending || !form.customer_id} title="Send invoice link via text message">
           <MessageSquare className="w-4 h-4 mr-1" />{sending ? "Sending..." : "Text"}
         </Button>

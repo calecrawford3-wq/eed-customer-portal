@@ -47,6 +47,7 @@ export default function NotifyCustomerPanel({
   customerPhone,
   smsOptOut,
   canText=false,
+  canEditText=false,
   idempotencyKey,
   defaultSubject,
   defaultEmailBody,
@@ -245,6 +246,7 @@ export default function NotifyCustomerPanel({
             </Label>
             <Textarea
               value={smsBody}
+              readOnly={!canEditText}
               onChange={(e) => setSmsBody(e.target.value)}
               rows={3}
               className="text-sm"
@@ -350,7 +352,7 @@ export default function NotifyCustomerPanel({
             ) : (
               <Send className="w-4 h-4 mr-1" />
             )}
-            Send Email & Text
+            {sendEmail && sendSms && hasSms ? "Send Email & Text" : sendSms && hasSms ? "Send Text" : "Send Email"}
           </Button>
         </DialogFooter>
       </DialogContent>
