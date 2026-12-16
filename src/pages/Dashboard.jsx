@@ -1,3 +1,4 @@
+import {smsUnreadCount} from '@/lib/smsInbox';
 import React,{useState} from 'react';
 import {base44} from '@/api/base44Client';
 import {useQuery} from '@tanstack/react-query';
@@ -18,7 +19,7 @@ export default function Dashboard(){
  const {data:refreshRequests=[]}=useQuery({queryKey:['refreshRequests'],queryFn:()=>base44.entities.RefreshRequest.list('-created_date',100)});
  const {data:purchaseOrders=[]}=useQuery({queryKey:['purchaseOrders'],queryFn:()=>base44.entities.PurchaseOrder.list('-created_date',150),refetchInterval:30000});
  const {data:jobs=[]}=useQuery({queryKey:['home-jobs'],queryFn:()=>base44.entities.Job.filter({archived:false},'-created_date',150),staleTime:15000});
- const {data:unreadMessages=0}=useQuery({queryKey:['home-unread'],queryFn:()=>base44.entities.Message.count({is_read:false,direction:'inbound'}),refetchInterval:30000});
+ const {data:unreadMessages=0}=useQuery({queryKey:['home-unread'],queryFn:()=>smsUnreadCount(),refetchInterval:30000});
  const {data:exceptions=0}=useQuery({queryKey:['home-exceptions'],queryFn:()=>base44.entities.ExceptionAlert.count({status:'active'}),refetchInterval:30000});
  const {data:pendingEstimates=0}=useQuery({queryKey:['home-pending-estimates'],queryFn:()=>base44.entities.Estimate.count({status:'sent'}),refetchInterval:30000});
 

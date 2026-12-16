@@ -1,3 +1,4 @@
+import {smsInbox} from '@/lib/smsInbox';
 import React, { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -30,6 +31,13 @@ import ComposeDialog from "@/components/messaging/ComposeDialog";
 import DeleteConversationDialog from "@/components/messaging/DeleteConversationDialog";
 
 export default function Messaging() {
+  const {data: access,isPending}=useQuery({queryKey:['sms-inbox-access'],queryFn:()=>smsInbox('access'),refetchInterval:15000});
+  if (isPending) return <p className="p-6 text-slate-500">Checking text inbox access…</p>;
+  if (!access?.allowed) return <section className="p-6"><h2 className="font-semibold">Text inbox is private</h2><p className="text-slate-600">Cale can grant access in Communications settings.</p></section>;
+  return <MessagingInbox canDelete={access.owner===true} />;
+}
+
+function MessagingInbox({canDelete}) {
   const queryClient = useQueryClient();
 
   const [selectedPhone, setSelectedPhone] = useState(null);
@@ -46,7 +54,8 @@ export default function Messaging() {
   const [composeAttachments, setComposeAttachments] = useState([]);
   const [composeAttachmentError, setComposeAttachmentError] = useState("");
 
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteOpen] = useState(false);
+  const setDeleteDialogOpen = (open) => setDeleteOpen(canDelete && open);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
@@ -100,7 +109,7 @@ export default function Messaging() {
 
   const { data: messages = [], isLoading } = useQuery({
     queryKey: ["messages"],
-    queryFn: () => base44.entities.Message.list("-sent_at", 500),
+    queryFn: () => smsInbox("list").then(result=>result.messages),
     refetchInterval: 15000,
   });
 
@@ -173,7 +182,7 @@ export default function Messaging() {
     );
     if (unread.length === 0) return;
     Promise.all(
-      unread.map((message) => base44.entities.Message.update(message.id, { is_read: true }))
+      [smsInbox("markRead", {ids:unread.map(message=>message.id)})]
     )
       .then(() => queryClient.invalidateQueries({ queryKey: ["messages"] }))
       .catch(() => {});
@@ -186,7 +195,7 @@ export default function Messaging() {
         throw new Error("No messages were found in this conversation.");
       }
       const results = await Promise.allSettled(
-        messagesToDelete.map((message) => base44.entities.Message.delete(message.id))
+        [smsInbox("delete", {ids:messagesToDelete.map(message=>message.id)})]
       );
       const failures = results.filter((r) => r.status === "rejected");
       if (failures.length > 0) {

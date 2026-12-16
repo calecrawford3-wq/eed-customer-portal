@@ -10,6 +10,8 @@ import { voipMsCall } from "../../shared/voipMsApi.ts";
  * Input:  { messages: [{ id, voip_id }] }
  * Output: { updated: [internalId, ...], still_pending: [internalId, ...] }
  */
+import {hasSmsInboxAccess} from '../../shared/smsInboxAccess.ts';
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
@@ -19,6 +21,9 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    if (!await hasSmsInboxAccess(base44.asServiceRole,user)) {
+      return Response.json({error:'Text inbox access is off'},{status:403});
+    }
     const body = await req.json().catch(() => ({}));
     const messages = Array.isArray(body?.messages) ? body.messages : [];
 

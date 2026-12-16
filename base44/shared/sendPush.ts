@@ -10,7 +10,7 @@ import webpush from 'npm:web-push@3.6.7';
  * @param body    — notification body text
  * @param url     — in-app route to open when the notification is tapped
  */
-export async function sendPushToAllSubscriptions(base44, { title, body, url = '/Messaging' }) {
+export async function sendPushToAllSubscriptions(base44, { title, body, url = '/Messaging', recipientUserId = '' }) {
   const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY');
   const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY');
   if (!vapidPublicKey || !vapidPrivateKey) {
@@ -24,7 +24,10 @@ export async function sendPushToAllSubscriptions(base44, { title, body, url = '/
     vapidPrivateKey
   );
 
-  const subscriptions = await base44.asServiceRole.entities.PushSubscription.list('-created_date', 500);
+  const records = base44.asServiceRole.entities.PushSubscription;
+  const subscriptions = recipientUserId
+    ? (await records.filter({user_id:recipientUserId},'-created_date',500))
+    : (await records.list('-created_date',500));
   if (!subscriptions || subscriptions.length === 0) {
     return { sent: 0, failed: 0, cleaned: 0, configured: true };
   }
@@ -35,6 +38,7 @@ export async function sendPushToAllSubscriptions(base44, { title, body, url = '/
   const staleIds = [];
 
   for (const sub of subscriptions) {
+    if (recipientUserId && sub.user_id !== recipientUserId) continue;
     const pushSub = {
       endpoint: sub.endpoint,
       keys: { p256dh: sub.p256dh_key, auth: sub.auth_key },

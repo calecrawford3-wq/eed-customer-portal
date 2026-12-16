@@ -1,3 +1,4 @@
+import SmsInboxAccessPanel from '@/components/settings/SmsInboxAccessPanel';
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -305,6 +306,7 @@ export default function Settings() {
           <SettingsLinks title="Customer portal administration" description="Customer accounts and the existing onboarding workflow are managed in their respective areas. Additional required-field toggles and customer feature flags need backend integration before they can be enforced." links={[{label:'Customer Portal',to:'/CustomerPortal'},{label:'Customer Records',to:'/Customers'},{label:'Refresh Requests',to:'/RefreshRequests'},{label:'Customer Success',to:'/CustomerSuccess'}]}/>
         </TabsContent>
         <TabsContent value="communications" className="space-y-4">
+          <SmsInboxAccessPanel />
           <SettingsLinks title="Communication settings" description="Configure email delivery, phone integrations and alerts." links={[{label:'Email Configuration',to:'/Settings?tab=email'},{label:'Phone Configuration',to:'/Settings?tab=telephony'},{label:'Notifications',to:'/Settings?tab=notifications'}]}/>
           <section className="rounded-lg border bg-white p-4 space-y-3"><h3 className="font-semibold">Notification preferences</h3><NotificationSettingsPanel form={form} set={set}/></section>
         </TabsContent>

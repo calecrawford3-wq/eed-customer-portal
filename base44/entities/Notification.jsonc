@@ -44,9 +44,33 @@
   ],
   "rls": {
     "read": {
-      "user_condition": {
-        "role": "admin"
-      }
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin",
+            "id": "6ad7f47dbbde3f3008f81fa0"
+          }
+        },
+        {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "data.type": {
+                "$ne": "new_message"
+              }
+            },
+            {
+              "data.title": {
+                "$ne": "SMS failed to send"
+              }
+            }
+          ]
+        }
+      ]
     },
     "create": {
       "user_condition": {
@@ -54,14 +78,62 @@
       }
     },
     "update": {
-      "user_condition": {
-        "role": "admin"
-      }
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin",
+            "id": "6ad7f47dbbde3f3008f81fa0"
+          }
+        },
+        {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "data.type": {
+                "$ne": "new_message"
+              }
+            },
+            {
+              "data.title": {
+                "$ne": "SMS failed to send"
+              }
+            }
+          ]
+        }
+      ]
     },
     "delete": {
-      "user_condition": {
-        "role": "admin"
-      }
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin",
+            "id": "6ad7f47dbbde3f3008f81fa0"
+          }
+        },
+        {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "data.type": {
+                "$ne": "new_message"
+              }
+            },
+            {
+              "data.title": {
+                "$ne": "SMS failed to send"
+              }
+            }
+          ]
+        }
+      ]
     }
   }
 }

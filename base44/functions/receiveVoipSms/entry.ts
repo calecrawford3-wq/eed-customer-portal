@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { sendPushToAllSubscriptions } from '../../shared/sendPush.ts';
+import { SMS_OWNER_ID } from '../../shared/smsInboxAccess.ts';
 import { resolveCaller } from '../../shared/resolveCaller.ts';
 
 function normalizeNanpaNumber(value: string): string {
@@ -299,6 +300,7 @@ Deno.serve(async (req) => {
         title: pushTitle,
         body: pushBody,
         url: deepLink,
+        recipientUserId: SMS_OWNER_ID,
       });
     } catch (pushError) {
       console.error('Push notification failed');

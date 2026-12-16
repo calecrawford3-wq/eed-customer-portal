@@ -1,3 +1,4 @@
+import {smsInbox} from '@/lib/smsInbox';
 import React from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
@@ -10,7 +11,7 @@ export default function JobCommsTab({ job, customer }) {
   const phone = customer?.phone;
   const { data: messages = [] } = useQuery({
     queryKey: ["job-messages", phone],
-    queryFn: () => base44.entities.Message.filter({ phone_number: phone || "none" }, "-sent_at", 20),
+    queryFn: () => smsInbox("thread", {phone}).then(r=>r.messages).catch(()=>[]),
     enabled: !!phone,
   });
   const { data: emails = [] } = useQuery({

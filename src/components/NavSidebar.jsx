@@ -1,3 +1,4 @@
+import {smsUnreadCount} from '@/lib/smsInbox';
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -161,7 +162,7 @@ export default function NavSidebar({ currentPageName, collapsed, onNavigate, all
   // Actionable-count badges only (messages, approvals, refresh requests, exceptions)
   const { data: unreadCount = 0 } = useQuery({
     queryKey: ["nav-badge-messages"],
-    queryFn: () => base44.entities.Message.count({ is_read: false, direction: "inbound" }),
+    queryFn: () => smsUnreadCount(),
     refetchInterval: 30000,
     enabled: allowedPages===null,
   });
