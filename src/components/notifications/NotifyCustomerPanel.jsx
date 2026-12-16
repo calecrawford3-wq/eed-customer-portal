@@ -180,7 +180,7 @@ export default function NotifyCustomerPanel({
                 ? customerPhone
                 : smsOptOut
                 ? "SMS opted out"
-                : !canText ? "Texting is restricted to Cale" : "No phone on file"}
+                : !canText ? "Texting access is off" : "No phone on file"}
             </Badge>
           </div>
         </div>

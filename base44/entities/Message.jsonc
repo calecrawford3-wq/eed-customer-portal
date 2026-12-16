@@ -86,6 +86,10 @@
       "type": "string",
       "format": "date-time",
       "description": "When the message was sent or received"
+    },
+    "staff_sender_name": {
+      "type": "string",
+      "description": "Internal name of the signed-in admin who sent an outbound text; never included in customer SMS content."
     }
   },
   "required": [

@@ -59,6 +59,9 @@ export default function MessageBubble({
           </div>
         )}
 
+        {message.direction === "outbound" && message.staff_sender_name && (
+          <p className="mb-1 text-xs font-medium opacity-90">Sent by {message.staff_sender_name}</p>
+        )}
         {hasBody && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
 
         {mediaUrls.length > 0 && (

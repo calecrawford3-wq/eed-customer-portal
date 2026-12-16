@@ -12,11 +12,11 @@ export default function SmsInboxAccessPanel(){
  if(!ownersView)return null;
  return <section className="rounded-lg border bg-white p-4 space-y-3" aria-labelledby="sms-admin-title">
   <h3 id="sms-admin-title" className="font-semibold">Text inbox access</h3>
-  <p className="text-sm text-slate-600">You can always see all shop texts. Turn on access for an admin only if they should see all past and future conversations. Access is view-only; they cannot send, reply, or delete texts.</p>
+  <p className="text-sm text-slate-600">You can always see all shop texts. Turn on access for an admin only if they should see all past and future conversations. Enabled admins can read, send, and reply from the shared shop number. Only you can grant access or delete history.</p>
   {roster.isPending?<p>Loading admins…</p>:roster.isError?<p>Could not load admins. Reload to try again.</p>:
    roster.data?.admins?.length?roster.data.admins.map(admin=><label key={admin.id} className="flex min-h-11 cursor-pointer items-center gap-3">
     <input type="checkbox" checked={admin.enabled} disabled={change.isPending}
-     onChange={e=>{const enabled=e.target.checked;if(!enabled||window.confirm(`Let ${admin.name} see all past and future shop texts?`))change.mutate({userId:admin.id,enabled});}}/>
+     onChange={e=>{const enabled=e.target.checked;if(!enabled||window.confirm(`Let ${admin.name} see all shop texts and send replies from the shop number?`))change.mutate({userId:admin.id,enabled});}}/>
     <span>{admin.name}{admin.email&&admin.name!==admin.email?<small className="block text-slate-500">{admin.email}</small>:null}</span>
    </label>):<p>No other admins.</p>}
  </section>;

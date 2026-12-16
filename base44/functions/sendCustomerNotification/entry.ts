@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.54";
 import { voipMsCall, VoipMsError } from "../../shared/voipMsApi.ts";
 
-import {isSmsOwner} from '../../shared/smsInboxAccess.ts';
+import {hasSmsInboxAccess,isSmsOwner,smsStaffSender} from '../../shared/smsInboxAccess.ts';
 
 // Unified customer notification workflow — sends email and SMS in one call,
 // tracks delivery status per channel, prevents duplicates via idempotency_key,
@@ -55,7 +55,7 @@ export default async function (req) {
     const preferences = { estimate_ready: 'notif_customer_estimate_ready', additional_work_ready: 'notif_customer_additional_work', stage_change: 'notif_customer_stage_change', completion: 'notif_customer_completion' };
     if (!Object.hasOwn(preferences, event_type)) return Response.json({ error: 'Unsupported notification event' }, { status: 400 });
     if (!Array.isArray(channels) || channels.some(c => !['email', 'sms'].includes(c))) return Response.json({ error: 'Invalid notification channels' }, { status: 400 });
-    if (channels.includes('sms') && !isSmsOwner(user)) return Response.json({error:'Only Cale can send shop texts. Choose email instead.'},{status:403});
+    if (channels.includes('sms') && !await hasSmsInboxAccess(base44.asServiceRole,user)) return Response.json({error:'Text inbox access is off. Choose email instead.'},{status:403});
     if (typeof idempotency_key !== 'string' || idempotency_key !== `${event_type}:${entity_id || customer_id}`) return Response.json({ error: 'Invalid event identity' }, { status: 400 });
     if (!event_type || !idempotency_key || !customer_id) {
       return Response.json(
@@ -244,6 +244,7 @@ export default async function (req) {
                 customer_name: `${customer.first_name || ""} ${customer.last_name || ""}`.trim(),
                 phone_number: canonicalTo,
                 direction: "outbound",
+                staff_sender_name:smsStaffSender(user),
                 from_number: canonicalFrom,
                 to_number: canonicalTo,
                 body: message,

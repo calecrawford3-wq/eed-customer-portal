@@ -34,7 +34,7 @@ export default function Messaging() {
   const {data: access,isPending}=useQuery({queryKey:['sms-inbox-access'],queryFn:()=>smsInbox('access'),refetchInterval:15000});
   if (isPending) return <p className="p-6 text-slate-500">Checking text inbox access…</p>;
   if (!access?.allowed) return <RestrictedMessaging />;
-  return <MessagingInbox canDelete={access.owner===true} />;
+  return <MessagingInbox canSend={access.canSend===true} canDelete={access.owner===true} />;
 }
 
 function RestrictedMessaging() {
@@ -46,7 +46,7 @@ function RestrictedMessaging() {
   </section>;
 }
 
-function MessagingInbox({canDelete}) {
+function MessagingInbox({canSend,canDelete}) {
   const queryClient = useQueryClient();
 
   const [selectedPhone, setSelectedPhone] = useState(null);
@@ -88,7 +88,7 @@ function MessagingInbox({canDelete}) {
       const normalized = normalizePhone(phoneParam);
       setSelectedPhone(normalized);
       setTab("messages");
-      if (canDelete && params.get("compose")) {
+      if (canSend && params.get("compose")) {
         setComposePhone(normalized);
         setComposeOpen(true);
       }
@@ -191,7 +191,7 @@ function MessagingInbox({canDelete}) {
     );
     if (unread.length === 0) return;
     Promise.all(
-      canDelete ? [smsInbox("markRead", {ids:unread.map(message=>message.id)})] : []
+      canSend ? [smsInbox("markRead", {ids:unread.map(message=>message.id)})] : []
     )
       .then(() => queryClient.invalidateQueries({ queryKey: ["messages"] }))
       .catch(() => {});
@@ -256,7 +256,7 @@ function MessagingInbox({canDelete}) {
 
   // Send reply in selected conversation
   const handleSend = () => {
-    if (!canDelete) return;
+    if (!canSend) return;
     const hasText = Boolean(draft.trim());
     const hasAttachments = attachments.length > 0;
     if ((!hasText && !hasAttachments) || !selectedPhone) return;
@@ -315,7 +315,7 @@ function MessagingInbox({canDelete}) {
 
   // Send from compose dialog
   const handleComposeSend = () => {
-    if (!canDelete) return;
+    if (!canSend) return;
     const hasText = Boolean(composeMessage.trim());
     const hasAttachments = composeAttachments.length > 0;
     if (!composePhone.trim() || (!hasText && !hasAttachments)) return;
@@ -412,7 +412,7 @@ function MessagingInbox({canDelete}) {
                 </Button>
               )}
               {permission === "granted" && <Bell className="w-4 h-4 text-[#e20404]" />}
-              {canDelete && <Button variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
+              {canSend && <Button variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
                 <PenSquare className="w-4 h-4 mr-1" />
                 <span className="hidden sm:inline">New</span>
               </Button>}
@@ -475,12 +475,12 @@ function MessagingInbox({canDelete}) {
                 selectedPhone={selectedPhone}
                 selectedConversation={selectedConversation}
                 pendingMessages={pendingMessages}
-                onRetryPending={canDelete ? retrySend : undefined}
-                onResend={canDelete ? resendMessageMutation.mutate : undefined}
+                onRetryPending={canSend ? retrySend : undefined}
+                onResend={canSend ? resendMessageMutation.mutate : undefined}
                 resendIsPending={resendMessageMutation.isPending}
               />
 
-              {canDelete ? <ReplyComposer
+              {canSend ? <ReplyComposer
                 draft={draft}
                 setDraft={setDraft}
                 attachments={attachments}
@@ -489,7 +489,7 @@ function MessagingInbox({canDelete}) {
                 setAttachmentError={setAttachmentError}
                 onSend={handleSend}
                 onKeyDown={handleKeyDown}
-              /> : <p className="border-t bg-white p-3 text-sm text-slate-600">View only. Cale sends replies from the shop number.</p>}
+              /> : <p className="border-t bg-white p-3 text-sm text-slate-600">Texting access is off.</p>}
             </div>
           ) : (
             <div className="hidden sm:flex flex-1 items-center justify-center bg-slate-50">

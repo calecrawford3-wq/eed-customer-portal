@@ -6,7 +6,7 @@ export async function smsInboxAction(svc:any,user:any,body:any) {
  const ok=(data:any)=>({status:200,data});
  const action=body?.action;
  const owner=isSmsOwner(user);
- if(action==='access')return ok({owner,canSend:owner,allowed:await hasSmsInboxAccess(svc,user)});
+ if(action==='access'){const allowed=await hasSmsInboxAccess(svc,user);return ok({owner,canSend:allowed,allowed});}
  if(action==='listAdmins'||action==='setAccess'){
   if(!owner)return fail(403,'Only Cale can manage text access');
   const grants=svc.entities.SmsInboxAccess;
@@ -39,7 +39,7 @@ export async function smsInboxAction(svc:any,user:any,body:any) {
   return ok({messages:smsRows(await entity.filter({phone_number:body.phone},'-sent_at',20))});
  }
  if(action==='markRead'||action==='delete'){
-  if(!owner)return fail(403,'Granted text inbox access is read-only');
+  if(action==='delete'&&!owner)return fail(403,'Only Cale can delete text history');
   if(!Array.isArray(body.ids)||body.ids.length>500||body.ids.some((id:any)=>!idOk(id)))return fail(400,'Invalid message selection');
   await Promise.all([...new Set(body.ids)].map((id:any)=>action==='delete'?entity.delete(id):entity.update(id,{is_read:true})));
   return ok({success:true});

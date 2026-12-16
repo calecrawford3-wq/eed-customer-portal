@@ -252,7 +252,7 @@ async function validateMedia(mediaItems) {
   return validated;
 }
 
-import {isSmsOwner,SMS_OWNER_ID} from '../../shared/smsInboxAccess.ts';
+import {hasSmsInboxAccess,smsStaffSender,smsRows,SMS_OWNER_ID} from '../../shared/smsInboxAccess.ts';
 
 Deno.serve(async (req) => {
   try {
@@ -266,8 +266,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!isSmsOwner(user)) {
-      return Response.json({error:'Only Cale can send shop texts'},{status:403});
+    if (!await hasSmsInboxAccess(base44.asServiceRole,user)) {
+      return Response.json({error:'Text inbox access is off'},{status:403});
     }
     const body = await req.json().catch(() => ({}));
 
@@ -278,6 +278,15 @@ Deno.serve(async (req) => {
      * apiTo is sent to VoIP.ms as a 10-digit NANPA number.
      */
     const canonicalTo = normalizeNanpaNumber(body?.to);
+    const messageIdToUpdate=body?.message_id_to_update || null;
+    if(messageIdToUpdate){
+      if(typeof messageIdToUpdate!=='string'||!/^[a-f0-9]{24}$/i.test(messageIdToUpdate))return Response.json({error:'Invalid resend selection'},{status:400});
+      const matches=smsRows(await base44.asServiceRole.entities.Message.filter({id:messageIdToUpdate},'id',2));
+      const previous=matches[0];
+      if(matches.length!==1||previous.direction!=='outbound'||!['failed','unknown'].includes(previous.status)
+        ||normalizeNanpaNumber(previous.to_number||previous.phone_number)!==canonicalTo)
+        return Response.json({error:'That text is no longer eligible to resend'},{status:409});
+    }
 
     if (!canonicalTo) {
       return Response.json(
@@ -503,6 +512,7 @@ Deno.serve(async (req) => {
       contact_name: body?.contact_name || null,
       phone_number: canonicalTo,
       direction: "outbound",
+      staff_sender_name:smsStaffSender(user),
       from_number: canonicalFrom,
       to_number: canonicalTo,
       body: enteredMessage,
@@ -514,7 +524,7 @@ Deno.serve(async (req) => {
       sent_at: now,
     };
 
-    const messageIdToUpdate = body?.message_id_to_update || null;
+
 
     if (messageIdToUpdate) {
       await base44.asServiceRole.entities.Message.update(
