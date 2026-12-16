@@ -46,6 +46,7 @@ export default function NotifyCustomerPanel({
   customerEmail,
   customerPhone,
   smsOptOut,
+  canText=false,
   idempotencyKey,
   defaultSubject,
   defaultEmailBody,
@@ -60,7 +61,7 @@ export default function NotifyCustomerPanel({
   const [emailBody, setEmailBody] = useState(defaultEmailBody || "");
   const [smsBody, setSmsBody] = useState(defaultSmsBody || "");
   const [sendEmail, setSendEmail] = useState(!!customerEmail);
-  const [sendSms, setSendSms] = useState(!!customerPhone && !smsOptOut);
+  const [sendSms, setSendSms] = useState(canText && !!customerPhone && !smsOptOut);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
 
@@ -71,14 +72,14 @@ export default function NotifyCustomerPanel({
       setEmailBody(defaultEmailBody || "");
       setSmsBody(defaultSmsBody || "");
       setSendEmail(!!customerEmail);
-      setSendSms(!!customerPhone && !smsOptOut);
+      setSendSms(canText && !!customerPhone && !smsOptOut);
       setResult(null);
     }
   }, [open]);
 
   const hasEmail = !!customerEmail;
-  const hasSms = !!customerPhone && !smsOptOut;
-  const canSend = (sendEmail || sendSms) && !sending;
+  const hasSms = canText && !!customerPhone && !smsOptOut;
+  const canSend = (sendEmail || (sendSms && hasSms)) && !sending;
 
   const handleSend = async () => {
     if (!canSend) return;
@@ -87,7 +88,7 @@ export default function NotifyCustomerPanel({
     try {
       const channels = [];
       if (sendEmail) channels.push("email");
-      if (sendSms) channels.push("sms");
+      if (sendSms && hasSms) channels.push("sms");
 
       const res = await base44.functions.invoke("sendCustomerNotification", {
         event_type: eventType,
@@ -96,7 +97,7 @@ export default function NotifyCustomerPanel({
         channels,
         subject,
         email_body: emailBody,
-        sms_body: smsBody,
+        sms_body: sendSms && hasSms ? smsBody : "",
         link_url: linkUrl,
         job_id: jobId,
         entity_id: entityId,
@@ -179,7 +180,7 @@ export default function NotifyCustomerPanel({
                 ? customerPhone
                 : smsOptOut
                 ? "SMS opted out"
-                : "No phone on file"}
+                : !canText ? "Texting is restricted to Cale" : "No phone on file"}
             </Badge>
           </div>
         </div>

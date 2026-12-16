@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import {smsInbox} from "@/lib/smsInbox";
 import { base44 } from "@/api/base44Client";
 import { toast } from "sonner";
 import NotifyCustomerPanel from "@/components/notifications/NotifyCustomerPanel";
@@ -68,7 +69,9 @@ export function useCustomerNotification() {
       ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim()
       : entityLabel || "Customer";
 
+    const canText=(await smsInbox("access").catch(()=>null))?.canSend===true;
     const payload = {
+      canText,
       eventType,
       customerId,
       customerName,
@@ -90,7 +93,7 @@ export function useCustomerNotification() {
       try {
         const channels = [];
         if (customer?.email) channels.push("email");
-        if (customer?.phone && !customer?.sms_opt_out) channels.push("sms");
+        if (canText && customer?.phone && !customer?.sms_opt_out) channels.push("sms");
         if (channels.length === 0) {
           toast.info("No contact info on file — notification skipped.");
           return;
@@ -102,7 +105,7 @@ export function useCustomerNotification() {
           channels,
           subject: built.subject,
           email_body: built.emailBody,
-          sms_body: built.smsBody,
+          sms_body: canText ? built.smsBody : "",
           link_url: built.linkUrl,
           job_id: jobId,
           entity_id: entityId,
@@ -112,7 +115,7 @@ export function useCustomerNotification() {
         if (result?.idempotent) {
           toast.info("Customer was already notified for this event.");
         } else {
-          toast.success("Customer notified automatically (email + text).");
+          toast.success(channels.length===2?"Customer notified automatically (email + text).":channels[0]==="sms"?"Customer notified by text.":"Customer notified by email.");
         }
       } catch (err) {
         console.error(err);
@@ -139,6 +142,7 @@ export function useCustomerNotification() {
       customerEmail={data.customerEmail}
       customerPhone={data.customerPhone}
       smsOptOut={data.smsOptOut}
+      canText={data.canText}
       idempotencyKey={data.idempotencyKey}
       defaultSubject={data.defaultSubject}
       defaultEmailBody={data.defaultEmailBody}

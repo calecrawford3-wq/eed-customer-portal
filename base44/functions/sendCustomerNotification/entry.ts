@@ -1,6 +1,8 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.54";
 import { voipMsCall, VoipMsError } from "../../shared/voipMsApi.ts";
 
+import {isSmsOwner} from '../../shared/smsInboxAccess.ts';
+
 // Unified customer notification workflow — sends email and SMS in one call,
 // tracks delivery status per channel, prevents duplicates via idempotency_key,
 // and retries only failed channels on re-invocation.
@@ -53,6 +55,7 @@ export default async function (req) {
     const preferences = { estimate_ready: 'notif_customer_estimate_ready', additional_work_ready: 'notif_customer_additional_work', stage_change: 'notif_customer_stage_change', completion: 'notif_customer_completion' };
     if (!Object.hasOwn(preferences, event_type)) return Response.json({ error: 'Unsupported notification event' }, { status: 400 });
     if (!Array.isArray(channels) || channels.some(c => !['email', 'sms'].includes(c))) return Response.json({ error: 'Invalid notification channels' }, { status: 400 });
+    if (channels.includes('sms') && !isSmsOwner(user)) return Response.json({error:'Only Cale can send shop texts. Choose email instead.'},{status:403});
     if (typeof idempotency_key !== 'string' || idempotency_key !== `${event_type}:${entity_id || customer_id}`) return Response.json({ error: 'Invalid event identity' }, { status: 400 });
     if (!event_type || !idempotency_key || !customer_id) {
       return Response.json(
@@ -91,6 +94,8 @@ export default async function (req) {
         idempotency_key,
       });
     const existing = (existingRes.items || existingRes || [])[0];
+    const summary = (r, idempotent) => ({id:r.id,email_status:r.email_status,sms_status:r.sms_status,
+      email_error:r.email_error,...(isSmsOwner(user)?{sms_error:r.sms_error}:{}),idempotent});
 
     // Respect customer preferences while retaining legacy behavior for accounts
     // that have never configured a notification category.
@@ -120,6 +125,8 @@ export default async function (req) {
       emailStatus = existing.email_status;
       emailError = existing.email_error || "";
       smsStatus = existing.sms_status;
+      // An earlier email-only notice does not consume the owner's text opportunity.
+      if (wantSms && smsStatus === "skipped" && !(existing.channels_attempted || []).includes("sms")) smsStatus = "pending";
       smsError = existing.sms_error || "";
       smsMessageId = existing.sms_message_id || "";
 
@@ -131,7 +138,7 @@ export default async function (req) {
 
       if (!emailNeedsRetry && !smsNeedsRetry) {
         // Both channels are done — return idempotent result
-        return Response.json({ ...existing, idempotent: true });
+        return Response.json(summary(existing,true));
       }
     }
 
@@ -150,7 +157,7 @@ export default async function (req) {
         emailStatus = "failed";
         emailError = e?.message || "Email send failed";
       }
-    } else if (!wantEmail) {
+    } else if (!wantEmail && !existing) {
       emailStatus = "skipped";
     }
 
@@ -257,14 +264,12 @@ export default async function (req) {
           }
         }
       }
-    } else if (!wantSms) {
+    } else if (!wantSms && !existing) {
       smsStatus = customer.sms_opt_out ? "skipped" : "skipped";
     }
 
     // ─── Create or update CustomerNotification record ───
-    const channelsAttempted = [];
-    if (wantEmail) channelsAttempted.push("email");
-    if (wantSms) channelsAttempted.push("sms");
+    const channelsAttempted = [...new Set([...(existing?.channels_attempted || []), ...(wantEmail?["email"]:[]), ...(wantSms?["sms"]:[])])];
 
     const recordData = {
       event_type,
@@ -281,7 +286,7 @@ export default async function (req) {
       sms_error: smsError,
       sms_message_id: smsMessageId,
       subject: subject || "",
-      body_preview: (sms_body || email_body || "").substring(0, 200),
+      body_preview: (wantSms ? (sms_body || email_body || "") : (existing?.body_preview || email_body || "")).substring(0, 200),
       link_url: link_url || "",
       sent_by: user.full_name || user.email || "Admin",
       sent_at: new Date().toISOString(),
@@ -299,7 +304,7 @@ export default async function (req) {
       );
     }
 
-    return Response.json({ ...record, idempotent: false });
+    return Response.json(summary(record,false));
   } catch (error) {
     console.error(
       "[sendCustomerNotification] error:",

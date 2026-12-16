@@ -88,7 +88,7 @@ function MessagingInbox({canDelete}) {
       const normalized = normalizePhone(phoneParam);
       setSelectedPhone(normalized);
       setTab("messages");
-      if (params.get("compose")) {
+      if (canDelete && params.get("compose")) {
         setComposePhone(normalized);
         setComposeOpen(true);
       }
@@ -191,7 +191,7 @@ function MessagingInbox({canDelete}) {
     );
     if (unread.length === 0) return;
     Promise.all(
-      [smsInbox("markRead", {ids:unread.map(message=>message.id)})]
+      canDelete ? [smsInbox("markRead", {ids:unread.map(message=>message.id)})] : []
     )
       .then(() => queryClient.invalidateQueries({ queryKey: ["messages"] }))
       .catch(() => {});
@@ -256,6 +256,7 @@ function MessagingInbox({canDelete}) {
 
   // Send reply in selected conversation
   const handleSend = () => {
+    if (!canDelete) return;
     const hasText = Boolean(draft.trim());
     const hasAttachments = attachments.length > 0;
     if ((!hasText && !hasAttachments) || !selectedPhone) return;
@@ -314,6 +315,7 @@ function MessagingInbox({canDelete}) {
 
   // Send from compose dialog
   const handleComposeSend = () => {
+    if (!canDelete) return;
     const hasText = Boolean(composeMessage.trim());
     const hasAttachments = composeAttachments.length > 0;
     if (!composePhone.trim() || (!hasText && !hasAttachments)) return;
@@ -410,10 +412,10 @@ function MessagingInbox({canDelete}) {
                 </Button>
               )}
               {permission === "granted" && <Bell className="w-4 h-4 text-[#e20404]" />}
-              <Button variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
+              {canDelete && <Button variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
                 <PenSquare className="w-4 h-4 mr-1" />
                 <span className="hidden sm:inline">New</span>
-              </Button>
+              </Button>}
               <Button
                 variant="ghost"
                 size="sm"
@@ -473,12 +475,12 @@ function MessagingInbox({canDelete}) {
                 selectedPhone={selectedPhone}
                 selectedConversation={selectedConversation}
                 pendingMessages={pendingMessages}
-                onRetryPending={retrySend}
-                onResend={resendMessageMutation.mutate}
+                onRetryPending={canDelete ? retrySend : undefined}
+                onResend={canDelete ? resendMessageMutation.mutate : undefined}
                 resendIsPending={resendMessageMutation.isPending}
               />
 
-              <ReplyComposer
+              {canDelete ? <ReplyComposer
                 draft={draft}
                 setDraft={setDraft}
                 attachments={attachments}
@@ -487,7 +489,7 @@ function MessagingInbox({canDelete}) {
                 setAttachmentError={setAttachmentError}
                 onSend={handleSend}
                 onKeyDown={handleKeyDown}
-              />
+              /> : <p className="border-t bg-white p-3 text-sm text-slate-600">View only. Cale sends replies from the shop number.</p>}
             </div>
           ) : (
             <div className="hidden sm:flex flex-1 items-center justify-center bg-slate-50">

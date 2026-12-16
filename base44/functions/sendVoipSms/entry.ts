@@ -252,7 +252,7 @@ async function validateMedia(mediaItems) {
   return validated;
 }
 
-import {hasSmsInboxAccess,SMS_OWNER_ID} from '../../shared/smsInboxAccess.ts';
+import {isSmsOwner,SMS_OWNER_ID} from '../../shared/smsInboxAccess.ts';
 
 Deno.serve(async (req) => {
   try {
@@ -266,8 +266,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (!await hasSmsInboxAccess(base44.asServiceRole,user)) {
-      return Response.json({error:'Text inbox access is off'},{status:403});
+    if (!isSmsOwner(user)) {
+      return Response.json({error:'Only Cale can send shop texts'},{status:403});
     }
     const body = await req.json().catch(() => ({}));
 
