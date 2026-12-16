@@ -13,11 +13,11 @@ async function one(entity:any,id:string){
  const rows=smsRows(await entity.filter({id},'id',2));
  return rows.length===1&&rows[0].id===id?rows[0]:null;
 }
-export function smsEligibility(customer:any,category:string){
+export function smsEligibility(customer:any,category:string,allowUnrecordedManual=false){
  if(!customer||!phone(customer.phone))return 'No valid US or Canadian mobile number on file.';
  if(customer.sms_opt_out===true)return 'This customer opted out of texts. Send by email instead.';
  if(customer[category]===false)return 'This customer has turned off these texts. Send by email instead.';
- if(customer.sms_consent!==true)return 'Texting permission is not recorded for this customer. Send by email or verify their permission first.';
+ if(customer.sms_consent!==true&&!(customer.sms_consent==null&&allowUnrecordedManual))return 'Texting permission is not recorded for this customer. Send by email or verify their permission first.';
  return '';
 }
 const docs:any={
@@ -68,15 +68,17 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
   if(doc.expiry_date<today)return failure(409,'This estimate has expired. Update it before texting.');
  }
  const customer=await one(svc.entities.Customer,doc.customer_id);
- const eligible=smsEligibility(customer,cfg.pref);
+ const eligible=smsEligibility(customer,cfg.pref,true);
  if(eligible)return failure(409,eligible);
  const placeholder='LINK_PREVIEW_ONLY';
  if(doc.public_access_token&&!tokenOK(doc.public_access_token))return failure(409,'The saved customer link needs review.');
  const to=phone(customer.phone);
+ const needsPermission=customer.sms_consent!==true;
  const reviewed=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
  if(!reviewed)return failure(409,'Save a valid document number and total before texting.');
- const review=await digest(JSON.stringify([kind,doc.id,customer.id,to,doc.status,reviewed]));
- if(action==='preview')return ok({review,to:'+'+to,recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:reviewed.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+placeholder,'[Secure customer link added when sent]'),number:doc[cfg.number]});
+ const review=await digest(JSON.stringify([kind,doc.id,customer.id,to,doc.status,reviewed,needsPermission]));
+ if(action==='preview')return ok({review,needsPermission,to:'+'+to,recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:reviewed.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+placeholder,'[Secure customer link added when sent]'),number:doc[cfg.number]});
+ if(needsPermission&&body.confirmedPermission!==true)return failure(409,'Confirm the customer agreed to this text before sending.');
  if(body.review!==review)return failure(409,'The document or phone number changed. Reopen the preview before sending.');
  if(typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.requestId))return failure(400,'A send request ID is required.');
  if(!transport.from)return failure(503,'The Elite shop text number is not configured.');
@@ -91,7 +93,7 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  const current=await one(entity,doc.id);
  if(!current||current.document_sms_claim!==claim||current.public_access_token!==token)return failure(409,'Another send is in progress. Reopen the text preview.');
  const fresh=await one(svc.entities.Customer,customer.id);
- if(!fresh||smsEligibility(fresh,cfg.pref)||phone(fresh.phone)!==to||current.customer_id!==customer.id||current.status!==doc.status||
+ if(!fresh||smsEligibility(fresh,cfg.pref,body.confirmedPermission===true)||phone(fresh.phone)!==to||current.customer_id!==customer.id||current.status!==doc.status||
     docCopy(kind,current,fresh,doc.public_access_token||placeholder)!==reviewed)
   return failure(409,'The document or recipient changed. No text was sent.');
  const message=docCopy(kind,current,fresh,token);
@@ -100,7 +102,7 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  const outcome=['sent','failed','unknown'].includes(result?.status)?result.status:'unknown';
  let logged=true;
  try{
-  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,media_urls:[],channel:message.length>160?'mms':'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
+  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,document_sms_permission:needsPermission?"confirmed_for_this_text":"on_file",media_urls:[],channel:message.length>160?'mms':'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
  }catch{logged=false;}
  let status=current.status;
  if(outcome==='sent'&&current.status==='draft'&&kind!=='additional_work'){

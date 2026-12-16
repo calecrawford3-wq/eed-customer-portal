@@ -11,9 +11,10 @@ export default function DocumentTextDialog({draft,onClose,onSent}){
  const {kind,documentId}=draft||{};
  const [preview,setPreview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[outcome,setOutcome]=useState('');
  const lock=useRef(false);
+ const [confirmedPermission,setConfirmedPermission]=useState(false);
  useEffect(()=>{
   let active=true;
-  setPreview(null);setError('');setOutcome('');
+  setPreview(null);setError('');setOutcome('');setConfirmedPermission(false);
   if(!documentId)return;
   base44.functions.invoke('documentSms',{kind,documentId,action:'preview'})
    .then(r=>{if(active)r.data?.review?setPreview(r.data):setError(r.data?.error||'Could not open the preview.');})
@@ -21,10 +22,10 @@ export default function DocumentTextDialog({draft,onClose,onSent}){
   return ()=>{active=false;};
  },[kind,documentId]);
  const send=async()=>{
-  if(!preview?.review||lock.current||outcome)return;
+  if(!preview?.review||lock.current||outcome||(preview.needsPermission&&!confirmedPermission))return;
   lock.current=true;setBusy(true);setError('');
   try{
-   const {data}=await base44.functions.invoke('documentSms',{kind,documentId,action:'send',review:preview.review,requestId:crypto.randomUUID()});
+   const {data}=await base44.functions.invoke('documentSms',{kind,documentId,action:'send',review:preview.review,requestId:crypto.randomUUID(),confirmedPermission});
    if(data?.status==='sent'){
     toast.success('Text accepted by the shop phone provider.');
     if(!data.logged)toast.warning('Text accepted, but the conversation log could not be saved.');
@@ -48,10 +49,11 @@ export default function DocumentTextDialog({draft,onClose,onSent}){
     <p className="text-sm"><span className="font-medium">To:</span> {preview.recipient} {preview.to}</p>
     <div className="whitespace-pre-wrap break-words rounded-lg border bg-slate-50 p-3 text-sm">{preview.body}</div>
    </div>}
+   {preview?.needsPermission&&!outcome&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmedPermission} onChange={e=>setConfirmedPermission(e.target.checked)} disabled={busy}/><span>The customer agreed to receive this document by text. This does not turn on future notifications.</span></label>}
    {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
    <DialogFooter>
     <Button variant="outline" onClick={onClose} disabled={busy}>{outcome?'Close':'Cancel'}</Button>
-    {!outcome&&<Button className="bg-[#e20404] text-white" disabled={busy||!preview} onClick={send}>{busy?'Sending…':'Send from shop number'}</Button>}
+    {!outcome&&<Button className="bg-[#e20404] text-white" disabled={busy||!preview||(preview.needsPermission&&!confirmedPermission)} onClick={send}>{busy?'Sending…':'Send from shop number'}</Button>}
    </DialogFooter>
   </DialogContent>
  </Dialog>;

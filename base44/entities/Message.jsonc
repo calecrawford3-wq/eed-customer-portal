@@ -87,6 +87,7 @@
       "format": "date-time",
       "description": "When the message was sent or received"
     },
+    "document_sms_permission": {"type":"string","enum":["on_file","confirmed_for_this_text"],"description":"How permission was verified for a portal document text."},
     "staff_sender_name": {
       "type": "string",
       "description": "Internal name of the signed-in admin who sent an outbound text; never included in customer SMS content."
