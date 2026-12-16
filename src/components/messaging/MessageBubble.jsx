@@ -14,7 +14,7 @@ export default function MessageBubble({
 
   return (
     <>
-      {message._pending && message.status === "failed" && (
+      {onRetryPending && message._pending && message.status === "failed" && (
         <button
           type="button"
           onClick={() => onRetryPending(message)}
@@ -25,7 +25,7 @@ export default function MessageBubble({
         </button>
       )}
 
-      {!message._pending && message.direction === "outbound" && (message.status === "failed" || message.status === "unknown") && (
+      {onResend && !message._pending && message.direction === "outbound" && (message.status === "failed" || message.status === "unknown") && (
         <button
           type="button"
           onClick={() => onResend(message)}

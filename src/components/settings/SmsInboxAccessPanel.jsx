@@ -12,7 +12,7 @@ export default function SmsInboxAccessPanel(){
  if(!ownersView)return null;
  return <section className="rounded-lg border bg-white p-4 space-y-3" aria-labelledby="sms-admin-title">
   <h3 id="sms-admin-title" className="font-semibold">Text inbox access</h3>
-  <p className="text-sm text-slate-600">You can always see all shop texts. Turn on access for an admin only if they should see all past and future conversations.</p>
+  <p className="text-sm text-slate-600">You can always see all shop texts. Turn on access for an admin only if they should see all past and future conversations. Access is view-only; they cannot send, reply, or delete texts.</p>
   {roster.isPending?<p>Loading admins…</p>:roster.isError?<p>Could not load admins. Reload to try again.</p>:
    roster.data?.admins?.length?roster.data.admins.map(admin=><label key={admin.id} className="flex min-h-11 cursor-pointer items-center gap-3">
     <input type="checkbox" checked={admin.enabled} disabled={change.isPending}
