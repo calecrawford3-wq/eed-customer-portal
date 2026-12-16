@@ -2,6 +2,8 @@
   "name": "Estimate",
   "type": "object",
   "properties": {
+    "document_sms_claim": {"type":"string","description":"Most recent document text request ID."},
+    "document_sms_attempted_at": {"type":"string","format":"date-time","description":"Most recent confirmed document text attempt for duplicate protection."},
     "initial_findings": {
       "type": "array",
       "description": "Initial concerns included in original estimate pricing, separate from mid-build findings.",
