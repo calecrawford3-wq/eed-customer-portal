@@ -61,6 +61,7 @@ export const collections=[
    {label:'Cometic engine cover gasket kits',skus:['C8742','C8720'],note:'Match the engine first: C8742 for Suzuki GSX-R600 and C8720 for 2006–2020 Yamaha YZF-R6. These are cover gaskets, not full rebuild kits.'},
    {label:'Oil filters and spark plugs',skus:['HF138','HF204','2360'],note:'Choose HF138 for compatible Suzuki GSX-R600 engines or HF204 for compatible Yamaha YZF-R6 engines. Match the NGK CR10EK plug and heat range to your engine specification. Both are sold individually.'},
    {label:'Exhaust gasket and intake boot cover',skus:['14181-46E10','EED-1101'],note:'Match the exhaust gasket by part number. Check your intake boot dimensions and personalization options on the cover listing.'},
+   {label:'Micro sprint ignition coils',skus:[' MS100209'],note:'APR MS100209 gray four-pin pencil coil, sold individually. Check the connector and mounting for your custom race harness.'},
    {label:'FuelTech FT550 flush dash mount',skus:['EED-FT550-FDM'],note:'Black 3D-printed Elite bezel for installing an FT550 ECU/display in a custom race dash. Confirm panel and wiring clearance.'},
    {label:'Powered By Elite apparel',skus:['EED-PBE-SLT'],note:'Choose the fit, size or other available options on the item page.'}],
   guide:[['Choose by part number, not engine size alone','Two 600cc engines may use different gaskets or intake parts. Confirm the exact number, dimensions, or your engine generation before ordering.']],
