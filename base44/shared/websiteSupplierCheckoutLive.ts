@@ -1,4 +1,4 @@
-import {supplierPartEligibility,normalizeTurn14CheckoutQuote,supplierShippingCharge} from './websiteSupplierCheckout.ts';
+import {supplierPartEligibility,normalizeTurn14CheckoutQuote,supplierShippingCharge,turn14BatteryGroundCodes,AG1601_PART_ID,AG1601_ITEM_ID} from './websiteSupplierCheckout.ts';
 import {MANUFACTURER_GROUND_CENTS,MANUFACTURER_GROUND_KIND,manufacturerGroundAddress} from './websiteManufacturerGround.ts';
 const rows=(result:any):any[]=>Array.isArray(result)?result:result?.items||[];
 const root='https://api.turn14.com';
@@ -31,11 +31,26 @@ export function matchingSupplierEvidence(stored:any,lines:any[],address:any,subt
    Number.isFinite(age)&&age>=0&&age<5*60_000&&stored?.kind===MANUFACTURER_GROUND_KIND&&
    stored.shippingCents===MANUFACTURER_GROUND_CENTS&&stored.fingerprint===supplierCheckoutKey(lines,address,subtotalCents);
  if(stored?.kind===MANUFACTURER_GROUND_KIND)return false;
+ if(lines.some(l=>l.batteryGround===true)){
+  if(lines.length!==1||!batteryLine(lines[0])||stored?.kind!==batteryGroundKind||stored.shippingCents!==0)return false;
+ }else if(stored?.kind===batteryGroundKind)return false;
  return supplierCheckoutEnabled()&&destinationCleared(lines,String(address?.state??'').trim().toUpperCase())&&Number.isFinite(age)&&age>=0&&age<5*60_000&&
    stored?.fingerprint===supplierCheckoutKey(lines,address,subtotalCents)&&
    Number.isSafeInteger(stored.shippingCents)&&stored.shippingCents>=0&&Array.isArray(stored.shippingIds)&&stored.shippingIds.length>0;
 }
 
+const batteryGroundKind='battery_verified_ground';
+const batteryLine=(l:any)=>l?.batteryGround===true&&l.partId===AG1601_PART_ID&&l.itemId===AG1601_ITEM_ID&&l.quantity===1;
+let batteryCodes:{token:string;codes:Set<string>;validUntil:number}|null=null;
+async function batteryGroundCodes(token:string){
+ if(batteryCodes?.token===token&&batteryCodes.validUntil>Date.now())return batteryCodes.codes;
+ const res=await fetch(root+'/v1/shipping',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(8500)});
+ if(res.status!==200)throw Error('HTTP '+res.status);
+ const codes=turn14BatteryGroundCodes(await res.json());
+ if(!codes.size)throw Error('No verified battery ground carriers');
+ batteryCodes={token,codes,validUntil:Date.now()+300_000};
+ return codes;
+}
 type CachedToken={clientId:string;secret:string;token:string;usableUntil:number};
 let quoteToken:CachedToken|null=null;
 async function getSupplierToken(clientId:string,secret:string){
@@ -66,6 +81,9 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
  const [line1,line2,city,state,zip,country]=addrFor(address);
  if(country!=='US'||!lower48Launch.test(state)||!line1||!city||!/^\d{5}(-\d{4})?$/.test(zip)||/\bP\.?\s*O\.?\s+Box\b/i.test(line1))return {error:'Online shipping is not available for this address. Contact Elite for help.',status:409};
  if(!destinationCleared(lines,state))return {error:'An item in this cart cannot be sold to the selected state. Your card wasn’t charged.',status:409};
+ const battery=lines.some((l:any)=>l.batteryGround===true);
+ if(battery&&(lines.length!==1||!batteryLine(lines[0])))return {error:'Please order one battery separately.',status:409};
+ if(battery&&(subtotalCents<Math.max(25000,Number(settings.freeThresholdCents)||0)||!subtotalCents))return {error:'Battery shipping needs a separate review.',status:409};
  const wanted=itemsFor(lines);
  if(!wanted.length||wanted.length>12||new Set(wanted.map(x=>x.itemId)).size!==wanted.length)return {error:'Please separate this cart into smaller orders.',status:409};
  const started=performance.now();
@@ -101,6 +119,7 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
   const auth=await getSupplierToken(client_id,client_secret);
   const token=auth.token;
   timings.auth_ms=elapsed(authStarted); timings.token_cached=auth.cached;
+  const groundCodes=battery?await batteryGroundCodes(auth.token):undefined;
   phase='quote';
   let email=String(settings.supplierReceivingEmail||'').trim(),phone=String(settings.supplierReceivingPhone||'').trim();
   if(!contactValid(email,phone)){
@@ -115,10 +134,13 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
   timings.quote_ms=elapsed(quoteStarted);
   if(quote.status===401&&quoteToken?.token===token)quoteToken=null;
   if(quote.status!==200)throw Error('HTTP '+quote.status);
-  const validated=normalizeTurn14CheckoutQuote(await quote.json(),wanted);
+  const validated=normalizeTurn14CheckoutQuote(await quote.json(),wanted,groundCodes);
+  if(battery&&subtotalCents-validated.landedCostCents-validated.carrierCents-Math.ceil(subtotalCents*.035)-30<Math.max(2500,Math.ceil(subtotalCents*.10))){
+   throw Error('Battery ground rate needs staff review');
+  }
   const paid=supplierShippingCharge({itemSubtotalCents:subtotalCents,landedCostCents:validated.landedCostCents,carrierCents:validated.carrierCents,freeThresholdCents:settings.freeThresholdCents,state,eligibleForPromotion:lines.every((r:any)=>r.freeShippingEligible===true)});
   await attempts.update(attempt.id,{status:'quoted',timings:{...timings,total_ms:elapsed(started)}});
-  return {evidence:{...validated,shippingCents:paid.shippingCents,createdAt:new Date().toISOString(),fingerprint:supplierCheckoutKey(lines,address,subtotalCents)}};
+  return {evidence:{...validated,...(battery?{kind:batteryGroundKind}:{}),shippingCents:battery?0:paid.shippingCents,createdAt:new Date().toISOString(),fingerprint:supplierCheckoutKey(lines,address,subtotalCents)}};
  }catch(e){
   const failure=String((e as Error)?.message||'unknown');
   const throttled=failure==='HTTP 429';

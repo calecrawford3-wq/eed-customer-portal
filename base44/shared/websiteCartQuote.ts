@@ -2,6 +2,7 @@
 // never trusted from the browser.
 import {reviewedSupplierStock,readReviewedSupplierStock} from './websiteSupplierCheckoutLive.ts';
 import {websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
+import {AG1601_PART_ID,AG1601_ITEM_ID} from './websiteSupplierCheckout.ts';
 import {APR_COIL_ID,manufacturerGroundAvailable} from './websiteManufacturerGround.ts';
 import {quoteEngineConfiguration} from './websiteEngineQuote.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
@@ -63,7 +64,9 @@ export async function quoteWebsiteCart(svc:any,cart:any){
     const mapCents=cents(p.turn14_map_price);
     if(mapCents===null||unit<mapCents)return {error:'This part needs a price review before checkout',status:409};
     if([...supplierLines.values()].some(x=>x.partId!==id&&x.itemId===String(p.turn14_item_id)))return {error:'Conflicting part in cart',status:409};
-    supplierLines.set(id,{partId:id,manualGround,itemId:manualGround?'aprMS100209':String(p.turn14_item_id),quantity:totalQty,freeShippingEligible:p.website_supplier_free_shipping_reviewed===true,allowedStates:Array.isArray(p.website_supplier_allowed_states)?p.website_supplier_allowed_states:null});
+    const batteryGround=id===AG1601_PART_ID;
+    if(batteryGround&&(String(p.turn14_item_id)!==AG1601_ITEM_ID||p.turn14_supplier_sku!=='antAG-1601'||qty!==1||cart.length!==1))return {error:'Please check out one battery at a time, separately from other items.',status:409};
+    supplierLines.set(id,{partId:id,manualGround,batteryGround,itemId:manualGround?'aprMS100209':String(p.turn14_item_id),quantity:totalQty,freeShippingEligible:p.website_supplier_free_shipping_reviewed===true,allowedStates:Array.isArray(p.website_supplier_allowed_states)?p.website_supplier_allowed_states:null});
    }
    const pack=[p.website_shipping_weight_oz,p.website_shipping_length_in,p.website_shipping_width_in,p.website_shipping_height_in];
    if(cart.length===1&&qty===1&&!parentId&&!custom&&groups.length===0&&addonCents===0&&Number(p.quantity_on_hand)>=1&&p.website_shipping_requires_quote!==true&&!p.turn14_item_id&&p.turn14_dropship_enabled!==true&&pack.every((v:any)=>typeof v==='number'&&Number.isFinite(v)&&v>0)){

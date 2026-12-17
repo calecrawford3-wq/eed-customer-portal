@@ -67,7 +67,23 @@ export function supplierShippingCharge({itemSubtotalCents,landedCostCents,carrie
 
 // Mark confirmed the first returned shipping option for every shipment is
 // the cheapest permitted ground rate. No second option or fallback is used.
-export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,quantity:number}[]){
+export const AG1601_PART_ID='6b2171eb4b0180d33ab4304b';
+export const AG1601_ITEM_ID='464750';
+const batteryGroundName=/^(?:ups ground|fedex ground|fedex (?:ground )?home delivery)$/i;
+export function turn14BatteryGroundCodes(payload:any){
+ const records=payload?.data;
+ if(!Array.isArray(records))return new Set<string>();
+ const approved=new Map<string,boolean>();
+ for(const row of records){
+  const a=row?.attributes||{};
+  const code=String(a.shipping_code??row?.id??'');
+  if(!validItem(code))continue;
+  const matched=[a.name,a.shipping_name,a.shipping_method_name,a.shipping_description,a.shipping_code_description,a.description,a.shipping_method].some(x=>typeof x==='string'&&batteryGroundName.test(x.trim()));
+  approved.set(code,matched&&(approved.get(code)??true));
+ }
+ return new Set([...approved].filter(([,ok])=>ok).map(([code])=>code));
+}
+export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,quantity:number}[],groundCodes?:Set<string>){
  const data=response?.data;
  if(!validItem(data?.id)||!Array.isArray(data?.attributes?.shipment))throw Error('Shipping quote was not returned');
  const dollars=(n:unknown)=>{
@@ -79,7 +95,7 @@ export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,
  let landedCostCents=0;
  const shipments=data.attributes.shipment.map((shipment:any)=>{
   if(shipment?.type!=='in_stock'||!Array.isArray(shipment?.items)||!shipment.items.length)throw Error('Not all items are available to ship');
-  const option=shipment?.shipping?.[0];
+  const option=groundCodes===undefined?shipment?.shipping?.[0]:(Array.isArray(shipment?.shipping)?shipment.shipping.find((rate:any)=>groundCodes.has(String(rate?.shipping_code??''))):null);
   if(!option||!validItem(option.shipping_code))throw Error('No verified ground rate for this shipment');
   const items=shipment.items.map((item:any)=>{
    if(dollars(item.core_charge)!==0)throw Error('A core charge requires review');
