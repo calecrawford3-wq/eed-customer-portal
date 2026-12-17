@@ -69,6 +69,7 @@ export function supplierShippingCharge({itemSubtotalCents,landedCostCents,carrie
 // the cheapest permitted ground rate. No second option or fallback is used.
 export const AG1601_PART_ID='6b2171eb4b0180d33ab4304b';
 export const AG1601_ITEM_ID='464750';
+const AG1601_MISSING_GROUND_PRICE_CENTS=2378;
 const batteryGroundName=/^(?:ups ground|fedex ground|fedex (?:ground )?home delivery)$/i;
 export function turn14BatteryGroundCodes(payload:any){
  const records=payload?.data;
@@ -93,6 +94,8 @@ export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,
   return cents;
  };
  let landedCostCents=0;
+ let carrierCostEstimated=false;
+ const batteryFallback=groundCodes!==undefined&&wanted.length===1&&wanted[0].itemId===AG1601_ITEM_ID&&wanted[0].quantity===1&&data.attributes.shipment.length===1;
  const shipments=data.attributes.shipment.map((shipment:any)=>{
   if(shipment?.type!=='in_stock'||!Array.isArray(shipment?.items)||!shipment.items.length)throw Error('Not all items are available to ship');
   const option=groundCodes===undefined?shipment?.shipping?.[0]:(Array.isArray(shipment?.shipping)?shipment.shipping.find((rate:any)=>groundCodes.has(String(rate?.shipping_code??''))):null);
@@ -104,8 +107,12 @@ export function normalizeTurn14CheckoutQuote(response:any,wanted:{itemId:string,
    landedCostCents+=lineTotal;
    return {itemId:String(item.item_id),quantity:item.quantity};
   });
-  return {items,shippingId:String(option.shipping_quote_id),shippingCents:dollars(option.cost),isStandardGround:true,destinationEligible:true};
+  // A missing price is different from missing shipment, service, or quote ID.
+  // Keep a real zero rate; reject nonempty malformed rates as before.
+  const useEstimate=batteryFallback&&(option.cost===null||option.cost===undefined);
+  if(useEstimate)carrierCostEstimated=true;
+  return {items,shippingId:String(option.shipping_quote_id),shippingCents:useEstimate?AG1601_MISSING_GROUND_PRICE_CENTS:dollars(option.cost),isStandardGround:true,destinationEligible:true};
  });
  const verified=verifiedSupplierGroundQuote(wanted,shipments);
- return {...verified,landedCostCents,quoteId:String(data.id)};
+ return {...verified,landedCostCents,quoteId:String(data.id),...(carrierCostEstimated?{carrierCostEstimated:true}:{})};
 }
