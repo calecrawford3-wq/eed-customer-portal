@@ -2,6 +2,7 @@
 // never trusted from the browser.
 import {reviewedSupplierStock,readReviewedSupplierStock} from './websiteSupplierCheckoutLive.ts';
 import {websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
+import {APR_COIL_ID,manufacturerGroundAvailable} from './websiteManufacturerGround.ts';
 import {quoteEngineConfiguration} from './websiteEngineQuote.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const cents=(x:any)=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>=0?Math.round(Number(x)*100):null;
@@ -52,14 +53,17 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    const supplierOnly=!parentId&&!custom&&groups.length===0&&Number(p.quantity_on_hand||0)===0&&p.website_supplier_checkout_reviewed===true;
    const lacksPhysical=(parentId?parent?.website_inventory_policy:p.website_inventory_policy)!=='unlimited'&&p.website_inventory_policy!=='unlimited'&&websiteShopAvailable(p,held)<totalQty;
    let fromSupplier=false;
+   const manualCandidate=lacksPhysical&&id===APR_COIL_ID&&!parentId&&!custom&&!groups.length;
+   if(manualCandidate&&supplierStock===undefined)supplierStock=await readReviewedSupplierStock(svc);
+   const manualGround=manualCandidate&&!!supplierStock&&manufacturerGroundAvailable(p,supplierStock.byPart.get(id),totalQty);
    if(lacksPhysical){
     if(supplierOnly&&supplierStock===undefined)supplierStock=await readReviewedSupplierStock(svc);
-    fromSupplier=supplierOnly&&reviewedSupplierStock(p,supplierStock,totalQty);
+    fromSupplier=manualGround||(supplierOnly&&reviewedSupplierStock(p,supplierStock,totalQty));
     if(!fromSupplier)return {error:`Insufficient inventory for ${String(p.name||'a part')}`,status:409};
     const mapCents=cents(p.turn14_map_price);
     if(mapCents===null||unit<mapCents)return {error:'This part needs a price review before checkout',status:409};
     if([...supplierLines.values()].some(x=>x.partId!==id&&x.itemId===String(p.turn14_item_id)))return {error:'Conflicting part in cart',status:409};
-    supplierLines.set(id,{partId:id,itemId:String(p.turn14_item_id),quantity:totalQty,freeShippingEligible:p.website_supplier_free_shipping_reviewed===true,allowedStates:Array.isArray(p.website_supplier_allowed_states)?p.website_supplier_allowed_states:null});
+    supplierLines.set(id,{partId:id,manualGround,itemId:manualGround?'aprMS100209':String(p.turn14_item_id),quantity:totalQty,freeShippingEligible:p.website_supplier_free_shipping_reviewed===true,allowedStates:Array.isArray(p.website_supplier_allowed_states)?p.website_supplier_allowed_states:null});
    }
    const pack=[p.website_shipping_weight_oz,p.website_shipping_length_in,p.website_shipping_width_in,p.website_shipping_height_in];
    if(cart.length===1&&qty===1&&!parentId&&!custom&&groups.length===0&&addonCents===0&&Number(p.quantity_on_hand)>=1&&p.website_shipping_requires_quote!==true&&!p.turn14_item_id&&p.turn14_dropship_enabled!==true&&pack.every((v:any)=>typeof v==='number'&&Number.isFinite(v)&&v>0)){
@@ -93,6 +97,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
   for(const [id,qty] of demand){const core:any=coreMap.get(id);if(!core||core.status!=='active'||Number(core.quantity_on_hand||0)<qty)return {error:'Insufficient Elite engine cores for this cart',status:409};}
  }
  if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(due)||subtotal<=0)return {error:'Invalid cart amount',status:409};
+ if([...supplierLines.values()].some(l=>l.manualGround)&&(cart.length!==1||supplierLines.size!==1))return {error:'Please check out this item separately.',status:409};
  if(supplierLines.size&&(engineCount>0||lines.some(l=>l.type!=='part'||!supplierLines.has(l.partId))))return {error:'Please check out the items that are available for shipping separately from the rest of your cart.',status:409};
  return {supplierLines:[...supplierLines.values()],shippingEvidence:candidateGroundEvidence,quote:{lines,shipsOnly:supplierLines.size>0,engineCount,partCount,subtotalCents:subtotal,dueTodayCents:due,remainingEngineCents:subtotal-due,shippingStatus:partCount===0?'engine_shipping_invoiced_separately':missingShipping.length?'manual_quote_required':'flat_rate',missingShippingItems:missingShipping,taxStatus:'calculated_at_checkout',pricedAt:new Date().toISOString()}};
 }

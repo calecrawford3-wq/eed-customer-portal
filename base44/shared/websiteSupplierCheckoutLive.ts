@@ -1,4 +1,5 @@
 import {supplierPartEligibility,normalizeTurn14CheckoutQuote,supplierShippingCharge} from './websiteSupplierCheckout.ts';
+import {MANUFACTURER_GROUND_CENTS,MANUFACTURER_GROUND_KIND,manufacturerGroundAddress} from './websiteManufacturerGround.ts';
 const rows=(result:any):any[]=>Array.isArray(result)?result:result?.items||[];
 const root='https://api.turn14.com';
 const approvedOrigin=/^https:\/\/(?:www\.)?eliteenginedevelopment\.com$/i;
@@ -26,6 +27,10 @@ export function supplierCheckoutKey(lines:any[],address:any,subtotalCents:number
 const destinationCleared=(lines:any[],state:string)=>lines.every((line:any)=>Array.isArray(line.allowedStates)?line.allowedStates.includes(state):state!=='CA');
 export function matchingSupplierEvidence(stored:any,lines:any[],address:any,subtotalCents:number){
  const age=Date.now()-Date.parse(String(stored?.createdAt??''));
+ if(lines.some(l=>l.manualGround===true))return lines.length===1&&manufacturerGroundAddress(address)&&
+   Number.isFinite(age)&&age>=0&&age<5*60_000&&stored?.kind===MANUFACTURER_GROUND_KIND&&
+   stored.shippingCents===MANUFACTURER_GROUND_CENTS&&stored.fingerprint===supplierCheckoutKey(lines,address,subtotalCents);
+ if(stored?.kind===MANUFACTURER_GROUND_KIND)return false;
  return supplierCheckoutEnabled()&&destinationCleared(lines,String(address?.state??'').trim().toUpperCase())&&Number.isFinite(age)&&age>=0&&age<5*60_000&&
    stored?.fingerprint===supplierCheckoutKey(lines,address,subtotalCents)&&
    Number.isSafeInteger(stored.shippingCents)&&stored.shippingCents>=0&&Array.isArray(stored.shippingIds)&&stored.shippingIds.length>0;
@@ -52,6 +57,11 @@ const elapsed=(start:number)=>Math.max(0,Math.round(performance.now()-start));
 const contactValid=(email:string,phone:string)=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&phone.replace(/\D/g,'').length>=10;
 
 export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,subtotalCents,settings}:any){
+ if(lines.some((l:any)=>l.manualGround===true)){
+  if(!approvedOrigin.test(req.headers.get('origin')||'')||lines.length!==1)return {error:'Shipping checkout is not available here.',status:403};
+  if(!manufacturerGroundAddress(address))return {error:'An item in this cart cannot be shipped to the selected address. Your card wasn’t charged.',status:409};
+  return {evidence:{kind:MANUFACTURER_GROUND_KIND,shippingCents:MANUFACTURER_GROUND_CENTS,createdAt:new Date().toISOString(),fingerprint:supplierCheckoutKey(lines,address,subtotalCents)}};
+ }
  if(!supplierCheckoutEnabled()||!approvedOrigin.test(req.headers.get('origin')||''))return {error:'Shipping checkout is not available here.',status:403};
  const [line1,line2,city,state,zip,country]=addrFor(address);
  if(country!=='US'||!lower48Launch.test(state)||!line1||!city||!/^\d{5}(-\d{4})?$/.test(zip)||/\bP\.?\s*O\.?\s+Box\b/i.test(line1))return {error:'Online shipping is not available for this address. Contact Elite for help.',status:409};

@@ -1,5 +1,6 @@
 // Turns a paid WebsiteCartOrder into Elite records: customer, invoice, engine jobs,
 // parts fulfillment and inventory movement. Every step is retry-safe.
+import {MANUFACTURER_GROUND_KIND} from './websiteManufacturerGround.ts';
 import {protectsShopReservations,websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
 const rows = (value: any): any[] => Array.isArray(value) ? value : value?.items || [];
 
@@ -131,6 +132,7 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
 
   // Inventory moves once, on the same guarded run that records fulfillment.
   const supplierCheckout=!!order.supplier_checkout_evidence;
+  const manualManufacturer=order.supplier_checkout_evidence?.kind===MANUFACTURER_GROUND_KIND;
   const shortages: string[] = [];
   let protectedShortage = false;
   for (const line of lines.filter((item: any) => item.type === 'part')) {
@@ -164,7 +166,7 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
         customer_id: customerId,
         invoice_id: invoice.id,
         status: supplierCheckout||protectedShortage?'on_hold':'ready_to_pick',
-        ...(supplierCheckout?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place order in supplier portal using the verified checkout quote',turn14_quote_id:String(order.supplier_checkout_evidence.quoteId||''),turn14_quote_created_at:order.supplier_checkout_evidence.createdAt}:{}),
+        ...(manualManufacturer?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place manufacturer-direct order in Turn 14 dealer portal (aprMS100209). Verify destination and stock; do not pick shop stock.'}:supplierCheckout?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place order in supplier portal using the verified checkout quote',turn14_quote_id:String(order.supplier_checkout_evidence.quoteId||''),turn14_quote_created_at:order.supplier_checkout_evidence.createdAt}:{}),
         payment_verified: true,
         recipient_name: order.buyer_name,
         recipient_email: order.buyer_email,
