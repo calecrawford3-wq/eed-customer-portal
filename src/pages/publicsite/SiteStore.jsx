@@ -1,3 +1,4 @@
+import {enginePartGuides} from '@/lib/storeDiscovery';
 import React,{useEffect,useMemo,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {Search,Package,ArrowUpRight,Images} from 'lucide-react';
@@ -27,7 +28,7 @@ export default function SiteStore(){
   <section aria-labelledby="shop-by-engine" className="mt-8">
    <h2 id="shop-by-engine" className="font-black text-lg">Shop by Engine</h2>
    <div className="flex flex-wrap gap-2 mt-3" role="group" aria-label="Engine filter">{engineStoreOptions.map(([key,label])=><button key={key} type="button" aria-pressed={engine===key} onClick={()=>selectEngine(key)} className={`min-h-11 border rounded px-3 sm:px-4 font-bold text-sm ${engine===key?'bg-red-700 border-red-500 text-white':'border-white/25 hover:border-red-400 text-zinc-200'}`}>{label}</button>)}</div>
-   <p className="text-zinc-400 text-sm mt-2">Match your engine first, then choose a parts category. Check each listing for model years and chassis fit.</p>
+   <p className="text-zinc-400 text-sm mt-2">Match your engine first, then choose a parts category. Check each listing for model years and chassis fit.</p><nav aria-label="Engine parts guides" className="mt-3 flex flex-wrap gap-4 text-sm">{enginePartGuides.map(g=><a key={g.key} href={g.url} className="text-red-400 underline">{g.label} guide</a>)}</nav>
   </section>
   <nav aria-label="Shop by system" className="mt-7 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
    {collections.map(c=><a key={c.slug} href={c.href} className="border border-white/20 px-3 py-3 text-sm font-semibold hover:border-red-400 hover:text-red-400">{c.label}</a>)}

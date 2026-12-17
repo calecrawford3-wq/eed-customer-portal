@@ -228,7 +228,7 @@ const routes = createRoutesFromElements(
   <>
     {isPublicWebsiteDomain && <Route path="/" element={<SiteShell />}><Route index element={<SiteHome />} /></Route>}
     {isPublicWebsiteDomain && <Route path="/product-page/elite-600cc-micro-sprint-race-engine" element={<Navigate to="/site/engines" replace />} />}
-    {isPublicWebsiteDomain && <Route path="/shop" element={<Navigate to="/site/store" replace />} />}
+    {isPublicWebsiteDomain && <Route path="/shop" element={<Navigate to="/site/store/index.html" replace />} />}
     {isPublicWebsiteDomain && <Route path="/cart" element={<Navigate to="/site/cart" replace />} />}
     {isPublicWebsiteDomain && <Route path="/checkout" element={<Navigate to="/site/cart" replace />} />}
     {isPublicWebsiteDomain && <Route path="/site/checkout" element={<Navigate to="/site/cart" replace />} />}
@@ -260,6 +260,7 @@ const routes = createRoutesFromElements(
       <Route path="machining/work-order" element={<SiteMachiningForm />} />
       <Route path="machining/superfinishing-work-order" element={<SiteSuperfinishingForm />} />
       <Route path="store" element={<SiteStore />} />
+      <Route path="store/index.html" element={<SiteStore />} />
       <Route path="store/product/:id" element={<SiteStoreProduct />} />
       <Route path="store/product/:id/index.html" element={<SiteStoreProduct />} />
       <Route path="cart" element={<SiteCart />} />
