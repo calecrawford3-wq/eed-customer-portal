@@ -35,10 +35,6 @@ export const storeKitComponents={
     [
       "816-088",
       1
-    ],
-    [
-      "14181-46E10",
-      4
     ]
   ],
   "EED-R6-BOLTON": [
@@ -69,10 +65,6 @@ export const storeKitComponents={
     [
       "557-600",
       2
-    ],
-    [
-      "4FM-14613-00-00",
-      4
     ]
   ]
 };
