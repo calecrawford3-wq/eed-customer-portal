@@ -38,7 +38,7 @@ Deno.test('battery ground is free at threshold but not if freight erases margin;
   assertEquals(calls,[]);
   const result=await checkoutSupplierQuote(args);
   assertEquals(calls,['/v1/token','/v1/shipping','/v1/quote']);
-  assertEquals(result.evidence?.shippingIds,['778']);
+  assertEquals(result.evidence && "shippingIds" in result.evidence ? result.evidence.shippingIds : undefined,['778']);
   assertEquals(result.evidence?.shippingCents,0);
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,28999),true);
   assertEquals(matchingSupplierEvidence({...result.evidence,kind:undefined},lines,address,28999),false);
