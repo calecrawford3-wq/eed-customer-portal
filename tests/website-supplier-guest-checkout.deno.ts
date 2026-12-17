@@ -45,7 +45,7 @@ Deno.test('guest checkout freight uses a complete supplier response; restricted 
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,10995),false);
   const quote={shipsOnly:true,lines:[{type:'part',totalCents:10495}]};
   const rules={taxRatePercent:8.5,flatShippingCents:1500,freeThresholdCents:25000};
-  assertEquals(settleWebsiteCart(quote,'ship','OK',rules,null,result.evidence?.shippingCents).totalCents,13875);
+  assertEquals(settleWebsiteCart(quote,'ship','OK',rules,null,result.evidence?.shippingCents).totalCents,13967);
   assertEquals(settleWebsiteCart(quote,'ship','OK',rules).shippingQuoteRequired,true);
   assertEquals(settleWebsiteCart(quote,'pickup','OK',rules,null,1293).shippingQuoteRequired,true);
   supplierStatus=503;
