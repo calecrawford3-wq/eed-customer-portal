@@ -37,10 +37,6 @@ export const storeKitComponents={
       1
     ],
     [
-      "600-5010",
-      1
-    ],
-    [
       "14181-46E10",
       4
     ]
@@ -73,10 +69,6 @@ export const storeKitComponents={
     [
       "557-600",
       2
-    ],
-    [
-      "600-5010",
-      1
     ],
     [
       "4FM-14613-00-00",
