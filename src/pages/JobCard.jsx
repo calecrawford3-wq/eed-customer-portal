@@ -276,7 +276,7 @@ export default function JobCard() {
             <div className="mt-6"><JobProfitabilityTab job={job} /></div>
           </TabsContent>
           <TabsContent value="work" className="mt-4">
-            <JobWorkTab job={job} build={build} platform={platform} customer={customer} customers={customers} platforms={platforms} engine={engine} initialSection={initialWorkSection} autoOpenPlan={planMachining} />
+            <JobWorkTab job={job} build={build} platform={platform} customer={customer} customers={customers} platforms={platforms} engine={engine} invoices={invoiceList} estimate={estimate} initialSection={initialWorkSection} autoOpenPlan={planMachining} />
           </TabsContent>
           <TabsContent value="findings" className="mt-4">
             <JobFindingsTab job={job} estimate={estimate} build={build} invoices={invoiceList} />

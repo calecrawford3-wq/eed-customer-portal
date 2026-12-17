@@ -1,3 +1,4 @@
+import { resolveJobBuildInvoice } from "@/lib/jobBuildInvoice";
 import { syncBuildEngineToJob } from "@/lib/syncBuildEngineToJob";
 import React, { useState, useRef } from "react";
 import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
@@ -41,13 +42,28 @@ export default function JobBuildTab(props) {
   return <JobBuildEditor key={`${props.job?.id}:${linked?.id || ""}`} {...props} build={linked} />;
 }
 
-function JobBuildEditor({ job, build, platform, customer, customers, platforms }) {
+function JobBuildEditor({ job, build, platform, customer, customers, platforms, invoices = [], estimate }) {
   const qc = useQueryClient();
   const [showPrintDialog, setShowPrintDialog] = useState(false);
   const [showTagModal, setShowTagModal] = useState(false);
   const [showLinkBuild, setShowLinkBuild] = useState(false);
   const [creatingBuild, setCreatingBuild] = useState(false);
   const printRef = useRef(null);
+
+  const estimateInvoiceId = estimate?.id === job?.estimate_id ? estimate?.invoice_id : "";
+  const { data: directlyLinkedInvoices = [] } = useQuery({
+    queryKey: ["job-build-direct-invoices", build?.id, job?.customer_id, estimateInvoiceId],
+    queryFn: async () => {
+      const refs = [{ build_id: build.id }, ...(estimateInvoiceId ? [{ id: estimateInvoiceId }] : [])];
+      const rows = await base44.entities.Invoice.filter(
+        { customer_id: job.customer_id, $or: refs },
+        { sort: "-issue_date", limit: 20, fields: ["id", "invoice_number", "customer_id", "build_id", "estimate_id", "status", "archived", "combined_parent_id", "is_combined"] },
+      );
+      return Array.isArray(rows) ? rows : rows?.items || [];
+    },
+    enabled: !!build?.id && !!job?.customer_id,
+  });
+  const linkedInvoice = resolveJobBuildInvoice({ job, build, estimate, invoices: [...directlyLinkedInvoices, ...invoices] });
 
   const { data: specSheets = [] } = useQuery({
     queryKey: ["specSheets"],
@@ -258,6 +274,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
             platform={platform}
             linkedCustomer={customer}
             linkedEstimates={[]}
+            linkedInvoiceNumber={linkedInvoice?.invoice_number || ""}
           />
         </TabsContent>
         <TabsContent value="cam" className="mt-4">
@@ -306,6 +323,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
             <PrintableBuildSheet
               build={{
                 ...editor.preview,
+                invoice_number: editor.value("invoice_number")?.trim() || linkedInvoice?.invoice_number || "",
                 customer_name: customer ? `${customer.first_name} ${customer.last_name}`.trim() : build.customer_name,
               }}
               platform={platform}

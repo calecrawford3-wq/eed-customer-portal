@@ -1,5 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
-import {calculateWebsiteLocalRate,WEBSITE_FREE_SHIPPING_CENTS} from '../../shared/websiteCalculatedShipping.ts';
+import {calculateWebsiteLocalRate,WEBSITE_FREE_SHIPPING_CENTS,WEBSITE_GROUND_RATE_VERSION} from '../../shared/websiteCalculatedShipping.ts';
 import {websiteBoltOnShipAllowed} from '../../shared/websiteBoltOnKit.ts';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {checkoutSupplierQuote} from '../../shared/websiteSupplierCheckoutLive.ts';
@@ -74,6 +74,7 @@ export default async function(req:Request){
     subtotal_cents:quote.subtotalCents,
     due_today_cents:quote.dueTodayCents,
     remaining_engine_cents:quote.remainingEngineCents,
+    ...(settings.calculatedGroundEnabled&&shipping.method==='ship'&&!quote.shipsOnly?{website_ground_rate_version:WEBSITE_GROUND_RATE_VERSION}:{}),
     shipping_cents:settled.shippingCents,
     tax_cents:settled.taxCents,
     ...(taxDecision?{website_tax_decision:taxDecision}:{}),

@@ -1,5 +1,6 @@
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
+import {shippingSelectionKey,WEBSITE_GROUND_RATE_VERSION} from '../../shared/websiteCalculatedShipping.ts';
 import {websiteBoltOnShipAllowed} from '../../shared/websiteBoltOnKit.ts';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {matchingSupplierEvidence} from '../../shared/websiteSupplierCheckoutLive.ts';
@@ -47,7 +48,7 @@ export default async function(req:Request){
   if(!!supplierEvidence!==!!quote.shipsOnly||(quote.shipsOnly&&!matchingSupplierEvidence(supplierEvidence,quoted.supplierLines||[],order.shipping_address,quote.subtotalCents)))return fail('Shipping or availability changed. Please go back and check your shipping total again.',409);
   if(method==='ship'&&quote.missingShippingItems?.length)return fail('This order now needs a separate freight quote.',409);
   const pricedAge=Date.now()-Date.parse(String(order.pricing_verified_at||''));
-  if(method==='ship'&&!quote.shipsOnly&&settings.calculatedGroundEnabled&&(!Number.isFinite(pricedAge)||pricedAge<0||pricedAge>30*60_000||JSON.stringify(quote.lines)!==JSON.stringify(order.items_snapshot)))return fail('Shipping or cart details changed. Please check your total again.',409);
+  if(method==='ship'&&!quote.shipsOnly&&settings.calculatedGroundEnabled&&(!Number.isFinite(pricedAge)||pricedAge<0||pricedAge>30*60_000||order.website_ground_rate_version!==WEBSITE_GROUND_RATE_VERSION||shippingSelectionKey(quote.lines)!==shippingSelectionKey(order.items_snapshot||[])))return fail('Shipping or cart details changed. Please check your total again.',409);
   const storedLocalRate=Number.isSafeInteger(order.shipping_cents)&&order.shipping_cents>0?order.shipping_cents:null;
   const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision,storedLocalRate);
   if(settled.taxLookupRequired)return fail('Verify the shipping address before paying.',409);

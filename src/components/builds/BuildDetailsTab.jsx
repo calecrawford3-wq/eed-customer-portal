@@ -37,6 +37,7 @@ export default function BuildDetailsTab({
   platform,
   linkedCustomer,
   linkedEstimates,
+  linkedInvoiceNumber = "",
 }) {
   return (
     <div className="grid gap-6 md:grid-cols-2">
@@ -96,7 +97,7 @@ export default function BuildDetailsTab({
           <div>
             <Label>Invoice Number</Label>
             <Input
-              value={getValue("invoice_number")}
+              value={getValue("invoice_number") || linkedInvoiceNumber}
               onChange={(e) => handleChange("invoice_number", e.target.value)}
             />
           </div>

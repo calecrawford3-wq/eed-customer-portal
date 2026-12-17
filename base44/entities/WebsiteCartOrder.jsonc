@@ -80,6 +80,10 @@
     "remaining_engine_cents": {
       "type": "integer"
     },
+    "website_ground_rate_version": {
+      "type": "string",
+      "description": "Server-only version of the quote used to price standard ground at checkout"
+    },
     "shipping_cents": {
       "type": "integer"
     },

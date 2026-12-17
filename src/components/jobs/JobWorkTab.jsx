@@ -8,7 +8,7 @@ import JobComponentVerification from '@/components/jobs/JobComponentVerification
 
 const sectionForStage = stage => stage === 'machining' ? 'machining' : ['assembly','testing','ready_for_pickup'].includes(stage) ? 'build' : 'workflow';
 
-export default function JobWorkTab({ job, build, platform, customer, customers, platforms, engine, initialSection, autoOpenPlan }) {
+export default function JobWorkTab({ job, build, platform, customer, customers, platforms, engine, invoices, estimate, initialSection, autoOpenPlan }) {
   const [section, setSection] = useState(initialSection || sectionForStage(job?.stage));
   useEffect(() => {
     if (initialSection) setSection(initialSection);
@@ -27,7 +27,7 @@ export default function JobWorkTab({ job, build, platform, customer, customers, 
         </TabsList>
         <TabsContent value="workflow" className="mt-4"><JobWorkflowTab job={job} build={build}/></TabsContent>
         <TabsContent value="machining" className="mt-4"><JobMachiningTab job={job} build={build} engine={engine} autoOpenPlan={autoOpenPlan}/></TabsContent>
-        <TabsContent value="build" className="mt-4"><JobBuildTab job={job} build={build} platform={platform} customer={customer} customers={customers} platforms={platforms}/></TabsContent>
+        <TabsContent value="build" className="mt-4"><JobBuildTab job={job} build={build} platform={platform} customer={customer} customers={customers} platforms={platforms} invoices={invoices} estimate={estimate}/></TabsContent>
         <TabsContent value="verify" className="mt-4"><JobComponentVerification job={job} engine={engine}/></TabsContent>
       </Tabs>
     </div>
