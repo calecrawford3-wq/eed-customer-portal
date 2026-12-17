@@ -4,7 +4,7 @@ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomChars(n:number){const bytes=new Uint8Array(n);crypto.getRandomValues(bytes);return Array.from(bytes,b=>alphabet[b%alphabet.length]).join('');}
 function randomDigits(n:number){const bytes=new Uint32Array(n);crypto.getRandomValues(bytes);return Array.from(bytes,b=>String(b%10)).join('');}
 async function uniqueValue(entity:any,field:string,make:()=>string){for(let i=0;i<60;i++){const value=make();const found=rows(await entity.filter({[field]:value}));if(!found.length)return value;}throw new Error(`Could not allocate unique ${field}`);}
-async function ensureTagVersion(service:any,{ownerType,engineId='',component:any,identityDisplay,tagCode,templateVersion='elite-tag-v1',widthMm=60,heightMm=25}:any){
+async function ensureTagVersion(service:any,{ownerType,engineId='',component,identityDisplay,tagCode,templateVersion='elite-tag-v1',widthMm=60,heightMm=25}:any){
  const existing=rows(await service.entities.IdentityTagVersion.filter({tag_code:tagCode}));
  if(existing.length){const same=existing.find((v:any)=>(engineId&&v.customer_engine_id===engineId)||(component?.id&&v.component_id===component.id));if(same)return same;throw new Error('Scan token collision detected. Regenerate the tag token.');}
  const versions=ownerType==='customer_engine'?rows(await service.entities.IdentityTagVersion.filter({customer_engine_id:engineId})):rows(await service.entities.IdentityTagVersion.filter({component_id:component?.id}));
@@ -90,4 +90,38 @@ export async function createCaseCore(service:any,{platformId='',physicalSerialNu
 }
 export async function createInitialTagVersion(service:any,{component,engine}:any){
  const tag=await ensureTagVersion(service,{ownerType:'engine_component',component,identityDisplay:component.component_code||engine?.eed_id,tagCode:component.tag_code||engine?.tag_code});await service.entities.EngineComponent.update(component.id,{current_tag_version_id:tag.id});if(engine?.id&&component.component_type==='engine_case')await service.entities.CustomerEngine.update(engine.id,{current_tag_version_id:tag.id});return tag;
+}
+
+// Resume a partially initialized engine in place. Physical identities and
+// scan tokens may already have been assigned, even if a prior request failed
+// before recording their tag versions.
+export async function initializeEngineIdentity(service:any,engine:any){
+ const engineId=engine.id;
+ const initializedAt=engine.identity_initialized_at||new Date().toISOString();
+ let caseComponent=await ensureCaseComponent(service,engine);
+ let head:any=null;
+ engine=rows(await service.entities.CustomerEngine.filter({id:engineId}))[0]||engine;
+ if(engine.current_head_component_id)head=rows(await service.entities.EngineComponent.filter({id:engine.current_head_component_id}))[0]||null;
+ if(!head){
+   const origin=rows(await service.entities.EngineComponent.filter({origin_customer_engine_id:engineId,component_type:'cylinder_head'}))[0]||null;
+   if(origin&&(!origin.current_customer_engine_id||origin.current_customer_engine_id===engineId)){
+     head=origin;
+     await pairHead(service,{componentId:origin.id,engineId,reason:'Initial engine identity',reasonCode:'initial'});
+   }else{
+     const created=await createHead(service,{engineId,platformId:engine.platform_id,pair:true,reason:'Initial engine identity',reasonCode:'initial'});
+     head=created.head;
+   }
+ }
+ if(!caseComponent.current_tag_version_id){
+   const tag=await createInitialTagVersion(service,{component:caseComponent,engine});
+   caseComponent={...caseComponent,current_tag_version_id:tag.id};
+ }
+ if(!head.current_tag_version_id){
+   const tag=await createInitialTagVersion(service,{component:head});
+   head={...head,current_tag_version_id:tag.id};
+ }
+ let fresh=rows(await service.entities.CustomerEngine.filter({id:engineId}))[0]||engine;
+ const patch={identity_initialized_at:initializedAt,current_case_component_id:caseComponent.id,current_head_component_id:head.id,tag_code:caseComponent.tag_code||fresh.tag_code,current_tag_version_id:caseComponent.current_tag_version_id};
+ if(Object.entries(patch).some(([field,value])=>fresh[field]!==value))fresh=await service.entities.CustomerEngine.update(engineId,patch);
+ return {engine:fresh,case_component:caseComponent,head};
 }

@@ -56,3 +56,35 @@ test('engine identity is manageable from both customer history and Job overview'
  assert.match(read('src/components/engines/EngineIdentityPanel.jsx'),/Remove Head to Inventory/);
  assert.match(read('src/components/engines/EngineIdentityPanel.jsx'),/Remove Case to Inventory/);
 });
+
+test('initialization resumes existing unversioned case and head without replacing either and is idempotent',async()=>{
+ const source=ts.transpile(read('base44/shared/engineIdentity.ts'),{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022});
+ const exports={};
+ new Function('exports','module','require',source)(exports,{exports},spec=>{
+   if(spec.includes('identityAudit'))return {invalidateEngineVerification:async()=>{},recordIdentityEvent:async()=>{},syncSerializedCoreQuantity:async()=>0};
+   throw Error('unexpected require '+spec);
+ });
+ const CustomerEngine=entity([{id:'e1',eed_id:'EED1074',current_case_component_id:'c1',current_head_component_id:'h1',tag_code:'CASE-EXISTING'}]);
+ const EngineComponent=entity([
+   {id:'c1',component_code:'CS-628104',component_type:'engine_case',current_customer_engine_id:'e1',origin_customer_engine_id:'e1',tag_code:'CASE-EXISTING'},
+   {id:'h1',component_code:'HD-070226',component_type:'cylinder_head',current_customer_engine_id:'e1',origin_customer_engine_id:'e1',tag_code:'HEAD-EXISTING'},
+ ]);
+ const EngineComponentPairing=entity([
+   {id:'p1',component_id:'c1',component_type:'engine_case',customer_engine_id:'e1',status:'active'},
+   {id:'p2',component_id:'h1',component_type:'cylinder_head',customer_engine_id:'e1',status:'active'},
+ ]);
+ const IdentityTagVersion=entity();
+ const service={entities:{EngineComponent,CustomerEngine,EngineComponentPairing,IdentityTagVersion}};
+ const a=await exports.initializeEngineIdentity(service,{...CustomerEngine.data[0]});
+ assert.equal(a.case_component.id,'c1');
+ assert.equal(a.head.id,'h1');
+ assert.equal(a.engine.current_tag_version_id,a.case_component.current_tag_version_id);
+ assert.ok(a.engine.identity_initialized_at);
+ assert.deepEqual(IdentityTagVersion.data.map(x=>x.tag_code),['CASE-EXISTING','HEAD-EXISTING']);
+ for(const version of IdentityTagVersion.data)assert.match(version.short_scan_code,/^\d{8}$/);
+ const b=await exports.initializeEngineIdentity(service,{...CustomerEngine.data[0]});
+ assert.deepEqual(b,a);
+ assert.equal(EngineComponent.data.length,2);
+ assert.equal(EngineComponentPairing.data.length,2);
+ assert.equal(IdentityTagVersion.data.length,2);
+});
