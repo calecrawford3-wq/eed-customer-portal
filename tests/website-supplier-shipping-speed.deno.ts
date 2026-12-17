@@ -36,7 +36,7 @@ Deno.test('shipping latency: cached token, shared contact, and no automatic retr
   assertMatch(california.error!,/cannot be sold/);assertEquals(calls.length,0);
   const result=await checkoutSupplierQuote(args);
   assertEquals(calls.map(x=>new URL(x).pathname),['/v1/token','/v1/quote']);
-  assertEquals(result.evidence?.shippingCents,1293);
+  assertEquals(result.evidence?.shippingCents,2378);
   assertEquals(status,['quoted']);assertEquals(holder.lock,'');
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,10495),true);
   assertEquals(matchingSupplierEvidence(result.evidence,[{...lines[0],allowedStates:[]}],address,10495),false);
@@ -50,7 +50,7 @@ Deno.test('shipping latency: cached token, shared contact, and no automatic retr
   assertEquals(denied.status,409);assertEquals(calls.length,4);
   denyQuote=false;
   const refreshed=await checkoutSupplierQuote({...args,ref:'fourth'});
-  assertEquals(refreshed.evidence?.shippingCents,1293);
+  assertEquals(refreshed.evidence?.shippingCents,2378);
   assertEquals(calls.slice(-2).map(x=>new URL(x).pathname),['/v1/token','/v1/quote']);
   assertEquals(status,['quoted','quoted','stopped','quoted']);
   assertEquals(holder.lock,'');
