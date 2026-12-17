@@ -26,9 +26,9 @@ Deno.test('APR direct checkout uses a fixed rate, not supplier API credentials o
  const args={req,address,lines:q.supplierLines,subtotalCents:7000};
  const result=await checkoutSupplierQuote(args);
  assertEquals(result.evidence?.shippingCents,2378);
- assertEquals(result.evidence?.quoteId,undefined);
- assertEquals(matchingSupplierEvidence(result.evidence,q.supplierLines,address,7000),true);
- assertEquals(matchingSupplierEvidence({...result.evidence,shippingCents:0},q.supplierLines,address,7000),false);
+ assertEquals(result.evidence && "quoteId" in result.evidence ? result.evidence.quoteId : undefined,undefined);
+ assertEquals(matchingSupplierEvidence(result.evidence,q.supplierLines??[],address,7000),true);
+ assertEquals(matchingSupplierEvidence({...result.evidence,shippingCents:0},q.supplierLines??[],address,7000),false);
  assertEquals((await checkoutSupplierQuote({...args,address:{...address,state:'CA',postal_code:'90210'}})).status,409);
  assertEquals((await checkoutSupplierQuote({...args,address:{...address,postal_code:'90210'}})).status,409);
  assertEquals((await checkoutSupplierQuote({...args,address:{...address,state:'AK',postal_code:'99501'}})).status,409);
