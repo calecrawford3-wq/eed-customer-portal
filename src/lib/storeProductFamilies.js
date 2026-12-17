@@ -9,6 +9,7 @@ const proPlus = [
 ].flatMap(([weight,...skus]) => skus.map((sku,i) => [sku,weight,Object.values(pack)[i]]));
 
 const families = [
+ ['oem-exhaust-gaskets','OEM Exhaust Header Gaskets','Choose the genuine exhaust header gasket for your Suzuki GSX-R600 or Yamaha YZF-R6. Sold individually.',['Engine'],[['14181-46E10','Suzuki GSX-R600'],['4FM-14613-00-00','Yamaha YZF-R6']]],
  ['pro-plus','Maxima Pro Plus+ Synthetic 4T Oil','Choose your oil weight and case or pail size.',['Oil weight','Package size'],proPlus],
  ['break-in','Maxima Performance Break-In 10W-30 Oil','Choose a case of quart bottles or gallon jugs.',['Package size'],[['39-10901','12 × 1-quart bottles'],['39-109128',pack.G]]],
  ['sc1','Maxima SC1 High-Gloss Coating','Choose a can size. Sold by the case.',['Package size'],[['78904','24 × 4-oz cans'],['78920','12 × 13.2-oz cans']]],

@@ -1,5 +1,5 @@
-// Keep job-reserved shop inventory out of the new HF138 retail listing.
-const protectedPartIds = new Set(['6a4964537d3929a2d8827075']);
+// Keep job reservations out of retail availability for reviewed local parts.
+const protectedPartIds = new Set(['6a4964537d3929a2d8827075','6a962e5853cce6430074b269']);
 export function protectsShopReservations(id: unknown) {
  return typeof id === 'string' && protectedPartIds.has(id);
 }
