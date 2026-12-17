@@ -1,4 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
+import {websiteBoltOnShipAllowed} from '../../shared/websiteBoltOnKit.ts';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {checkoutSupplierQuote} from '../../shared/websiteSupplierCheckoutLive.ts';
 import {resolveWebsiteDestinationTax} from '../../shared/websiteDestinationTax.ts';
@@ -34,6 +35,8 @@ export default async function(req:Request){
   if((Array.isArray(recent)?recent:[]).length>=8)return fail('Too many open checkouts for this email. Finish or discard a cart first.',429);
   if(quoted.error)return fail('Cart prices or availability changed; please review your cart',409);
   const quote:any=quoted.quote;
+
+  if(shipping.method==='ship'&&!websiteBoltOnShipAllowed(quote,safeAddress))return fail('A selected kit component cannot ship to this destination. No payment was taken.',409);
   if(!quote.lines?.length)return fail('Your cart is empty',400);
   if(shipping.method==='ship'&&quote.missingShippingItems?.length)return fail('These parts need a freight quote. Contact Elite for shipping on: '+quote.missingShippingItems.join(', '),409);
 

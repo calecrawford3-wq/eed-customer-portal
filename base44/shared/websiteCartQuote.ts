@@ -4,6 +4,7 @@ import {reviewedSupplierStock,readReviewedSupplierStock} from './websiteSupplier
 import {websiteShopAvailable,websiteShopHolds} from './websiteShopStock.ts';
 import {AG1601_PART_ID,AG1601_ITEM_ID} from './websiteSupplierCheckout.ts';
 import {APR_COIL_ID,manufacturerGroundAvailable} from './websiteManufacturerGround.ts';
+import {isWebsiteBoltOnKit,websiteBoltOnComponents,websiteBoltOnSelection} from './websiteBoltOnKit.ts';
 import {quoteEngineConfiguration} from './websiteEngineQuote.ts';
 const rows=(x:any):any[]=>Array.isArray(x)?x:x?.items||[];
 const cents=(x:any)=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>=0?Math.round(Number(x)*100):null;
@@ -23,6 +24,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
  const held=await websiteShopHolds(svc,ids);
  const pm=new Map(parts.map((p:any)=>[p.id,p]));
  let supplierStock:any=undefined;const supplierLines=new Map<string,any>();
+ const kitConfigs=new Map<string,any>();
  const requestedParts=new Map<string,number>();const lines:any[]=[];
  let subtotal=0,due=0,engineCount=0,partCount=0,eliteCoreCount=0;
  const missingShipping:string[]=[];
@@ -38,6 +40,24 @@ export async function quoteWebsiteCart(svc:any,cart:any){
    const config:any=parentId?parent?.website_customization:pm.get(id)?.website_customization;
    if(custom.length>60||(!config?.enabled&&custom)||(config?.enabled&&config.required&&!custom)||(config?.enabled&&custom.length>Math.min(60,Math.max(1,Number(config.maxLength)||20))))return {error:'Invalid personalization for selected product',status:400};
    if(typeof id!=='string'||!Number.isSafeInteger(qty)||qty<1||qty>99)return {error:'Invalid part quantity',status:400};
+   const supplierKit:any=pm.get(id);
+   if(isWebsiteBoltOnKit(supplierKit)){
+    if(parentId||custom||supplierKit.website_published!==true||supplierKit.status==='discontinued'||supplierKit.website_inventory_policy!=='unlimited'||(item.uploads&&Object.keys(item.uploads).length))return {error:'This kit is not available with those options',status:409};
+    if(!kitConfigs.has(id))kitConfigs.set(id,await websiteBoltOnComponents(svc,supplierKit));
+    const kitComponents=websiteBoltOnSelection(kitConfigs.get(id),item.optionChoices);
+    if(!kitComponents)return {error:'Choose at least one current kit component',status:400};
+    const componentRows=rows(await svc.entities.Part.filter({id:{$in:kitComponents.map(c=>c.id)}},'id',kitComponents.length));
+    if(kitComponents.some(c=>!componentRows.some(p=>p.id===c.id&&p.part_number===c.sku&&p.status!=='discontinued')))return {error:'A selected kit component is no longer available',status:409};
+    const manifest=kitComponents.map(c=>({...c,supplierId:String(componentRows.find(p=>p.id===c.id)?.supplier_id||'')}));
+    const unit=manifest.reduce((sum,c)=>sum+c.unitCents*c.quantity,0);
+    const amount=unit*qty;
+    if(!Number.isSafeInteger(amount)||amount<=0)return {error:'Invalid kit amount',status:409};
+    const totalQty=(requestedParts.get(id)||0)+qty;if(totalQty>99)return {error:'Invalid kit quantity',status:400};requestedParts.set(id,totalQty);
+    subtotal+=amount;due+=amount;partCount+=qty;
+    if(supplierKit.website_shipping_requires_quote===true||componentRows.some(p=>p.website_shipping_requires_quote===true))missingShipping.push(String(supplierKit.part_number));
+    lines.push({type:'part',partId:id,optionChoices:item.optionChoices,optionLabels:Object.fromEntries(manifest.map(c=>[c.sku,c.quantity+' × '+c.name])),kitComponents:manifest,sku:supplierKit.part_number,name:String(supplierKit.website_store_name||supplierKit.name||''),quantity:qty,unitCents:unit,totalCents:amount,dueCents:amount});
+    continue;
+   }
    const optionOwner:any=parentId?parent:pm.get(id);
    const groups=Array.isArray(optionOwner?.website_option_groups)?optionOwner.website_option_groups:[];
    const selections=item.optionChoices&&typeof item.optionChoices==='object'&&!Array.isArray(item.optionChoices)?item.optionChoices:{};

@@ -136,7 +136,7 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
   const shortages: string[] = [];
   let protectedShortage = false;
   for (const line of lines.filter((item: any) => item.type === 'part')) {
-    if(supplierCheckout)continue;
+    if(supplierCheckout||Array.isArray(line.kitComponents))continue;
     const part = rows(await svc.entities.Part.filter({ id: line.partId }))[0];
     if (!part) { shortages.push(`${line.name || line.sku || line.partId} (removed from inventory)`); continue; }
     if (part.website_inventory_policy === 'unlimited' || (line.parentId && rows(await svc.entities.Part.filter({id:line.parentId}))[0]?.website_inventory_policy === 'unlimited')) continue;
@@ -156,6 +156,8 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
   }
 
   const partLines = lines.filter((line: any) => line.type === 'part');
+  const hasSupplierKits=partLines.some((line:any)=>Array.isArray(line.kitComponents)&&line.kitComponents.length>0);
+  const pickLines=partLines.flatMap((line:any)=>Array.isArray(line.kitComponents)?line.kitComponents.map((c:any)=>({part_id:c.id,sku:c.sku,name:c.name,quantity:c.quantity*line.quantity,unit_price_cents:c.unitCents,quantity_picked:0})):[{part_id:line.partId,sku:line.sku||'',name:line.name,quantity:line.quantity,unit_price_cents:line.unitCents,quantity_picked:0}]);
   let fulfillmentId = order.fulfillment_id || '';
   if (partLines.length) {
     let fulfillment = rows(await svc.entities.WebsitePartsFulfillment.filter({ purchase_id: order.id }))[0];
@@ -165,14 +167,15 @@ export async function allocateWebsiteCartOrder(svc: any, orderId: string) {
         order_number: order.order_reference,
         customer_id: customerId,
         invoice_id: invoice.id,
-        status: supplierCheckout||protectedShortage?'on_hold':'ready_to_pick',
+        status: supplierCheckout||protectedShortage||hasSupplierKits?'on_hold':'ready_to_pick',
+        ...(hasSupplierKits?{supplier_shipping_status:'Paid bolt-on kit · procure selected component SKUs from their assigned suppliers before release. No supplier purchase has been placed.'}:{}),
         ...(manualManufacturer?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:'Paid online · place manufacturer-direct order in Turn 14 dealer portal (aprMS100209). Verify destination and stock; do not pick shop stock.'}:supplierCheckout?{supplier_checkout_confirmed:true,turn14_dropship_status:'pending_review',supplier_shipping_status:(order.supplier_checkout_evidence.kind==='battery_verified_ground'?('Paid online · standalone lithium battery. Use the verified ground shipment only; no air. '+(order.supplier_checkout_evidence.carrierCostEstimated===true?'The $23.78 carrier cost is an estimate. Verify actual fees before submitting.':'Review destination and fees before submitting.')):(order.supplier_checkout_evidence.kind==='warehouse_ground_manual'?'Paid online · $23.78 flat ground. Supplier rate was unavailable. Verify stock, ground service, destination and cost, then place in Turn 14. No supplier order has been placed.':'Paid online · place order in supplier portal using the verified checkout quote')),turn14_quote_id:String(order.supplier_checkout_evidence.quoteId||''),turn14_quote_created_at:order.supplier_checkout_evidence.createdAt}:{}),
         payment_verified: true,
         recipient_name: order.buyer_name,
         recipient_email: order.buyer_email,
         shipping_address: JSON.stringify(order.shipping_address || {}),
         shipping_method: order.shipping_method,
-        line_items: partLines.map((line: any) => ({ part_id: line.partId, sku: line.sku || '', name: line.name, quantity: line.quantity, unit_price_cents: line.unitCents, quantity_picked: 0 })),
+        line_items: pickLines,
         subtotal_cents: partLines.reduce((total: number, line: any) => total + line.totalCents, 0),
         shipping_cents: order.shipping_cents || 0,
         tax_cents: order.tax_cents || 0,

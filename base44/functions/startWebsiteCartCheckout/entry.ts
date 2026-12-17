@@ -1,5 +1,6 @@
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
+import {websiteBoltOnShipAllowed} from '../../shared/websiteBoltOnKit.ts';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {matchingSupplierEvidence} from '../../shared/websiteSupplierCheckoutLive.ts';
 import {resolveWebsiteDestinationTax,sameWebsiteTaxDecision} from '../../shared/websiteDestinationTax.ts';
@@ -39,6 +40,8 @@ export default async function(req:Request){
   if(taxDecision&&!sameWebsiteTaxDecision(taxDecision,order.website_tax_decision))return fail('Sales tax information changed. Please return to your cart to see the new total before paying.',409);
   if(quoted.error)return fail('Cart prices or availability changed. Please review your cart.',409);
   const quote:any=quoted.quote;
+  if(method==='ship'&&!websiteBoltOnShipAllowed(quote,order.shipping_address))return fail('A selected kit component cannot ship to this destination. No payment was taken.',409);
+
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
   const supplierEvidence=order.supplier_checkout_evidence;
   if(!!supplierEvidence!==!!quote.shipsOnly||(quote.shipsOnly&&!matchingSupplierEvidence(supplierEvidence,quoted.supplierLines||[],order.shipping_address,quote.subtotalCents)))return fail('Shipping or availability changed. Please go back and check your shipping total again.',409);
