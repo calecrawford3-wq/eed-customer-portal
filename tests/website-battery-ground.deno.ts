@@ -43,7 +43,7 @@ Deno.test('battery ground is free at threshold but not if freight erases margin;
   assertEquals(matchingSupplierEvidence(result.evidence,lines,address,28999),true);
   assertEquals(matchingSupplierEvidence({...result.evidence,kind:undefined},lines,address,28999),false);
   cost=105;
-  assertEquals((await checkoutSupplierQuote(args)).error,'Shipping could not be verified for this address. Please contact Elite for help.');
+  assertEquals((await checkoutSupplierQuote(args)).status,409);
  }finally{
   globalThis.fetch=prior;env.forEach((k,i)=>old[i]===undefined?Deno.env.delete(k):Deno.env.set(k,old[i]!));
  }
