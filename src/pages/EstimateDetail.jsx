@@ -1197,6 +1197,9 @@ function EstimateEditor({ search }) {
         try {
           await base44.functions.invoke("ensureJobForEstimate", { estimate_id: id, activate: true });
           qc.invalidateQueries({ queryKey: ["jobs"] });
+          qc.invalidateQueries({ queryKey: ["job-build-direct-invoices"] });
+          qc.invalidateQueries({ queryKey: ["job-invoices"] });
+          if (prefillJobId) qc.invalidateQueries({ queryKey: ["job", prefillJobId] });
         } catch (e) { console.warn("Failed to create/activate job:", e); }
         setConvertingToBuild(false);
         toast.success("Estimate approved — engine build & invoice created!");
@@ -1257,6 +1260,9 @@ function EstimateEditor({ search }) {
       try {
         await base44.functions.invoke("ensureJobForEstimate", { estimate_id: id, activate: true });
         qc.invalidateQueries({ queryKey: ["jobs"] });
+        qc.invalidateQueries({ queryKey: ["job-build-direct-invoices"] });
+        qc.invalidateQueries({ queryKey: ["job-invoices"] });
+        if (prefillJobId) qc.invalidateQueries({ queryKey: ["job", prefillJobId] });
       } catch (e) { console.warn("Failed to create/activate job:", e); }
       toast.success("Estimate approved — invoice created!");
       bypass(); navigate(prefillJobId ? `/JobCard?id=${prefillJobId}&tab=billing&billing=invoice` : `/InvoiceDetail?id=${invoice.id}`);
