@@ -669,5 +669,49 @@
     "seoTitle": "Hyper 816-088 Suzuki GSX-R600 -6AN Crankcase Vent Cover | Elite",
     "seoDescription": "Hyper Racing 816-088 bolt-on Suzuki GSX-R600 crankcase vent cover with a -6AN outlet. Upper vent cover only; breather mount sold separately.",
     "imageUrl": "https://www.hyperracing.com/Images/Product_Images/816-088_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6a5440c68c228f5b96bb6883",
+    "sku": "556-0076",
+    "name": "Hyper Racing Suzuki GSX-R600 Billet Micro Sprint Oil Pan",
+    "brand": "Hyper Racing",
+    "description": "Billet race-car oil pan for 2006-and-newer Suzuki GSX-R600 micro sprint conversions. Hyper includes the relocated pickup, spacer and bolts. Confirm chassis clearance.",
+    "manufacturerPartNumber": "556-0076",
+    "seoTitle": "Hyper 556-0076 Suzuki GSX-R600 Billet Oil Pan | Elite",
+    "seoDescription": "Billet race-car oil pan for 2006-and-newer Suzuki GSX-R600 micro sprint conversions. Hyper includes the relocated pickup, spacer and bolts. Confirm chassis clearance.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/556-0076_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6a963fba256883bdc3f7dc24",
+    "sku": "556-0104",
+    "name": "Hyper Racing Yamaha YZF-R6 Billet Micro Sprint Oil Pan",
+    "brand": "Hyper Racing",
+    "description": "Short billet oil pan for 2006-and-newer Yamaha YZF-R6 micro sprint conversions. Uses a billet pickup relocated to the right rear. Confirm chassis clearance and gasket separately.",
+    "manufacturerPartNumber": "556-0104",
+    "seoTitle": "Hyper 556-0104 Yamaha YZF-R6 Billet Oil Pan | Elite",
+    "seoDescription": "Short billet oil pan for 2006-and-newer Yamaha YZF-R6 micro sprint conversions. Uses a billet pickup relocated to the right rear. Confirm chassis clearance and gasket separately.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/556-0104_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2404adc0933b7bc9168c36",
+    "sku": "EED-GSXR600-BOLTON",
+    "name": "Elite Suzuki GSX-R600 Micro Sprint Engine Bolt-On Kit",
+    "brand": "Elite Engine Development",
+    "description": "2007-and-newer Suzuki GSX-R600 micro sprint engines with compatible 11¾-inch lower chassis rails. The ERC exhaust is for Suzuki A-Class or 2 mm Outlaw. Check chassis and header clearance. Includes a Hyper billet oil pan, engine-specific cooling and vent parts, a JOES cradle, an ERC down-swept exhaust and the listed gaskets. Engine, injection, wiring, radiator and hoses are not included.",
+    "manufacturerPartNumber": "EED-GSXR600-BOLTON",
+    "seoTitle": "Suzuki GSX-R600 Micro Sprint Bolt-On Kit | Elite",
+    "seoDescription": "Suzuki GSX-R600 micro sprint bolt-on kit with billet oil pan, cooling parts, engine cradle and ERC down-swept exhaust. Engine and fuel system not included.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6b2404adc0933b7bc9168c37",
+    "sku": "EED-R6-BOLTON",
+    "name": "Elite Yamaha YZF-R6 Micro Sprint Engine Bolt-On Kit",
+    "brand": "Elite Engine Development",
+    "description": "2006-and-newer Yamaha YZF-R6 A-Class micro sprint engines with compatible 11¾-inch lower chassis rails. Not the Yamaha R6 Outlaw exhaust. Check chassis and header clearance. Includes a Hyper billet oil pan, engine-specific cooling and vent parts, a JOES cradle, an ERC down-swept exhaust and the listed gaskets. Engine, injection, wiring, radiator and hoses are not included.",
+    "manufacturerPartNumber": "EED-R6-BOLTON",
+    "seoTitle": "Yamaha YZF-R6 Micro Sprint Bolt-On Kit | Elite",
+    "seoDescription": "Yamaha YZF-R6 micro sprint bolt-on kit with billet oil pan, cooling parts, engine cradle and ERC down-swept exhaust. Engine and fuel system not included.",
+    "imageUrl": ""
   }
 ]

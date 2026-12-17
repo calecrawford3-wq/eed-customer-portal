@@ -9,6 +9,7 @@ const proPlus = [
 ].flatMap(([weight,...skus]) => skus.map((sku,i) => [sku,weight,Object.values(pack)[i]]));
 
 const families = [
+ ["hyper-billet-oil-pans","Hyper Racing Billet Micro Sprint Oil Pan","Select the pan for your engine. Check chassis clearance.",["Engine"],[["556-0076","Suzuki GSX-R600"],["556-0104","Yamaha YZF-R6"]]],
  ["erc-stainless-exhaust","ERC Stainless Micro Sprint Exhaust","Choose downward or up-swept routing. Both include four Yamaha R6 A-Class exhaust adapters.",["Sweep"],[["600-5010","Downward"],["600-5011","Up-swept"]]],
  ["hyper-pump-covers","Hyper Racing -12AN Micro Sprint Water Pump Cover","Match the water pump cover to your engine.",["Engine"],[["816-1123","Suzuki GSX-R600"],["816-1121","Yamaha YZF-R6"]]],
  ["hyper-thermostat-housings","Hyper Racing -12AN Micro Sprint Thermostat Housing","Match the thermostat housing to your engine.",["Engine"],[["816-1113","Suzuki GSX-R600"],["816-1110","Yamaha YZF-R6"]]],
