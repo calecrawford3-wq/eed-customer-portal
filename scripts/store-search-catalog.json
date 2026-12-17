@@ -493,5 +493,170 @@
     "seoTitle": "Yamaha YZF-R6 OEM Exhaust Header Gasket 4FM-14613-00-00 | Elite",
     "seoDescription": "Genuine Yamaha 4FM-14613-00-00 exhaust header gasket for 2006–2020 YZF-R6 and compatible R6 micro sprint builds. Sold individually.",
     "imageUrl": "https://base44.app/api/apps/698c030b5d990c423f12b5d8/files/mp/public/698c030b5d990c423f12b5d8/73c8ebe4f_MTA1NDE3ODA-59a95129.avif"
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e58",
+    "sku": "36010",
+    "name": "JOES Suzuki GSX-R600 -8AN Front Water Housing",
+    "brand": "JOES Racing Products",
+    "description": "Front coolant housing with a -8AN connection for 2007-and-newer Suzuki GSX-R600 engines per JOES. Match the hose and engine generation before ordering.",
+    "manufacturerPartNumber": "36010",
+    "seoTitle": "JOES Suzuki GSX-R600 -8AN Front Water Housing 36010 | Elite",
+    "seoDescription": "Front coolant housing with a -8AN connection for 2007-and-newer Suzuki GSX-R600 engines per JOES.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e59",
+    "sku": "36011",
+    "name": "JOES Yamaha R6 Front Water Housing",
+    "brand": "JOES Racing Products",
+    "description": "Front water housing for Yamaha R6 micro sprint cooling conversions. JOES lists -8AN and -12AN connections. Verify your engine and cooling layout before ordering.",
+    "manufacturerPartNumber": "36011",
+    "seoTitle": "JOES Yamaha R6 Front Water Housing 36011 | Elite",
+    "seoDescription": "Front water housing for Yamaha R6 micro sprint cooling conversions.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e5b",
+    "sku": "42735",
+    "name": "JOES Suzuki M22 x 1.5 to -12AN Coolant Port Fitting",
+    "brand": "JOES Racing Products",
+    "description": "Suzuki coolant port adapter with M22 x 1.5 and -12AN connections. Check thread size and routing; sold separately from the housing.",
+    "manufacturerPartNumber": "42735",
+    "seoTitle": "JOES Suzuki M22 x 1.5 to -12AN Coolant Port Fitting 42735 | Elite",
+    "seoDescription": "Suzuki coolant port adapter with M22 x 1.5 and -12AN connections.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e5c",
+    "sku": "25890",
+    "name": "JOES Suzuki GSX-R600 Micro Sprint Engine Cradle Mount Kit",
+    "brand": "JOES Racing Products",
+    "description": "JOES chassis engine mount kit for 2007-and-newer Suzuki GSX-R600 applications per the revised kit listing. Designed for lower chassis rails measuring 11¾ inches outside to outside. This is a chassis mount, not a freestanding engine stand.",
+    "manufacturerPartNumber": "25890",
+    "seoTitle": "JOES Suzuki GSX-R600 Micro Sprint Engine Cradle Mount Kit 25890 | Elite",
+    "seoDescription": "JOES chassis engine mount kit for 2007-and-newer Suzuki GSX-R600 applications per the revised kit listing.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6a9656da950ba65d146ee6fb",
+    "sku": "25880-V2",
+    "name": "JOES Yamaha R6 Micro Sprint Engine Cradle Mount Kit V2",
+    "brand": "JOES Racing Products",
+    "description": "JOES V2 chassis engine mount kit for Yamaha R6 engines. JOES lists 1999-and-newer engines and lower chassis rails measuring 11¾ inches outside to outside. This is a chassis mount, not a freestanding engine stand.",
+    "manufacturerPartNumber": "25880-V2",
+    "seoTitle": "JOES Yamaha R6 Micro Sprint Engine Cradle Mount Kit V2 25880-V2 | Elite",
+    "seoDescription": "JOES V2 chassis engine mount kit for Yamaha R6 engines.",
+    "imageUrl": ""
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e5d",
+    "sku": "600-5010",
+    "name": "ERC Downward Stainless Micro Sprint Exhaust",
+    "brand": "ERC",
+    "description": "Downward stainless system sold by Hyper Racing. For Suzuki GSX-R600 A-Class or 2 mm Outlaw and Yamaha R6 A-Class micro sprints. Includes four Yamaha port adapters. Not the Yamaha R6 Outlaw system.",
+    "manufacturerPartNumber": "600-5010",
+    "seoTitle": "ERC Downward Stainless Micro Sprint Exhaust 600-5010 | Elite",
+    "seoDescription": "Downward stainless system sold by Hyper Racing.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/600-5010_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6ad164e5eadc243286b1132e",
+    "sku": "600-5011",
+    "name": "ERC Up-Swept Stainless Micro Sprint Exhaust",
+    "brand": "ERC",
+    "description": "Up-swept stainless system sold by Hyper Racing. For Suzuki GSX-R600 A-Class or 2 mm Outlaw and Yamaha R6 A-Class micro sprints. Includes four Yamaha port adapters. Not the Yamaha R6 Outlaw system.",
+    "manufacturerPartNumber": "600-5011",
+    "seoTitle": "ERC Up-Swept Stainless Micro Sprint Exhaust 600-5011 | Elite",
+    "seoDescription": "Up-swept stainless system sold by Hyper Racing.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/600-5015_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e5e",
+    "sku": "600-5751",
+    "name": "ERC Yamaha R6 Exhaust Port Adapter Spacers, Set of 4",
+    "brand": "ERC",
+    "description": "Replacement set of four port adapter spacers for fitting the compatible ERC GSX-R exhaust to a Yamaha R6 A-Class engine. The two complete ERC A-Class systems already include these adapters.",
+    "manufacturerPartNumber": "600-5751",
+    "seoTitle": "ERC Yamaha R6 Exhaust Port Adapter Spacers, Set of 4 600-5751 | Elite",
+    "seoDescription": "Replacement set of four port adapter spacers for fitting the compatible ERC GSX-R exhaust to a Yamaha R6 A-Class engine.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/600-5751_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2402e4fbfbbfa8eb354e5f",
+    "sku": "600-5755",
+    "name": "ERC Exhaust Reducer Insert",
+    "brand": "ERC",
+    "description": "Optional reducer insert for a compatible ERC exhaust system. This is a separate accessory, not the Yamaha header port adapters. Verify fitment and class rules.",
+    "manufacturerPartNumber": "600-5755",
+    "seoTitle": "ERC Exhaust Reducer Insert 600-5755 | Elite",
+    "seoDescription": "Optional reducer insert for a compatible ERC exhaust system.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/600-5755_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2403b8375ff218a3040ffa",
+    "sku": "816-1123",
+    "name": "Hyper Racing Suzuki GSX-R600 -12AN Water Pump Cover",
+    "brand": "Hyper Racing",
+    "description": "-12AN water pump cover for 2006-and-newer Suzuki GSX-R600 micro sprint cooling conversions. Cover only, not a complete pump.",
+    "manufacturerPartNumber": "816-1123",
+    "seoTitle": "Hyper Racing Suzuki GSX-R600 -12AN Water Pump Cover 816-1123 | Elite",
+    "seoDescription": "-12AN water pump cover for 2006-and-newer Suzuki GSX-R600 micro sprint cooling conversions.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/816-1123_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2403b8375ff218a3040ffb",
+    "sku": "816-1121",
+    "name": "Hyper Racing Yamaha R6 -12AN Water Pump Cover",
+    "brand": "Hyper Racing",
+    "description": "-12AN water pump cover for 2006-and-newer Yamaha YZF-R6 micro sprint cooling conversions. Includes a 1/8-inch NPT bleeder port. Cover only, not a complete pump.",
+    "manufacturerPartNumber": "816-1121",
+    "seoTitle": "Hyper Racing Yamaha R6 -12AN Water Pump Cover 816-1121 | Elite",
+    "seoDescription": "-12AN water pump cover for 2006-and-newer Yamaha YZF-R6 micro sprint cooling conversions.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/816-1121_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2403b8375ff218a3040ffc",
+    "sku": "816-1113",
+    "name": "Hyper Racing Suzuki GSX-R600 -12AN Thermostat Housing",
+    "brand": "Hyper Racing",
+    "description": "-12AN thermostat housing for 2006-and-newer Suzuki GSX-R600 micro sprint cooling conversions.",
+    "manufacturerPartNumber": "816-1113",
+    "seoTitle": "Hyper Racing Suzuki GSX-R600 -12AN Thermostat Housing 816-1113 | Elite",
+    "seoDescription": "-12AN thermostat housing for 2006-and-newer Suzuki GSX-R600 micro sprint cooling conversions.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/816-1113_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2403b8375ff218a3040ffd",
+    "sku": "816-1110",
+    "name": "Hyper Racing Yamaha R6 -12AN Thermostat Housing",
+    "brand": "Hyper Racing",
+    "description": "-12AN thermostat housing for 2006-and-newer Yamaha YZF-R6 micro sprint cooling conversions.",
+    "manufacturerPartNumber": "816-1110",
+    "seoTitle": "Hyper Racing Yamaha R6 -12AN Thermostat Housing 816-1110 | Elite",
+    "seoDescription": "-12AN thermostat housing for 2006-and-newer Yamaha YZF-R6 micro sprint cooling conversions.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/816-1110_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6b2403b8375ff218a3040ffe",
+    "sku": "557-600",
+    "name": "Hyper Racing Yamaha R6 Valve Cover Block-Off Plate",
+    "brand": "Hyper Racing",
+    "description": "One Hyper Racing valve cover block-off plate for compatible 2003-and-newer Yamaha YZF-R6 engines. For closed-course competition only; not for use on emissions-controlled street vehicles.",
+    "manufacturerPartNumber": "557-600",
+    "seoTitle": "Hyper Racing Yamaha R6 Valve Cover Block-Off Plate 557-600 | Elite",
+    "seoDescription": "One Hyper Racing valve cover block-off plate for compatible 2003-and-newer Yamaha YZF-R6 engines.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/557-600_01.jpg?resizeh=857&resizeid=5&resizew=1200"
+  },
+  {
+    "id": "6a544138f3db5a498bb2c5f0",
+    "sku": "636-600",
+    "name": "Hyper Racing Suzuki GSX-R600 Crankcase Breather Mount",
+    "brand": "Hyper Racing",
+    "description": "Black anodized billet crankcase breather mount for 2006-and-newer Suzuki GSX-R600 micro sprint applications per Hyper Racing. Mount only; separate vent hardware is not included in this listing.",
+    "manufacturerPartNumber": "636-600",
+    "seoTitle": "Hyper Racing Suzuki GSX-R600 Crankcase Breather Mount 636-600 | Elite",
+    "seoDescription": "Black anodized billet crankcase breather mount for 2006-and-newer Suzuki GSX-R600 micro sprint applications per Hyper Racing.",
+    "imageUrl": "https://www.hyperracing.com/Images/Product_Images/636-600_01.jpg?resizeh=857&resizeid=5&resizew=1200"
   }
 ]

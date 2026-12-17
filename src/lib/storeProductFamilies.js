@@ -9,6 +9,9 @@ const proPlus = [
 ].flatMap(([weight,...skus]) => skus.map((sku,i) => [sku,weight,Object.values(pack)[i]]));
 
 const families = [
+ ["erc-stainless-exhaust","ERC Stainless Micro Sprint Exhaust","Choose downward or up-swept routing. Both include four Yamaha R6 A-Class exhaust adapters.",["Sweep"],[["600-5010","Downward"],["600-5011","Up-swept"]]],
+ ["hyper-pump-covers","Hyper Racing -12AN Micro Sprint Water Pump Cover","Match the water pump cover to your engine.",["Engine"],[["816-1123","Suzuki GSX-R600"],["816-1121","Yamaha YZF-R6"]]],
+ ["hyper-thermostat-housings","Hyper Racing -12AN Micro Sprint Thermostat Housing","Match the thermostat housing to your engine.",["Engine"],[["816-1113","Suzuki GSX-R600"],["816-1110","Yamaha YZF-R6"]]],
  ['oem-exhaust-gaskets','OEM Exhaust Header Gaskets','Choose the genuine exhaust header gasket for your Suzuki GSX-R600 or Yamaha YZF-R6. Sold individually.',['Engine'],[['14181-46E10','Suzuki GSX-R600'],['4FM-14613-00-00','Yamaha YZF-R6']]],
  ['pro-plus','Maxima Pro Plus+ Synthetic 4T Oil','Choose your oil weight and case or pail size.',['Oil weight','Package size'],proPlus],
  ['break-in','Maxima Performance Break-In 10W-30 Oil','Choose a case of quart bottles or gallon jugs.',['Package size'],[['39-10901','12 × 1-quart bottles'],['39-109128',pack.G]]],
