@@ -48,7 +48,7 @@ export async function quoteWebsiteCart(svc:any,cart:any){
     if(!kitComponents)return {error:'Choose at least one current kit component',status:400};
     const componentRows=rows(await svc.entities.Part.filter({id:{$in:kitComponents.map(c=>c.id)}},'id',kitComponents.length));
     if(kitComponents.some(c=>!componentRows.some(p=>p.id===c.id&&p.part_number===c.sku&&p.status!=='discontinued')))return {error:'A selected kit component is no longer available',status:409};
-    const manifest=kitComponents.map(c=>({...c,supplierId:String(componentRows.find(p=>p.id===c.id)?.supplier_id||'')}));
+    const manifest=kitComponents;
     const unit=manifest.reduce((sum,c)=>sum+c.unitCents*c.quantity,0);
     const amount=unit*qty;
     if(!Number.isSafeInteger(amount)||amount<=0)return {error:'Invalid kit amount',status:409};

@@ -10,7 +10,7 @@ export default function WebsiteBoltOnConfigurator({product,onAdd}){
  function toggle(id){setAdded(false);setRemoved(prior=>{const next=new Set(prior);if(next.has(id))next.delete(id);else next.add(id);return next;});}
  function add(){
   if(!product.inStock||total<=0)return;
-  onAdd({...product,price:total/100,quantity:1,optionChoices:Object.fromEntries(items.map(item=>[item.id,removed.has(item.id)?'Remove':'Include']))});
+  onAdd({...product,price:total/100,quantity:1,kitLabels:selected.map(item=>item.quantity+" × "+itemLabel(item)),optionChoices:Object.fromEntries(items.map(item=>[item.id,removed.has(item.id)?'Remove':'Include']))});
   setAdded(true);
  }
  return <section aria-label="Customize your bolt-on kit" className="mt-6 border border-white/20 bg-[#17191c] p-4 sm:p-5">
