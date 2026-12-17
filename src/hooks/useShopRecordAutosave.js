@@ -91,7 +91,7 @@ export function useShopRecordAutosave({ entity, record, kind, relation = {}, aut
       latest.current = saved;
       store();
       if (mounted.current) setStatus("Saved");
-      onCommitted?.(saved, manual);
+      onCommitted?.(saved, manual, submitted);
       return true;
     } catch (err) {
       failed.current = true;

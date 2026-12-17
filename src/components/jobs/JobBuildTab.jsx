@@ -1,3 +1,4 @@
+import { syncBuildEngineToJob } from "@/lib/syncBuildEngineToJob";
 import React, { useState, useRef } from "react";
 import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
 import { BUILD_AUTOSAVE_FIELDS, BUILD_SAVE_FIELDS } from "@/lib/shopRecordAutosave";
@@ -104,11 +105,20 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms }
         throw new Error("This job's linked build changed. Reopen the build sheet before saving.");
       }
     },
-    onCommitted: (saved, manual) => {
+    onCommitted: (saved, manual, submitted) => {
       qc.setQueryData(["job-linked", "EngineBuild", build.id], saved);
       qc.setQueryData(["build", build.id], [saved]);
       qc.invalidateQueries({ queryKey: ["job-linked", "EngineBuild", build.id] });
       qc.invalidateQueries({ queryKey: ["build", build.id] });
+      if (submitted.customer_engine_id && saved.customer_engine_id) {
+        syncBuildEngineToJob(base44.entities, saved, job.id)
+          .then(jobId => {
+            if (!jobId) return;
+            qc.invalidateQueries({ queryKey: ["job", jobId] });
+            qc.invalidateQueries({ queryKey: ["jobs"] });
+          })
+          .catch(error => toast.warning("Build saved, but the job's engine did not change: " + error.message));
+      }
       if (manual) base44.functions.invoke("syncBuildComponentSpecs", { build_id: build.id, job_id: job.id })
         .then(() => qc.invalidateQueries({ queryKey: ["component-spec-sheets"] }))
         .catch(() => toast.warning("Build saved. Component history sync needs a retry."));
