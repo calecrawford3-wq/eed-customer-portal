@@ -35,6 +35,10 @@ export const storeKitComponents={
     [
       "816-088",
       1
+    ],
+    [
+      "25883",
+      1
     ]
   ],
   "EED-R6-BOLTON": [

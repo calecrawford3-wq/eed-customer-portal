@@ -700,8 +700,8 @@
     "description": "Build your own kit for 2007-and-newer Suzuki GSX-R600 micro sprint engines with compatible 11¾-inch lower chassis rails. Start with the listed bolt-ons and remove what you already have. The exhaust system and exhaust header gaskets are sold separately. Elite sources your selected parts after checkout. Engine, injection, wiring, radiator and hoses are not included.",
     "manufacturerPartNumber": "EED-GSXR600-BOLTON",
     "seoTitle": "Suzuki GSX-R600 Micro Sprint Bolt-On Kit | Elite",
-    "seoDescription": "Customize an Elite Suzuki GSX-R600 micro sprint bolt-on kit with a billet oil pan, cradle, cooling and breather parts. Exhaust and header gaskets sold separately.",
-    "imageUrl": "https://eliteenginedevelopment.com/parts/images/suzuki-gsxr600-bolt-on-kit-v2.png"
+    "seoDescription": "Customize a Suzuki GSX-R600 micro sprint bolt-on kit with a billet oil pan, cradle, cooling parts and JOES case saver. Exhaust and header gaskets sold separately.",
+    "imageUrl": "https://eliteenginedevelopment.com/parts/images/suzuki-gsxr600-bolt-on-kit-v3.jpg"
   },
   {
     "id": "6b2404adc0933b7bc9168c37",
@@ -735,5 +735,16 @@
     "seoTitle": "Yamaha YZF-R6 OEM Oil Pan Gasket 2C0-13414-01-00 | Elite",
     "seoDescription": "Genuine Yamaha 2C0-13414-01-00 oil pan gasket for compatible Yamaha YZF-R6 engines. Check the OEM part number before ordering.",
     "imageUrl": ""
+  },
+  {
+    "id": "6b241f4fc04f0732dab66ea9",
+    "sku": "25883",
+    "name": "JOES Suzuki GSX-R600 Micro Sprint Case Saver",
+    "brand": "JOES Racing Products",
+    "description": "JOES 25883 sprocket-side chain guard for 2007-and-newer Suzuki GSX-R600 micro sprint builds. Helps protect the engine case if the chain derails or breaks. Sprocket cover modification is required.",
+    "manufacturerPartNumber": "25883",
+    "seoTitle": "JOES 25883 Suzuki GSX-R600 Case Saver | Elite",
+    "seoDescription": "JOES 25883 case saver and chain guard for 2007+ Suzuki GSX-R600 micro sprints. Helps protect the engine case. Sprocket cover modification required.",
+    "imageUrl": "https://eliteenginedevelopment.com/parts/images/joes-25883-suzuki-case-saver.jpg"
   }
 ]
