@@ -1,4 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
+import {calculateWebsiteLocalRate,WEBSITE_FREE_SHIPPING_CENTS} from '../../shared/websiteCalculatedShipping.ts';
 import {websiteBoltOnShipAllowed} from '../../shared/websiteBoltOnKit.ts';
 import {quoteWebsiteCart} from '../../shared/websiteCartQuote.ts';
 import {checkoutSupplierQuote} from '../../shared/websiteSupplierCheckoutLive.ts';
@@ -51,7 +52,10 @@ export default async function(req:Request){
    if(result.error)return fail(result.error,result.status);
    supplierEvidence=result.evidence;
   }
-  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision);
+  const partsSubtotal=quote.lines.filter((l:any)=>l.type==='part').reduce((sum:number,l:any)=>sum+l.totalCents,0);
+  const localShippingCents=settings.calculatedGroundEnabled&&!settings.protectedGroundEnabled&&shipping.method==='ship'&&!quote.shipsOnly&&partsSubtotal>0&&partsSubtotal<WEBSITE_FREE_SHIPPING_CENTS
+   ?await calculateWebsiteLocalRate(svc,safeAddress,quoted.localParcels||[],quoted.unratedLocal===true):null;
+  const settled=settleWebsiteCart(quote,shipping.method,destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision,localShippingCents);
   if(settled.taxLookupRequired)return fail('Verify the delivery address before paying.',409);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(!Number.isSafeInteger(settled.totalCents)||settled.totalCents<=0)return fail('Unable to price this order',409);

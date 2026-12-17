@@ -157,6 +157,11 @@ export async function checkoutSupplierQuote({svc,req,ref,buyer,address,lines,sub
   if(battery&&subtotalCents-validated.landedCostCents-validated.carrierCents-Math.ceil(subtotalCents*.035)-30<Math.max(2500,Math.ceil(subtotalCents*.10))){
    throw Error('Battery ground rate needs staff review');
   }
+  if(settings.calculatedGroundEnabled===true){
+   if(!battery&&validated.carrierCostEstimated===true&&!turn14FlatRateHasMargin(subtotalCents,validated.landedCostCents,validated.carrierCents))throw Error('Ground shipping needs staff review');
+   await attempts.update(attempt.id,{status:'quoted',timings:{...timings,total_ms:elapsed(started)}});
+   return {evidence:{...validated,...(battery?{kind:batteryGroundKind}:{}),shippingCents:battery?0:validated.carrierCostEstimated===true?DEFAULT_TURN14_GROUND_CENTS:validated.carrierCents,createdAt:new Date().toISOString(),fingerprint:supplierCheckoutKey(lines,address,subtotalCents)}};
+  }
   const paid=supplierShippingCharge({itemSubtotalCents:subtotalCents,landedCostCents:validated.landedCostCents,carrierCents:validated.carrierCents,freeThresholdCents:settings.freeThresholdCents,state,eligibleForPromotion:lines.every((r:any)=>r.freeShippingEligible===true)});
   const flat=!battery&&(validated.carrierCostEstimated===true||subtotalCents<(Number(settings.freeThresholdCents)||25000));
   if(flat&&!turn14FlatRateHasMargin(subtotalCents,validated.landedCostCents,validated.carrierCents))throw Error('Ground shipping needs staff review');

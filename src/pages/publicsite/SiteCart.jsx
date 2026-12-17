@@ -70,7 +70,8 @@ export default function SiteCart(){
       {quote.missingShippingItems?.length>0&&<p className="mt-3 text-amber-300 text-xs" role="status">Freight quote required for: {quote.missingShippingItems.join(', ')}. Order those parts by phone or email.</p>}
       {shipsOnly&&<p className="mt-3 text-zinc-300 text-xs">Available for shipping only. Your rate and final total are confirmed before you pay.</p>}
       {!shipsOnly&&delivery==='ship'&&quote.protectedShipping===true&&quote.partCount>0&&<p className="mt-3 text-zinc-400 text-xs">Free standard ground on eligible parts orders of $250 or more in the lower 48. We confirm eligibility with your shipping address. Some orders require a separate shipping quote.</p>}
-      {delivery==='ship'&&quote.protectedShipping!==true&&shippingEstimate>0&&<p className="mt-3 text-zinc-400 text-xs">Shipping {usd(shippingEstimate/100)}{quote.freeShippingThresholdCents>0?`, free over ${(quote.freeShippingThresholdCents/100).toFixed(2)}`:' '}</p>}
+      {delivery==='ship'&&quote.calculatedShipping===true&&!shipsOnly&&quote.partCount>0&&quote.protectedShipping!==true&&<p className="mt-3 text-zinc-400 text-xs">Free standard shipping on parts orders of $250 or more. Below $250, we calculate shipping at checkout or use $23.78 when a rate is unavailable.</p>}
+      {delivery==='ship'&&!quote.calculatedShipping&&quote.protectedShipping!==true&&shippingEstimate>0&&<p className="mt-3 text-zinc-400 text-xs">Shipping {usd(shippingEstimate/100)}{quote.freeShippingThresholdCents>0?`, free over ${(quote.freeShippingThresholdCents/100).toFixed(2)}`:' '}</p>}
       {delivery==='pickup'&&<p className="mt-3 text-zinc-400 text-xs">Local pickup — no shipping charge.</p>}
       {quote.addressBasedTax?<p className="mt-3 text-zinc-400 text-xs">Sales tax on parts is based on the delivery address or pickup location. Separately stated shipping is not taxed in Oklahoma.</p>:taxRate>0?<p className="mt-3 text-zinc-400 text-xs">Applicable tax is shown before payment.</p>:null}
      </>:null}
@@ -78,7 +79,7 @@ export default function SiteCart(){
     <fieldset className="mt-6 border-t border-white/15 pt-5"><legend className="font-semibold text-sm">Fulfillment method</legend>
      <label className="flex items-center gap-3 mt-3 text-sm"><input type="radio" name="delivery" value="ship" checked={delivery==='ship'} onChange={()=>setDelivery('ship')}/> Shipping</label>
      <label className="flex items-center gap-3 mt-3 text-sm"><input type="radio" name="delivery" value="pickup" disabled={shipsOnly} checked={delivery==='pickup'} onChange={()=>setDelivery('pickup')}/> Free local pickup</label>
-     <p className="text-xs text-zinc-500 mt-3">{shipsOnly?'Enter your shipping address to check delivery and the final price.':delivery==='pickup'?'Pickup is free. We will email you when your order is ready to collect. Oklahoma sales tax still applies.':quote?.protectedShipping?'Shipping is verified before payment. Engine freight is billed separately.':'Shipping is charged at the store flat rate. Engine freight is billed separately when the build is complete.'}</p>
+     <p className="text-xs text-zinc-500 mt-3">{shipsOnly?'Enter your shipping address to check delivery and the final price.':delivery==='pickup'?'Pickup is free. We will email you when your order is ready to collect. Oklahoma sales tax still applies.':(quote?.protectedShipping||quote?.calculatedShipping)?'Shipping is verified before payment. Engine freight is billed separately.':'Shipping is charged at the store flat rate. Engine freight is billed separately when the build is complete.'}</p>
     </fieldset>
     <section className="mt-6 border-t border-white/15 pt-5">
      <h3 className="font-semibold text-sm">Checkout options</h3>

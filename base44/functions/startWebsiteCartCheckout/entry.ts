@@ -45,7 +45,11 @@ export default async function(req:Request){
   const destinationState=order.shipping_method==='pickup'?'OK':String(order.shipping_address?.state||'').toUpperCase();
   const supplierEvidence=order.supplier_checkout_evidence;
   if(!!supplierEvidence!==!!quote.shipsOnly||(quote.shipsOnly&&!matchingSupplierEvidence(supplierEvidence,quoted.supplierLines||[],order.shipping_address,quote.subtotalCents)))return fail('Shipping or availability changed. Please go back and check your shipping total again.',409);
-  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision);
+  if(method==='ship'&&quote.missingShippingItems?.length)return fail('This order now needs a separate freight quote.',409);
+  const pricedAge=Date.now()-Date.parse(String(order.pricing_verified_at||''));
+  if(method==='ship'&&!quote.shipsOnly&&settings.calculatedGroundEnabled&&(!Number.isFinite(pricedAge)||pricedAge<0||pricedAge>30*60_000||JSON.stringify(quote.lines)!==JSON.stringify(order.items_snapshot)))return fail('Shipping or cart details changed. Please check your total again.',409);
+  const storedLocalRate=Number.isSafeInteger(order.shipping_cents)&&order.shipping_cents>0?order.shipping_cents:null;
+  const settled=settleWebsiteCart(quote,order.shipping_method==='pickup'?'pickup':'ship',destinationState,settings,quoted.shippingEvidence,supplierEvidence?.shippingCents??null,taxDecision,storedLocalRate);
   if(settled.taxLookupRequired)return fail('Verify the shipping address before paying.',409);
   if(settled.shippingQuoteRequired)return fail(PROTECTED_SHIPPING_MESSAGE,409);
   if(settled.totalCents!==order.total_charge_cents||quote.subtotalCents!==order.subtotal_cents||quote.dueTodayCents!==order.due_today_cents){

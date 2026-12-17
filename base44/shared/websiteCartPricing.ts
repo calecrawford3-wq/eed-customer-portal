@@ -1,5 +1,6 @@
 // Shared pricing rules for the public Elite website store checkout.
 // Every amount is computed on the server from catalog records and settings.
+import {standardWebsiteShipping,WEBSITE_FREE_SHIPPING_CENTS,WEBSITE_FALLBACK_SHIPPING_CENTS} from './websiteCalculatedShipping.ts';
 import {protectedGroundDecision} from './websiteProtectedShipping.ts';
 import {websiteAdaptiveTaxEnabled,type WebsiteDestinationTax} from './websiteDestinationTax.ts';
 const rows = (value: any): any[] => Array.isArray(value) ? value : value?.items || [];
@@ -20,15 +21,16 @@ export async function websiteStoreSettings(svc: any) {
     pickupTaxAddress: {line1:String(app.company_address||'').split(/[,\n]/)[0].trim(),city:String(app.company_city||''),state:String(app.company_state||''),postal_code:String(app.company_zip||'').trim(),country:'US'},
     protectedGroundEnabled: Deno.env.get('EED_PROTECTED_SHIPPING_ENABLED') === 'true',
     checkoutEnabled: store.checkout_enabled === true && !!Deno.env.get('PORTAL_STRIPE_SECRET_KEY'),
-    flatShippingCents: cents(store.shipping_flat_cents),
-    freeThresholdCents: cents(store.free_shipping_threshold_cents),
+    calculatedGroundEnabled:true,
+    flatShippingCents: WEBSITE_FALLBACK_SHIPPING_CENTS,
+    freeThresholdCents: WEBSITE_FREE_SHIPPING_CENTS,
     pickupInstructions: String(store.pickup_instructions || ''),
     taxRatePercent: Number.isFinite(taxRatePercent) && taxRatePercent >= 0 ? taxRatePercent : 0,
   };
 }
 
 // Parts are paid in full and taxed; engine deposits are collected now and freight is billed later.
-export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: string, settings: any, shippingEvidence: any = null, supplierShippingCents: number|null=null, taxDecision:WebsiteDestinationTax|null=null) {
+export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: string, settings: any, shippingEvidence: any = null, supplierShippingCents: number|null=null, taxDecision:WebsiteDestinationTax|null=null, localShippingCents:number|null=null) {
   const lines = Array.isArray(quote?.lines) ? quote.lines : [];
   const partsSubtotalCents = lines.filter((line: any) => line.type === 'part').reduce((sum: number, line: any) => sum + cents(line.totalCents), 0);
   const engineDueCents = lines.filter((line: any) => line.type === 'engine').reduce((sum: number, line: any) => sum + cents(line.dueCents), 0);
@@ -36,12 +38,14 @@ export function settleWebsiteCart(quote: any, method: 'ship' | 'pickup', state: 
   let shippingQuoteRequired = false;
   if (quote?.shipsOnly===true) {
     shippingQuoteRequired=method!=='ship'||!Number.isSafeInteger(supplierShippingCents)||Number(supplierShippingCents)<0;
-    shippingCents=shippingQuoteRequired?0:Number(supplierShippingCents);
+    shippingCents=shippingQuoteRequired?0:settings.calculatedGroundEnabled===true?standardWebsiteShipping(partsSubtotalCents,supplierShippingCents):Number(supplierShippingCents);
   } else if (method === 'ship' && partsSubtotalCents > 0) {
     if (settings.protectedGroundEnabled === true) {
       const decision=protectedGroundDecision({state,partsSubtotalCents,evidence:shippingEvidence});
       shippingQuoteRequired=decision.amountCents===null;
       shippingCents=decision.amountCents??0;
+    } else if(settings.calculatedGroundEnabled===true){
+      shippingCents=standardWebsiteShipping(partsSubtotalCents,localShippingCents);
     } else {
       const free = settings.freeThresholdCents > 0 && partsSubtotalCents >= settings.freeThresholdCents;
       shippingCents = free ? 0 : cents(settings.flatShippingCents);

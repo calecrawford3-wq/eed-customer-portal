@@ -11,6 +11,6 @@ export default async function(req:Request){
   const [quoted,settings]=await Promise.all([quoteWebsiteCart(svc,body?.items),websiteStoreSettings(svc)]);
   if(quoted.error)return fail(quoted.error,quoted.status);
   const quote:any=quoted.quote;
-  return Response.json({...quote,taxRatePercent:settings.adaptiveTaxEnabled?null:settings.taxRatePercent,addressBasedTax:settings.adaptiveTaxEnabled,protectedShipping:settings.protectedGroundEnabled,flatShippingCents:settings.protectedGroundEnabled?null:settings.flatShippingCents,freeShippingThresholdCents:settings.protectedGroundEnabled?PROTECTED_GROUND_THRESHOLD_CENTS:settings.freeThresholdCents,checkoutEnabled:settings.checkoutEnabled},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({...quote,taxRatePercent:settings.adaptiveTaxEnabled?null:settings.taxRatePercent,addressBasedTax:settings.adaptiveTaxEnabled,calculatedShipping:settings.calculatedGroundEnabled,protectedShipping:settings.protectedGroundEnabled,flatShippingCents:settings.protectedGroundEnabled?null:settings.flatShippingCents,freeShippingThresholdCents:settings.protectedGroundEnabled?PROTECTED_GROUND_THRESHOLD_CENTS:settings.freeThresholdCents,checkoutEnabled:settings.checkoutEnabled},{headers:{'Cache-Control':'no-store'}});
  }catch{return fail('Unable to verify cart pricing',503)}
 }
