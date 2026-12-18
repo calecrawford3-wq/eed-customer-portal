@@ -98,3 +98,13 @@ export function suggestManualMetadata(filename) {
   const goodYears = years.length === 1 || years.length === 2 && years[0] <= years[1];
   return { engine: unsupported ? '' : engine, firstYear: goodYears ? String(years[0]) : '', lastYear: goodYears ? String(years.at(-1)) : '' };
 }
+
+// Store the actual year covered at import. Never apply an existing manual to
+// a new model year merely because the calendar changed.
+export function resolveManualCoverage(draft, currentYear = new Date().getFullYear()) {
+  const firstYear = Number(draft.firstYear);
+  const lastYear = draft.throughCurrent ? currentYear : Number(draft.lastYear || draft.firstYear);
+  return Number.isInteger(firstYear) && Number.isInteger(lastYear)
+    && firstYear >= 1990 && lastYear <= Math.max(2049, currentYear)
+    && lastYear >= firstYear ? { firstYear, lastYear } : null;
+}

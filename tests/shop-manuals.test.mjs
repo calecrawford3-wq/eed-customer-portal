@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseManualQuestion, searchManuals, suggestManualMetadata} from '../src/lib/shop-manual-search.js';
+import {parseManualQuestion, searchManuals, suggestManualMetadata, resolveManualCoverage} from '../src/lib/shop-manual-search.js';
 import {canStaffVisit, STAFF_SAFE_WORKSPACE_PAGES} from '../src/lib/staff-page-permissions.js';
 const manuals = [
   {id:'r6-late',engine:'r6',firstYear:2017,lastYear:2020,pages:[
@@ -31,4 +31,15 @@ test('typed searches, model aliases, file suggestions, explicit staff access',()
   assert.equal(canStaffVisit('ShopManuals',[]),false);
   assert.equal(canStaffVisit('ShopManuals',['ShopManuals']),true);
   assert.ok(STAFF_SAFE_WORKSPACE_PAGES.includes('ShopManuals'));
+});
+
+test('through current stores a confirmed endpoint; blanks still mean a single model year',()=>{
+  const single = resolveManualCoverage({firstYear:'2017',lastYear:''},2026);
+  assert.deepEqual(single,{firstYear:2017,lastYear:2017});
+  const current = resolveManualCoverage({firstYear:'2017',lastYear:'2020',throughCurrent:true},2026);
+  assert.deepEqual(current,{firstYear:2017,lastYear:2026});
+  assert.equal(resolveManualCoverage({firstYear:'2027',throughCurrent:true},2026),null);
+  const manual = {...manuals[0], ...current};
+  assert.ok(searchManuals([manual],'2026 R6 head torque').hits.length);
+  assert.equal(searchManuals([manual],'2027 R6 head torque').hits.length,0);
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Maximize, Mic, Search, Square, Upload } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
-import { ENGINES, MANUAL_SECTIONS, searchManuals, suggestManualMetadata } from '@/lib/shop-manual-search';
+import { ENGINES, MANUAL_SECTIONS, searchManuals, suggestManualMetadata, resolveManualCoverage } from '@/lib/shop-manual-search';
 import { loadManuals, removeManual, saveManual } from '@/lib/shop-manual-store';
 import { indexManual, startManualPdf } from '@/lib/shop-manual-pdf';
 
@@ -69,7 +69,8 @@ export default function ShopManuals() {
   const [submitted, setSubmitted] = useState('');
   const [view, setView] = useState(null);
   const [file, setFile] = useState(null);
-  const [draft, setDraft] = useState({ engine:'',firstYear:'',lastYear:'' });
+  const [draft, setDraft] = useState({ engine:'',firstYear:'',lastYear:'',throughCurrent:false });
+  const currentYear = new Date().getFullYear();
   const [progress, setProgress] = useState('');
   const [notice, setNotice] = useState('');
   const [listening, setListening] = useState(false);
@@ -106,13 +107,13 @@ export default function ShopManuals() {
   async function add(e) {
     e.preventDefault();
     if (!owner || !file || progress) return;
-    const firstYear = Number(draft.firstYear), lastYear = Number(draft.lastYear || draft.firstYear);
-    if (!draft.engine || firstYear < 1990 || lastYear > 2049 || lastYear < firstYear) { setNotice('Confirm the engine and model years before adding this manual.'); return; }
+    const coverage = resolveManualCoverage(draft, currentYear);
+    if (!draft.engine || !coverage) { setNotice('Confirm the engine and model years before adding this manual. The first year cannot be later than the last year.'); return; }
     if (file.size > 150 * 1024 * 1024) { setNotice('This PDF exceeds 150 MB. Split the manual into chapters and add them separately.'); return; }
     setNotice(''); setProgress('Opening PDF…');
     try {
       const index = await indexManual(file, (page, total) => setProgress('Indexing page '+page+' of '+total+'…'));
-      const manual = { owner, id: crypto.randomUUID(), title: file.name.replace(/\.pdf$/i,''), engine: draft.engine, firstYear, lastYear, file, ...index };
+      const manual = { owner, id: crypto.randomUUID(), title: file.name.replace(/\.pdf$/i,''), engine: draft.engine, ...coverage, file, ...index };
       await saveManual(manual);
       setShelf(prev => ({owner, manuals:[...prev.manuals,manual]})); setShowImport(false); setFile(null);
       setView({ id: manual.id, page: 1, manualOnly:true });
@@ -169,11 +170,16 @@ export default function ShopManuals() {
       <h2 className="text-xl font-bold">Add a service manual</h2>
       <p className="my-2 text-slate-300">Choose a PDF and confirm its coverage from the cover or publisher. The file and index stay in this browser, under this portal login.</p>
       <fieldset disabled={Boolean(progress)} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end">
-        <label className="text-sm">PDF file<input className={input+' mt-1'} type="file" accept="application/pdf,.pdf" required onChange={e=>{const next=e.target.files?.[0];setFile(next);setDraft(suggestManualMetadata(next?.name));}}/></label>
+        <label className="text-sm">PDF file<input className={input+' mt-1'} type="file" accept="application/pdf,.pdf" required onChange={e=>{const next=e.target.files?.[0];setFile(next);setDraft({ ...suggestManualMetadata(next?.name), throughCurrent:false });}}/></label>
         <label className="text-sm">Engine<select required className={input+' mt-1'} value={draft.engine} onChange={e=>setDraft({...draft,engine:e.target.value})}><option value="">Select engine</option>{Object.entries(ENGINES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label className="text-sm">First year<input className={input+' mt-1'} type="number" min="1990" max="2049" required value={draft.firstYear} onChange={e=>setDraft({...draft,firstYear:e.target.value})}/></label>
-        <label className="text-sm">Last year<input className={input+' mt-1'} type="number" min="1990" max="2049" value={draft.lastYear} onChange={e=>setDraft({...draft,lastYear:e.target.value})}/></label>
+        <label className="text-sm">Last year<input className={input+' mt-1'} type="number" min="1990" max="2049" value={draft.throughCurrent ? currentYear : draft.lastYear} disabled={draft.throughCurrent} onChange={e=>setDraft({...draft,lastYear:e.target.value})}/></label>
         <button className={button+' bg-sky-300 text-slate-950'} type="submit">Index manual</button>
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-bold md:col-span-full">
+          <input type="checkbox" className="h-5 w-5 accent-sky-400" checked={draft.throughCurrent} onChange={e=>setDraft({...draft,throughCurrent:e.target.checked})}/>
+          Through current year ({currentYear})
+        </label>
+        <p className="text-sm text-slate-300 md:col-span-full">Only select this if the manual covers {currentYear}. Future years are not added automatically. Leave Last year blank for a single-year manual.</p>
       </fieldset>
       {progress && <p role="status" className="mt-3 text-sky-200">{progress}</p>}
     </form>}
