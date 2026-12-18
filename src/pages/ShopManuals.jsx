@@ -131,6 +131,10 @@ export default function ShopManuals() {
   const visible = active ?? hit?.manual;
   const page = active ? view.page : hit?.page;
   const [jump, setJump] = useState('');
+  const topicLinks = useMemo(() => !visible || visible.outline?.length ? [] : MANUAL_SECTIONS.flatMap(([title,q]) => {
+    const top = searchManuals([visible], q).hits[0];
+    return top ? [{ title, page: top.page }] : [];
+  }), [visible]);
   useEffect(() => { setJump(String(page || '')); }, [visible?.id, page]);
   const jumpTo = n => {
     if(!visible || !Number.isInteger(n) || n < 1 || n > visible.pages.length) return;
@@ -186,7 +190,7 @@ export default function ShopManuals() {
           <h2 className="text-xl font-bold">{visible.outline?.length?'Manual contents':'Browse by topic'}</h2>
           <div className="mt-2 max-h-[28rem] overflow-y-auto">
             {visible.outline?.length ? visible.outline.map((entry,i)=><button key={i} className="flex min-h-10 w-full items-start justify-between gap-2 rounded px-2 py-2 text-left text-sm hover:bg-slate-700" style={{paddingLeft: 8+Math.min(entry.depth,4)*12}} onClick={()=>jumpTo(entry.page)}><span>{entry.title}</span><span className="text-slate-400">{entry.page}</span></button>)
-              : <><p className="mb-2 text-sm text-slate-300">No PDF bookmarks. Search common sections in this engine’s manuals.</p>{MANUAL_SECTIONS.map(([title,q])=><button key={title} className="block min-h-10 w-full rounded px-2 py-2 text-left hover:bg-slate-700" onClick={()=>{setEngine(visible.engine);setYear('');search(q);}}>{title}</button>)}</>}
+              : <><p className="mb-2 text-sm text-slate-300">No PDF bookmarks. These links are suggested from matching page text.</p>{topicLinks.map(({title,page})=><button key={title} className="flex min-h-10 w-full items-center justify-between gap-2 rounded px-2 py-2 text-left hover:bg-slate-700" onClick={()=>jumpTo(page)}>{title}<span className="text-slate-400">{page}</span></button>)}{!topicLinks.length && <p className="text-sm text-slate-300">Use the page controls to browse this PDF.</p>}</>}
           </div>
         </section>}
         {result?.hits?.length > 0 && !view?.manualOnly && <section className="rounded-xl border border-slate-700 bg-slate-900 p-3"><h2 className="text-xl font-bold">Matching pages</h2><ol className="mt-2 flex flex-col gap-1">{result.hits.map(h=><li key={h.manual.id+':'+h.page}><button className="w-full rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:h.manual.id,page:h.page,matchPage:h.page})}>PDF page {h.page}<span className="block text-sm text-slate-300">{ENGINES[h.manual.engine]} · {yearLabel(h.manual)}</span></button></li>)}</ol></section>}

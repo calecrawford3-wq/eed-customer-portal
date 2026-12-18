@@ -7,9 +7,9 @@ function normalize(value) {
   return String(value ?? '').toLowerCase().normalize('NFKC').replace(/[’']/g, '').replace(/[‐‑‒–—]/g, '-');
 }
 export function parseManualQuestion(query) {
-  let q = normalize(query);
+  let q = normalize(query).replace(/\by[\s-]+z[\s-]+f\b/g, 'yzf').replace(/\bg[\s-]*s[\s-]*x[\s-]*r[\s-]*six hundred\b/g, 'gsxr600');
   const yamaha = /\byamaha\b|\byzf[\s-]*r[\s-]*(6|six)\b|\br[\s-]*(6|six)\b/.test(q);
-  const suzuki = /\bsuzuki\b|\bgsx[\s-]*r[\s-]*(600|six hundred)\b|\bg[\s-]*s[\s-]*x[\s-]*r(?:[\s-]*(600|six hundred))?\b/.test(q);
+  const suzuki = /\bsuzuki\b|\bg[\s-]*s[\s-]*x[\s-]*r(?:[\s-]*(600|six hundred))?\b/.test(q);
   const unsupported = /\br[\s-]*(1|one|7|seven)\b|\br6s\b|\bgsx[\s-]*r[\s-]*(750|1000)\b|\bhayabusa\b/.test(q);
   const years = [...new Set((q.match(/\b(?:19[89]\d|20[0-4]\d)\b/g) ?? []).map(Number))];
   q = q.replace(/\byzf[\s-]*r[\s-]*(6|six)\b|\br[\s-]*(6|six)\b|\bg[\s-]*s[\s-]*x[\s-]*r(?:[\s-]*(600|six hundred))?\b|\byamaha\b|\bsuzuki\b|\b(?:19[89]\d|20[0-4]\d)\b/g, ' ');
