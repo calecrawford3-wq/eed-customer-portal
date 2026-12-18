@@ -78,3 +78,23 @@ export function searchManuals(manuals, query, filters = {}) {
   hits.sort((a,b) => b.score - a.score || a.page - b.page);
   return { hits: hits.slice(0, 12), headTorque: parsed.headTorque, error: hits.length ? '' : 'No matching text. Try fewer words or open the PDF directly. Image-only scans are not searchable.' };
 }
+
+export const MANUAL_SECTIONS = [
+  ['Engine', 'engine removal installation'],
+  ['Cylinder head', 'cylinder head'],
+  ['Valve clearance', 'cold valve clearance'],
+  ['Camshafts & timing', 'camshaft timing'],
+  ['Pistons & crankshaft', 'piston crankshaft'],
+  ['Clutch & transmission', 'clutch transmission'],
+  ['Oil & lubrication', 'oil pump lubrication'],
+  ['Cooling', 'cooling water pump'],
+  ['Fuel & injection', 'fuel injection'],
+  ['Electrical', 'electrical wiring'],
+];
+export function suggestManualMetadata(filename) {
+  const q = normalize(filename).replace(/[_]/g, ' ');
+  const { engine, unsupported } = parseManualQuestion(q);
+  const years = [...new Set((q.match(/\b(?:19[89]\d|20[0-4]\d)\b/g) ?? []).map(Number))];
+  const goodYears = years.length === 1 || years.length === 2 && years[0] <= years[1];
+  return { engine: unsupported ? '' : engine, firstYear: goodYears ? String(years[0]) : '', lastYear: goodYears ? String(years.at(-1)) : '' };
+}

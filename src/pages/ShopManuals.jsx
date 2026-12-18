@@ -1,0 +1,205 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Maximize, Mic, Search, Square, Upload } from 'lucide-react';
+import { useAuth } from '@/lib/AuthContext';
+import { ENGINES, MANUAL_SECTIONS, searchManuals, suggestManualMetadata } from '@/lib/shop-manual-search';
+import { loadManuals, removeManual, saveManual } from '@/lib/shop-manual-store';
+import { indexManual, startManualPdf } from '@/lib/shop-manual-pdf';
+
+const button = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:opacity-40';
+const quiet = button + ' border border-slate-600 bg-slate-800 hover:bg-slate-700';
+const input = 'min-h-12 w-full rounded-xl border border-slate-500 bg-slate-900 px-3 py-2 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300';
+const yearLabel = m => m.firstYear === m.lastYear ? m.firstYear : m.firstYear + '–' + m.lastYear;
+
+function ManualPage({ manual, number }) {
+  const canvas = useRef(null);
+  const pdf = useRef(null);
+  const [renderError, setRenderError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const link = URL.createObjectURL(manual.file);
+    setUrl(link);
+    const promise = startManualPdf(manual.file);
+    pdf.current = promise;
+    promise.catch(() => {});
+    return () => { URL.revokeObjectURL(link); promise.then(doc => doc.destroy()).catch(() => {}); };
+  }, [manual.file]);
+  useEffect(() => {
+    let active = true, job;
+    setLoading(true); setRenderError('');
+    const paint = async () => {
+      const doc = await pdf.current;
+      if (!active || !doc) return;
+      const page = await doc.getPage(number);
+      if (!active || !canvas.current) return;
+      const viewport = page.getViewport({ scale: 1 });
+      const scaled = page.getViewport({ scale: Math.min(4, 1700 / viewport.width, 2400 / viewport.height) });
+      const detached = document.createElement('canvas');
+      detached.width = Math.ceil(scaled.width); detached.height = Math.ceil(scaled.height);
+      job = page.render({ canvas: detached, viewport: scaled });
+      await job.promise;
+      if (!active || !canvas.current) return;
+      canvas.current.width = detached.width; canvas.current.height = detached.height;
+      canvas.current.getContext('2d').drawImage(detached, 0, 0);
+      page.cleanup();
+      setLoading(false);
+    };
+    paint().catch(() => { if (active) { setLoading(false); setRenderError('Could not preview this page. Try opening the original PDF.'); } });
+    return () => { active = false; job?.cancel(); };
+  }, [manual.file, number]);
+  return <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{url && <a className={quiet} href={url + '#page=' + number} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a>}</div>
+    {loading && <div role="status" className="p-6 text-slate-300">Opening page…</div>}
+    {renderError && <p role="alert" className="p-6 text-amber-200">{renderError}</p>}
+    <canvas ref={canvas} hidden={loading || Boolean(renderError)} className="mx-auto block h-auto max-w-full rounded bg-white" role="img" aria-label={'Original PDF page '+number}/>
+  </div>;
+}
+
+export default function ShopManuals() {
+  const { user } = useAuth();
+  const owner = user?.id || user?.email || '';
+  const [shelf, setShelf] = useState({ owner: '', manuals: [] });
+  const manuals = shelf.owner === owner ? shelf.manuals : [];
+  const [engine, setEngine] = useState('');
+  const [year, setYear] = useState('');
+  const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [view, setView] = useState(null);
+  const [file, setFile] = useState(null);
+  const [draft, setDraft] = useState({ engine:'',firstYear:'',lastYear:'' });
+  const [progress, setProgress] = useState('');
+  const [notice, setNotice] = useState('');
+  const [listening, setListening] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [removeId, setRemoveId] = useState('');
+  const speech = useRef(null);
+  const root = useRef(null);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const active = manuals.find(m => m.id === view?.id);
+  const result = useMemo(() => submitted && shelf.owner === owner ? searchManuals(manuals, submitted, { engine, year }) : null, [shelf, owner, submitted, engine, year]);
+  useEffect(() => {
+    let live = true;
+    if (owner) loadManuals(owner).then(manuals => { if(live) setShelf({ owner, manuals }); }).catch(() => { if(live) setNotice('This browser could not open local manual storage. Try regular Chrome, not Incognito.'); });
+    return () => { live = false; };
+  }, [owner]);
+  useEffect(() => () => { if (speech.current) { speech.current.onend = null; speech.current.onerror = null; speech.current.onresult = null; speech.current.abort(); speech.current = null; } }, []);
+  function search(value) { setQuery(value); setSubmitted(value.trim()); setView(null); setNotice(''); }
+  function useMic() {
+    if (!Recognition) { setNotice('Voice search isn’t available in this browser. Use Chrome or type your question.'); return; }
+    if (speech.current) { speech.current.stop(); return; }
+    const recognition = new Recognition();
+    speech.current = recognition;
+    recognition.lang = 'en-US';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.onstart = () => { setNotice(''); setListening(true); };
+    recognition.onresult = event => { const value = event.results?.[0]?.[0]?.transcript?.trim(); if(value) search(value); };
+    recognition.onerror = event => setNotice(event.error === 'not-allowed' || event.error === 'audio-capture'
+      ? 'No microphone access. Check Chrome and Windows microphone permissions, or type your question.'
+      : 'Didn’t catch that. Try again or type your question.');
+    recognition.onend = () => { speech.current = null; setListening(false); };
+    try { recognition.start(); } catch { speech.current = null; setListening(false); setNotice('Could not start the microphone. Try typing instead.'); }
+  }
+  async function add(e) {
+    e.preventDefault();
+    if (!owner || !file || progress) return;
+    const firstYear = Number(draft.firstYear), lastYear = Number(draft.lastYear || draft.firstYear);
+    if (!draft.engine || firstYear < 1990 || lastYear > 2049 || lastYear < firstYear) { setNotice('Confirm the engine and model years before adding this manual.'); return; }
+    if (file.size > 150 * 1024 * 1024) { setNotice('This PDF exceeds 150 MB. Split the manual into chapters and add them separately.'); return; }
+    setNotice(''); setProgress('Opening PDF…');
+    try {
+      const index = await indexManual(file, (page, total) => setProgress('Indexing page '+page+' of '+total+'…'));
+      const manual = { owner, id: crypto.randomUUID(), title: file.name.replace(/\.pdf$/i,''), engine: draft.engine, firstYear, lastYear, file, ...index };
+      await saveManual(manual);
+      setShelf(prev => ({owner, manuals:[...prev.manuals,manual]})); setShowImport(false); setFile(null);
+      setView({ id: manual.id, page: 1, manualOnly:true });
+      setNotice(index.pages.some(p=>p.text.trim()) ? 'Manual indexed and saved in this browser.' : 'Manual saved. This scan has no searchable text; use its contents or page controls.');
+    } catch(error) {
+      setNotice(error?.name === 'QuotaExceededError' ? 'This browser is out of manual storage. Free some local space and retry.'
+        : 'Could not add this PDF. Check that it opens without a password and is under 1,500 pages.');
+    } finally { setProgress(''); }
+  }
+  async function deleteManual() {
+    try {
+      await removeManual(owner, removeId);
+      setShelf(prev => ({owner, manuals: prev.manuals.filter(m => m.id !== removeId)}));
+      if (view?.id === removeId) setView(null);
+      setRemoveId(''); setNotice('Manual removed from this browser. Your original file was not changed.');
+    } catch { setNotice('Could not remove this manual.'); }
+  }
+  const hit = !view?.manualOnly && (view ? result?.hits.find(h => h.manual.id === view.id && h.page === view.matchPage) : result?.hits[0]);
+  const visible = active ?? hit?.manual;
+  const page = active ? view.page : hit?.page;
+  const [jump, setJump] = useState('');
+  useEffect(() => { setJump(String(page || '')); }, [visible?.id, page]);
+  const jumpTo = n => {
+    if(!visible || !Number.isInteger(n) || n < 1 || n > visible.pages.length) return;
+    setView({ id:visible.id, page:n, manualOnly:!hit, matchPage:hit?.page });
+  };
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (root.current?.requestFullscreen) root.current.requestFullscreen().catch(() => setNotice('Fullscreen isn’t available here. Use F11 in Chrome.'));
+    else setNotice('Use F11 in Chrome to enter fullscreen.');
+  };
+  const shownManuals = manuals.filter(m => (!engine || m.engine === engine) && (!year || m.firstYear <= Number(year) && m.lastYear >= Number(year)));
+  return <div ref={root} className="min-h-screen overflow-auto bg-slate-950 p-4 text-slate-100 md:p-7">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div><p className="text-xs font-black uppercase tracking-[.24em] text-sky-300">Elite · Build station</p><h1 className="mt-1 text-3xl font-black md:text-5xl">Shop Manuals</h1></div>
+      <div className="flex flex-wrap gap-2"><button className={quiet} onClick={()=>setShowImport(v=>!v)}><Upload size={19}/>Add PDF</button><button className={quiet} onClick={toggleFull}><Maximize size={19}/>Fullscreen</button></div>
+    </header>
+    <form className="mt-6 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();search(query);}}>
+      <input value={query} onChange={e=>setQuery(e.target.value)} className={input+' min-w-[15rem] flex-1 text-lg'} aria-label="Ask or search the manuals" placeholder="Example: 2018 Yamaha R6 head torque" maxLength={240}/>
+      <button className={button+' bg-sky-300 text-slate-950 hover:bg-sky-200'} type="submit"><Search size={21}/>Search</button>
+      <button className={quiet} type="button" onClick={useMic} aria-pressed={listening}>{listening?<Square size={20}/>:<Mic size={20}/>} {listening?'Listening…':'Ask by voice'}</button>
+    </form>
+    <div className="mt-3 flex flex-wrap items-end gap-3">
+      <label className="w-56 text-sm">Engine<select className={input+' mt-1'} value={engine} onChange={e=>{setEngine(e.target.value);setView(null);}}><option value="">All engines</option>{Object.entries(ENGINES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+      <label className="w-32 text-sm">Model year<input className={input+' mt-1'} value={year} onChange={e=>{setYear(e.target.value.replace(/\D/g,'').slice(0,4));setView(null);}} placeholder="All years" inputMode="numeric"/></label>
+      <span className="pb-2 text-sm text-slate-300">Mic listens only when pressed. Your browser may use its speech service.</span>
+    </div>
+    {notice && <p role="status" className="mt-3 rounded-lg border border-sky-700 bg-sky-950 px-4 py-3">{notice}</p>}
+    {showImport && <form onSubmit={add} className="mt-5 rounded-xl border border-slate-600 bg-slate-900 p-4">
+      <h2 className="text-xl font-bold">Add a service manual</h2>
+      <p className="my-2 text-slate-300">Choose a PDF and confirm its coverage from the cover or publisher. The file and index stay in this browser, under this portal login.</p>
+      <fieldset disabled={Boolean(progress)} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end">
+        <label className="text-sm">PDF file<input className={input+' mt-1'} type="file" accept="application/pdf,.pdf" required onChange={e=>{const next=e.target.files?.[0];setFile(next);setDraft(suggestManualMetadata(next?.name));}}/></label>
+        <label className="text-sm">Engine<select required className={input+' mt-1'} value={draft.engine} onChange={e=>setDraft({...draft,engine:e.target.value})}><option value="">Select engine</option>{Object.entries(ENGINES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="text-sm">First year<input className={input+' mt-1'} type="number" min="1990" max="2049" required value={draft.firstYear} onChange={e=>setDraft({...draft,firstYear:e.target.value})}/></label>
+        <label className="text-sm">Last year<input className={input+' mt-1'} type="number" min="1990" max="2049" value={draft.lastYear} onChange={e=>setDraft({...draft,lastYear:e.target.value})}/></label>
+        <button className={button+' bg-sky-300 text-slate-950'} type="submit">Index manual</button>
+      </fieldset>
+      {progress && <p role="status" className="mt-3 text-sky-200">{progress}</p>}
+    </form>}
+    {result?.error && !view?.manualOnly && <p className="mt-4 rounded-xl border border-amber-600 bg-amber-950 p-3 text-amber-100" role="status">{result.error}</p>}
+    <div className="mt-6 grid min-w-0 gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+      <aside className="space-y-4">
+        <section className="rounded-xl border border-slate-700 bg-slate-900 p-3">
+          <h2 className="flex items-center gap-2 text-xl font-bold"><BookOpen size={20}/>Manual library</h2>
+          {!shownManuals.length && <p className="mt-2 text-slate-300">{manuals.length?'No manuals match these filters.':'Add an OEM PDF to start searching.'}</p>}
+          <ul className="mt-2 space-y-2">{Object.entries(ENGINES).filter(([key])=>shownManuals.some(m=>m.engine===key)).map(([key,label])=><li key={key}>
+            <h3 className="mb-1 text-sm font-bold text-sky-200">{label}</h3>
+            {shownManuals.filter(m=>m.engine===key).map(m=><div key={m.id} className="mb-1"><button className="block w-full break-words rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:m.id,page:1,manualOnly:true})}>{m.title} <span className="block text-sm text-slate-300">{yearLabel(m)} · {m.pages.length} pages</span></button>{showImport && <button className="mt-1 text-sm text-slate-300 underline" onClick={()=>setRemoveId(m.id)}>Remove from this browser</button>}</div>)}
+          </li>)}</ul>
+          {removeId && <div className="mt-2 rounded-lg border border-amber-700 p-3"><p>Remove this PDF and index from this browser?</p><div className="mt-2 flex gap-2"><button className={quiet} onClick={deleteManual}>Remove</button><button className={quiet} onClick={()=>setRemoveId('')}>Cancel</button></div></div>}
+        </section>
+        {visible && <section className="rounded-xl border border-slate-700 bg-slate-900 p-3">
+          <h2 className="text-xl font-bold">{visible.outline?.length?'Manual contents':'Browse by topic'}</h2>
+          <div className="mt-2 max-h-[28rem] overflow-y-auto">
+            {visible.outline?.length ? visible.outline.map((entry,i)=><button key={i} className="flex min-h-10 w-full items-start justify-between gap-2 rounded px-2 py-2 text-left text-sm hover:bg-slate-700" style={{paddingLeft: 8+Math.min(entry.depth,4)*12}} onClick={()=>jumpTo(entry.page)}><span>{entry.title}</span><span className="text-slate-400">{entry.page}</span></button>)
+              : <><p className="mb-2 text-sm text-slate-300">No PDF bookmarks. Search common sections in this engine’s manuals.</p>{MANUAL_SECTIONS.map(([title,q])=><button key={title} className="block min-h-10 w-full rounded px-2 py-2 text-left hover:bg-slate-700" onClick={()=>{setEngine(visible.engine);setYear('');search(q);}}>{title}</button>)}</>}
+          </div>
+        </section>}
+        {result?.hits?.length > 0 && !view?.manualOnly && <section className="rounded-xl border border-slate-700 bg-slate-900 p-3"><h2 className="text-xl font-bold">Matching pages</h2><ol className="mt-2 flex flex-col gap-1">{result.hits.map(h=><li key={h.manual.id+':'+h.page}><button className="w-full rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:h.manual.id,page:h.page,matchPage:h.page})}>PDF page {h.page}<span className="block text-sm text-slate-300">{ENGINES[h.manual.engine]} · {yearLabel(h.manual)}</span></button></li>)}</ol></section>}
+      </aside>
+      <section className="min-w-0 space-y-3" aria-label="Manual viewer">
+        {visible && page ? <>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-2xl font-black">{ENGINES[visible.engine]} · {yearLabel(visible)}</h2><p className="break-words text-slate-300">{visible.title}</p></div>
+            <div className="flex items-center gap-2"><button className={quiet} onClick={()=>jumpTo(page-1)} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={20}/></button><form className="flex" onSubmit={e=>{e.preventDefault();jumpTo(Number(jump));}}><input className={input+' w-20 text-center'} aria-label="PDF page number" inputMode="numeric" value={jump} onChange={e=>setJump(e.target.value)}/></form><button className={quiet} onClick={()=>jumpTo(page+1)} disabled={page>=visible.pages.length} aria-label="Next page"><ChevronRight size={20}/></button></div>
+          </div>
+          {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{result.headTorque && <p className="mt-3 text-sm text-sky-200">Use the original page for the full stages, bolt order, angle and notes. This excerpt is not a standalone torque instruction.</p>}</div>}
+          <ManualPage manual={visible} number={page}/>
+        </> : <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-slate-300">Choose a manual to browse or type a question. The matching page and passage will appear here.</div>}
+      </section>
+    </div>
+  </div>;
+}

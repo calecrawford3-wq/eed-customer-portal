@@ -15,6 +15,24 @@ function lineText({ items }) {
   }
   return text;
 }
+async function getManualOutline(doc) {
+  const outline = [];
+  async function walk(items, depth = 0) {
+    for (const item of items || []) {
+      if (outline.length >= 600 || depth > 12) break;
+      if (item.dest) {
+        try {
+          const dest = typeof item.dest === 'string' ? await doc.getDestination(item.dest) : item.dest;
+          const index = Number.isInteger(dest?.[0]) ? dest[0] : dest?.[0] ? await doc.getPageIndex(dest[0]) : -1;
+          if (index >= 0 && index < doc.numPages && item.title?.trim()) outline.push({ title: item.title.trim().slice(0, 160), page: index + 1, depth });
+        } catch { /* Unsupported bookmark destination. */ }
+      }
+      await walk(item.items, depth + 1);
+    }
+  }
+  await walk(await doc.getOutline().catch(() => null));
+  return outline;
+}
 export async function indexManual(file, progress) {
   const doc = await startManualPdf(file);
   try {
@@ -28,6 +46,6 @@ export async function indexManual(file, progress) {
       page.cleanup();
       if (number === 1 || number % 20 === 0 || number === doc.numPages) progress(number, doc.numPages);
     }
-    return pages;
+    return { pages, outline: await getManualOutline(doc) };
   } finally { await doc.destroy(); }
 }
