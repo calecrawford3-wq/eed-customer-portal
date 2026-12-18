@@ -38,7 +38,7 @@ test('new engine create paths initialize permanent tags directly',()=>{
 
 test('laser tag exporter includes stable case/head fields and vector SVG download',()=>{
  const src=read('src/lib/laserTagFile.js');
- for(const phrase of ['ELITE ENGINE DEVELOPMENT','ENGINE CASE / BOTTOM END','CYLINDER HEAD','image/svg+xml','tagCode']) assert.ok(src.includes(phrase)||src.includes(phrase.toLowerCase()),phrase);
+ for(const phrase of ['Elite Engine Development','ENGINE CASE','CYLINDER HEAD','image/svg+xml','tagCode']) assert.ok(src.includes(phrase)||src.includes(phrase.toLowerCase()),phrase);
  assert.match(read('src/components/engines/EngineTagFilesDialog.jsx'),/Download Case SVG/);
  assert.match(read('src/components/engines/EngineTagFilesDialog.jsx'),/Download Head SVG/);
 });
@@ -88,3 +88,36 @@ test('initialization resumes existing unversioned case and head without replacin
  assert.equal(EngineComponentPairing.data.length,2);
  assert.equal(IdentityTagVersion.data.length,2);
 });
+
+test('engraving can prepare a missing case independently and keeps the existing head',async()=>{
+ const source=ts.transpile(read('base44/shared/engineIdentity.ts'),{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022});
+ const exports={};
+ new Function('exports','module','require',source)(exports,{exports},()=>({}));
+ const CustomerEngine=entity([{id:'e1',eed_id:'EED1072',engine_serial_number:'J516E-010518',current_head_component_id:'h1'}]);
+ const EngineComponent=entity([{id:'h1',component_code:'HD-294008',component_type:'cylinder_head',current_customer_engine_id:'e1',tag_code:'HEAD-EXISTING'}]);
+ const EngineComponentPairing=entity();
+ const IdentityTagVersion=entity();
+ const service={entities:{EngineComponent,CustomerEngine,EngineComponentPairing,IdentityTagVersion}};
+ const engine=CustomerEngine.data[0];
+ const a=await exports.prepareEngineTag(service,engine,{kind:'case'});
+ assert.equal(a.engine.current_head_component_id,'h1');
+ assert.equal(EngineComponent.data.length,2);
+ assert.equal(EngineComponent.data[0].current_tag_version_id,undefined);
+ const b=await exports.prepareEngineTag(service,a.engine,{kind:'case',expectedComponentId:a.case_component.id});
+ assert.equal(b.case_component.current_tag_version_id,a.case_component.current_tag_version_id);
+ assert.equal(IdentityTagVersion.data.length,1);
+ await assert.rejects(()=>exports.prepareEngineTag(service,b.engine,{kind:'head',expectedComponentId:'stale-head'}),/installed component changed/);
+ const h=await exports.prepareEngineTag(service,b.engine,{kind:'head',expectedComponentId:'h1'});
+ assert.equal(h.head.tag_code,'HEAD-EXISTING');assert.equal(h.head.id,'h1');
+ assert.equal(IdentityTagVersion.data.length,2);
+ assert.equal(EngineComponentPairing.data.length,1);
+});
+test('the engraving dialog opens on a linked engine without a case token',()=>{
+ const panel=read('src/components/engines/EngineIdentityPanel.jsx');
+ const dialog=read('src/components/engines/EngineTagFilesDialog.jsx');
+ assert.match(panel,/disabled=\{!engine\.id\} onClick=\{\(\)=>setTagsOpen\(true\)\}/);
+ assert.match(dialog,/disabled=\{working\|\|!engine\?\.id\} onClick=\{\(\)=>download\('case','png'\)\}/);
+ assert.match(dialog,/tag_kind:kind,expected_component_id:/);
+ assert.match(dialog,/downloadLaserTagPngContent\(svg,args\)/);
+});
+
