@@ -125,3 +125,39 @@ export async function initializeEngineIdentity(service:any,engine:any){
  if(Object.entries(patch).some(([field,value])=>fresh[field]!==value))fresh=await service.entities.CustomerEngine.update(engineId,patch);
  return {engine:fresh,case_component:caseComponent,head};
 }
+
+// Download preparation only touches the requested identity. It must not
+// install a cylinder head as a side effect of preparing a case engraving.
+export async function prepareEngineTag(service:any,engine:any,{kind,expectedComponentId=''}:any){
+ const parts=service.entities.EngineComponent;
+ const engines=service.entities.CustomerEngine;
+ const type=kind==='head'?'cylinder_head':'engine_case';
+ const linkedId=kind==='head'?engine.current_head_component_id:engine.current_case_component_id;
+ let component=linkedId?rows(await parts.filter({id:linkedId}))[0]:null;
+ if(!component&&!linkedId)component=rows(await parts.filter({current_customer_engine_id:engine.id,component_type:type}))[0]||null;
+ if((expectedComponentId&&component?.id!==expectedComponentId)||
+    (component&&(component.component_type!==type||component.current_customer_engine_id&&component.current_customer_engine_id!==engine.id))){
+   throw new Error('The installed component changed. Reopen Engraving Files before downloading.');
+ }
+ if(kind==='head'&& !component)throw new Error('No cylinder head is linked to this engine.');
+ if(kind==='case'&&!component){
+   if(linkedId)throw new Error('The linked case is missing. Check the installed case before downloading.');
+   component=await ensureCaseComponent(service,engine);
+ }
+ if(!component.tag_code){
+   const tag_code=(kind==='case'&&engine.tag_code)||await newTagCode(service,kind==='case'?'CASE':'HEAD');
+   component=await parts.update(component.id,{tag_code});
+ }
+ if(!component.current_tag_version_id){
+   const tag=await createInitialTagVersion(service,{component,...(kind==='case'?{engine}:{})});
+   component={...component,current_tag_version_id:tag.id};
+ }
+ if(kind==='head')return {engine,head:component};
+ const fresh=rows(await engines.filter({id:engine.id}))[0]||engine;
+ if(fresh.current_case_component_id&&fresh.current_case_component_id!==component.id){
+   throw new Error('The installed case changed. Reopen Engraving Files before downloading.');
+ }
+ const patch={current_case_component_id:component.id,current_tag_version_id:component.current_tag_version_id,tag_code:component.tag_code};
+ const updated=Object.entries(patch).some(([key,value])=>fresh[key]!==value)?await engines.update(engine.id,patch):fresh;
+ return {engine:updated,case_component:component};
+}
