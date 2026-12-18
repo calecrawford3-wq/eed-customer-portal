@@ -15,10 +15,11 @@ function ManualPage({ manual, number }) {
   const pdf = useRef(null);
   const [renderError, setRenderError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [url, setUrl] = useState('');
+  const [painted, setPainted] = useState(null);
+  const [url, setUrl] = useState(null);
   useEffect(() => {
     const link = URL.createObjectURL(manual.file);
-    setUrl(link);
+    setUrl({ file:manual.file, link });
     const promise = startManualPdf(manual.file);
     pdf.current = promise;
     promise.catch(() => {});
@@ -42,16 +43,18 @@ function ManualPage({ manual, number }) {
       canvas.current.width = detached.width; canvas.current.height = detached.height;
       canvas.current.getContext('2d').drawImage(detached, 0, 0);
       page.cleanup();
+      setPainted({ file:manual.file, number });
       setLoading(false);
     };
     paint().catch(() => { if (active) { setLoading(false); setRenderError('Could not preview this page. Try opening the original PDF.'); } });
     return () => { active = false; job?.cancel(); };
   }, [manual.file, number]);
+  const showPage = !loading && !renderError && painted?.file === manual.file && painted?.number === number;
   return <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{url && <a className={quiet} href={url + '#page=' + number} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a>}</div>
-    {loading && <div role="status" className="p-6 text-slate-300">Opening page…</div>}
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{url?.file === manual.file && <a className={quiet} href={url.link + '#page=' + number} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a>}</div>
+    {!showPage && !renderError && <div role="status" className="p-6 text-slate-300">Opening page…</div>}
     {renderError && <p role="alert" className="p-6 text-amber-200">{renderError}</p>}
-    <canvas ref={canvas} hidden={loading || Boolean(renderError)} className="mx-auto block h-auto max-w-full rounded bg-white" role="img" aria-label={'Original PDF page '+number}/>
+    <canvas ref={canvas} className={showPage ? "mx-auto block h-auto max-w-full rounded bg-white" : "hidden"} role="img" aria-label={'Original PDF page '+number}/>
   </div>;
 }
 
