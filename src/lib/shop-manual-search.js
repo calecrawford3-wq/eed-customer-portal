@@ -140,8 +140,8 @@ export function searchManuals(manuals, query, filters = {}) {
     if (result) hits.push({ manual, page: page.number, ...result });
   }
   hits.sort((a,b) => b.score - a.score || a.page - b.page);
-  return { hits: hits.slice(0, 12), headTorque: parsed.headTorque, torque: parsed.torque, topicLabel: parsed.topic?.label, error: hits.length ? '' :
-    parsed.topic ? 'No verified passage for this request in the matching manual. Open the PDF to check the procedure or torque table. Image-only scans are not searchable.'
+  return { hits: hits.slice(0, 12), engine, year, headTorque: parsed.headTorque, torque: parsed.torque, topicLabel: parsed.topic?.label, error: hits.length ? '' :
+    parsed.topic ? 'Could not match a procedure or specification in the manual text. Try browsing its contents. Image-only scans are not searchable.'
       : 'No matching text. Try fewer words or open the PDF directly. Image-only scans are not searchable.' };
 }
 

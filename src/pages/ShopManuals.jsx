@@ -156,7 +156,7 @@ export default function ShopManuals() {
       <div className="flex flex-wrap gap-2"><button className={quiet} onClick={()=>setShowImport(v=>!v)} disabled={Boolean(progress)}><Upload size={19}/>Add PDF</button><button className={quiet} onClick={toggleFull}><Maximize size={19}/>Fullscreen</button></div>
     </header>
     <form className="mt-6 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();search(query);}}>
-      <input value={query} onChange={e=>setQuery(e.target.value)} className={input+' min-w-[15rem] flex-1 text-lg'} aria-label="Ask or search the manuals" placeholder="Example: 2018 Yamaha R6 head torque" maxLength={240}/>
+      <input value={query} onChange={e=>setQuery(e.target.value)} className={input+' min-w-[15rem] flex-1 text-lg'} aria-label="Ask or search the manuals" placeholder="Example: What are the torque specs for a 2024 Suzuki cylinder head?" maxLength={240}/>
       <button className={button+' bg-sky-300 text-slate-950 hover:bg-sky-200'} type="submit"><Search size={21}/>Search</button>
       <button className={quiet} type="button" onClick={useMic} aria-pressed={listening}>{listening?<Square size={20}/>:<Mic size={20}/>} {listening?'Listening…':'Ask by voice'}</button>
     </form>
@@ -183,6 +183,7 @@ export default function ShopManuals() {
       </fieldset>
       {progress && <p role="status" className="mt-3 text-sky-200">{progress}</p>}
     </form>}
+    {result?.topicLabel && result.hits.length > 0 && !view?.manualOnly && <p className="mt-4 text-sky-200">Looking up <strong>{result.topicLabel}</strong>{result.engine && result.year ? ' · ' + result.year + ' ' + ENGINES[result.engine] : ''}</p>}
     {result?.error && !view?.manualOnly && <p className="mt-4 rounded-xl border border-amber-600 bg-amber-950 p-3 text-amber-100" role="status">{result.error}</p>}
     <div className="mt-6 grid min-w-0 gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
       <aside className="space-y-4">
@@ -209,7 +210,7 @@ export default function ShopManuals() {
           <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-2xl font-black">{ENGINES[visible.engine]} · {yearLabel(visible)}</h2><p className="break-words text-slate-300">{visible.title}</p></div>
             <div className="flex items-center gap-2"><button className={quiet} onClick={()=>jumpTo(page-1)} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={20}/></button><form className="flex" onSubmit={e=>{e.preventDefault();jumpTo(Number(jump));}}><input className={input+' w-20 text-center'} aria-label="PDF page number" inputMode="numeric" value={jump} onChange={e=>setJump(e.target.value)}/></form><button className={quiet} onClick={()=>jumpTo(page+1)} disabled={page>=visible.pages.length} aria-label="Next page"><ChevronRight size={20}/></button></div>
           </div>
-          {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{result.headTorque && <p className="mt-3 text-sm text-sky-200">Use the original page for the full stages, bolt order, angle and notes. This excerpt is not a standalone torque instruction.</p>}</div>}
+          {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{hit.continuation && <button type="button" className="mt-3 font-bold text-sky-200 underline" onClick={()=>jumpTo(page-1)}>Open the previous page for the start of the procedure</button>}{result.torque && <p className="mt-3 text-sm text-sky-200">Check the original page for the exact fastener, stages, order and angle. The excerpt is a guide to the page, not a standalone instruction.</p>}</div>}
           <ManualPage manual={visible} number={page}/>
         </> : <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-slate-300">Choose a manual to browse or type a question. The matching page and passage will appear here.</div>}
       </section>
