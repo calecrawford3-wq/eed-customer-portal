@@ -36,7 +36,7 @@ export default function Layout({children,currentPageName,staffMode=false,staffAl
 
  usePushNotifications();
  const isHome=currentPageName==='Dashboard';
- const isFullScreen=currentPageName==='BuildWorkflow'||currentPageName==='MachiningStation';
+ const isFullScreen=currentPageName==='BuildWorkflow'||currentPageName==='MachiningStation'||currentPageName==='ShopManuals';
  const canUse=page=>!staffMode||staffAllowedPages.includes(page);
  return <div className="elite-app-shell fixed inset-0 flex flex-col overflow-hidden print:static print:overflow-visible" style={{backgroundColor:'#000000'}}>
    {!staffMode&&<GlobalBarcodeListener/>}
@@ -47,6 +47,7 @@ export default function Layout({children,currentPageName,staffMode=false,staffAl
       <nav className="hidden lg:flex items-center gap-1 text-sm mr-2" aria-label="Primary">
         <Link to="/Dashboard" className="rounded-lg px-3 py-2 hover:bg-slate-800">Today</Link>
         <Link to="/Jobs" className="rounded-lg px-3 py-2 hover:bg-slate-800">Jobs</Link>
+        {canUse('ShopManuals')&&<Link to="/ShopManuals" className="rounded-lg px-3 py-2 hover:bg-slate-800">Manuals</Link>}
         <Link to="/Customers" className="rounded-lg px-3 py-2 hover:bg-slate-800">Customers</Link>
         <Link to="/Communications" className="rounded-lg px-3 py-2 hover:bg-slate-800">Inbox</Link>
       </nav>

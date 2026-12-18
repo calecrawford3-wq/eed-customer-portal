@@ -76,7 +76,7 @@ export default function ShopManuals() {
   const root = useRef(null);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const active = manuals.find(m => m.id === view?.id);
-  const result = useMemo(() => submitted && shelf.owner === owner ? searchManuals(manuals, submitted, { engine, year }) : null, [shelf, owner, submitted, engine, year]);
+  const result = useMemo(() => submitted && shelf.owner === owner ? searchManuals(manuals, submitted, { engine, year: year.length === 4 ? year : '' }) : null, [shelf, owner, submitted, engine, year]);
   useEffect(() => {
     let live = true;
     if (owner) loadManuals(owner).then(manuals => { if(live) setShelf({ owner, manuals }); }).catch(() => { if(live) setNotice('This browser could not open local manual storage. Try regular Chrome, not Incognito.'); });
@@ -145,7 +145,7 @@ export default function ShopManuals() {
   return <div ref={root} className="min-h-screen overflow-auto bg-slate-950 p-4 text-slate-100 md:p-7">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div><p className="text-xs font-black uppercase tracking-[.24em] text-sky-300">Elite · Build station</p><h1 className="mt-1 text-3xl font-black md:text-5xl">Shop Manuals</h1></div>
-      <div className="flex flex-wrap gap-2"><button className={quiet} onClick={()=>setShowImport(v=>!v)}><Upload size={19}/>Add PDF</button><button className={quiet} onClick={toggleFull}><Maximize size={19}/>Fullscreen</button></div>
+      <div className="flex flex-wrap gap-2"><button className={quiet} onClick={()=>setShowImport(v=>!v)} disabled={Boolean(progress)}><Upload size={19}/>Add PDF</button><button className={quiet} onClick={toggleFull}><Maximize size={19}/>Fullscreen</button></div>
     </header>
     <form className="mt-6 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();search(query);}}>
       <input value={query} onChange={e=>setQuery(e.target.value)} className={input+' min-w-[15rem] flex-1 text-lg'} aria-label="Ask or search the manuals" placeholder="Example: 2018 Yamaha R6 head torque" maxLength={240}/>
