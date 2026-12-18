@@ -3,7 +3,7 @@ import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Maximize, Mic, Searc
 import { useAuth } from '@/lib/AuthContext';
 import { ENGINES, MANUAL_SECTIONS, searchManuals, suggestManualMetadata, resolveManualCoverage } from '@/lib/shop-manual-search';
 import { loadManuals, removeManual, saveManual } from '@/lib/shop-manual-store';
-import { indexManual, startManualPdf } from '@/lib/shop-manual-pdf';
+import { indexManual, startManualPdf, renderManualCanvas, canvasHasMarks, hasSearchableText, MANUAL_INDEX_VERSION } from '@/lib/shop-manual-pdf';
 
 const button = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:opacity-40';
 const quiet = button + ' border border-slate-600 bg-slate-800 hover:bg-slate-700';
@@ -11,50 +11,55 @@ const input = 'min-h-12 w-full rounded-xl border border-slate-500 bg-slate-900 p
 const yearLabel = m => m.firstYear === m.lastYear ? m.firstYear : m.firstYear + '–' + m.lastYear;
 
 function ManualPage({ manual, number }) {
-  const canvas = useRef(null);
   const pdf = useRef(null);
-  const [renderError, setRenderError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [painted, setPainted] = useState(null);
-  const [url, setUrl] = useState(null);
-  useEffect(() => {
-    const link = URL.createObjectURL(manual.file);
-    setUrl({ file:manual.file, link });
+  const [render,setRender] = useState(null);
+  const [url,setUrl] = useState(null);
+  const [native,setNative] = useState(false);
+  const page = manual.pages[number-1];
+  const pageResult = render?.file===manual.file && render?.number===number ? render : null;
+  useEffect(()=>{
+    const link = URL.createObjectURL(manual.file.slice(0,manual.file.size,'application/pdf'));
+    setUrl({file:manual.file,link});
     const promise = startManualPdf(manual.file);
     pdf.current = promise;
-    promise.catch(() => {});
-    return () => { URL.revokeObjectURL(link); promise.then(doc => doc.destroy()).catch(() => {}); };
-  }, [manual.file]);
-  useEffect(() => {
-    let active = true, job;
-    setLoading(true); setRenderError('');
-    const paint = async () => {
-      const doc = await pdf.current;
-      if (!active || !doc) return;
-      const page = await doc.getPage(number);
-      if (!active || !canvas.current) return;
-      const viewport = page.getViewport({ scale: 1 });
-      const scaled = page.getViewport({ scale: Math.min(4, 1700 / viewport.width, 2400 / viewport.height) });
-      const detached = document.createElement('canvas');
-      detached.width = Math.ceil(scaled.width); detached.height = Math.ceil(scaled.height);
-      job = page.render({ canvas: detached, viewport: scaled });
+    promise.catch(()=>{});
+    return ()=>{ URL.revokeObjectURL(link); promise.then(doc=>doc.destroy()).catch(()=>{}); };
+  },[manual.file]);
+  useEffect(()=>{
+    let active=true,job,sourceUrl,renderedCanvas,sourcePage;
+    (async ()=>{
+      const doc=await pdf.current;
+      if(!active||!doc)return;
+      sourcePage=await doc.getPage(number);
+      if(!active)return;
+      const output=renderManualCanvas(sourcePage);
+      job=output.task;
+      renderedCanvas=output.canvas;
       await job.promise;
-      if (!active || !canvas.current) return;
-      canvas.current.width = detached.width; canvas.current.height = detached.height;
-      canvas.current.getContext('2d').drawImage(detached, 0, 0);
-      page.cleanup();
-      setPainted({ file:manual.file, number });
-      setLoading(false);
-    };
-    paint().catch(() => { if (active) { setLoading(false); setRenderError('Could not preview this page. Try opening the original PDF.'); } });
-    return () => { active = false; job?.cancel(); };
-  }, [manual.file, number]);
-  const showPage = !loading && !renderError && painted?.file === manual.file && painted?.number === number;
+      if(!active)return;
+      if(!canvasHasMarks(renderedCanvas)){
+        setRender({file:manual.file,number,blank:true});
+        return;
+      }
+      const blob=await new Promise(resolve=>renderedCanvas.toBlob(resolve,'image/png'));
+      if(!active)return;
+      if(!blob)throw Error('No preview image');
+      sourceUrl=URL.createObjectURL(blob);
+      setRender({file:manual.file,number,sourceUrl});
+    })().catch(()=>{if(active)setRender({file:manual.file,number,blank:true});})
+    .finally(()=>{if(renderedCanvas)renderedCanvas.width=renderedCanvas.height=1;sourcePage?.cleanup();});
+    return ()=>{active=false;job?.cancel();if(sourceUrl)URL.revokeObjectURL(sourceUrl);};
+  },[manual.file,number]);
+  const nativeUrl=url?.file===manual.file ? url.link+'#page='+number : '';
+  const bodyText=page?.text?.trim();
   return <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{url?.file === manual.file && <a className={quiet} href={url.link + '#page=' + number} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a>}</div>
-    {!showPage && !renderError && <div role="status" className="p-6 text-slate-300">Opening page…</div>}
-    {renderError && <p role="alert" className="p-6 text-amber-200">{renderError}</p>}
-    <canvas ref={canvas} className={showPage ? "mx-auto block h-auto max-w-full rounded bg-white" : "hidden"} role="img" aria-label={'Original PDF page '+number}/>
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{nativeUrl && <div className="flex flex-wrap gap-2"><button type="button" className={quiet} aria-pressed={native} onClick={()=>setNative(!native)}>{native?'Use page preview':'Use browser PDF viewer'}</button><a className={quiet} href={nativeUrl} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a></div>}</div>
+    {native && nativeUrl ? <iframe key={nativeUrl} title={'Original PDF page '+number} src={nativeUrl} className="h-[70vh] min-h-80 w-full rounded border border-slate-700 bg-white"/> : <>
+      {!pageResult && <div role="status" className="p-6 text-slate-300">Opening page…</div>}
+      {pageResult?.blank && <p role="status" className="p-4 text-amber-200">The app preview is blank for this page. Try <b>Use browser PDF viewer</b> or <b>Open PDF</b> above. Some pages in manuals are intentionally blank.</p>}
+      {pageResult?.sourceUrl && <img src={pageResult.sourceUrl} alt={'Original PDF page '+number} className="mx-auto block h-auto max-w-full rounded bg-white"/>}
+    </>}
+    {bodyText && <details className="mt-3 rounded border border-slate-700 p-3"><summary className="cursor-pointer font-bold">Text extracted from this page</summary><p className="mt-2 whitespace-pre-wrap break-words">{bodyText}</p></details>}
   </div>;
 }
 
@@ -77,6 +82,8 @@ export default function ShopManuals() {
   const [showImport, setShowImport] = useState(false);
   const [removeId, setRemoveId] = useState('');
   const speech = useRef(null);
+  const scanController = useRef(null);
+  useEffect(()=>()=>scanController.current?.abort(),[]);
   const root = useRef(null);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const active = manuals.find(m => m.id === view?.id);
@@ -123,6 +130,38 @@ export default function ShopManuals() {
         : 'Could not add this PDF. Check that it opens without a password and is under 1,500 pages.');
     } finally { setProgress(''); }
   }
+  async function repairIndex(manual) {
+    if (progress || !manual) return;
+    setNotice(''); setProgress('Reopening saved PDF…');
+    try {
+      const newIndex=await indexManual(manual.file,(page,total)=>setProgress('Rebuilding index · page '+page+' of '+total+'…'));
+      const updated={...manual,...newIndex,pages:newIndex.pages.map(p=>{
+        const old=manual.pages.find(x=>x.number===p.number);
+        return old?.ocrText ? {...p,ocrText:old.ocrText,ocrConfidence:old.ocrConfidence,ocrAttempted:true} : p;
+      })};
+      await saveManual(updated);
+      setShelf(prev=>({...prev,manuals:prev.manuals.map(m=>m.id===manual.id?updated:m)}));
+      const count=updated.pages.filter(p=>hasSearchableText(p.text)||p.ocrText).length;
+      setNotice(count ? 'Index rebuilt: '+count+' of '+updated.pages.length+' pages have searchable text.' : 'The rebuilt index found no embedded text. Use Scan for text to read the page images.');
+    } catch { setNotice('Could not rebuild the index. Your original PDF and old index are unchanged.'); }
+    finally { setProgress(''); }
+  }
+  async function runScan(manual,onlyPage=0) {
+    if(progress||!manual)return;
+    const stop = new AbortController();
+    scanController.current = stop;
+    setNotice(''); setProgress('Starting local text recognition…');
+    try {
+      const {scanManual}=await import('@/lib/shop-manual-ocr');
+      const pages=await scanManual(manual,setProgress,stop.signal,onlyPage);
+      const updated={...manual,pages};
+      await saveManual(updated);
+      setShelf(prev=>({...prev,manuals:prev.manuals.map(m=>m.id===manual.id?updated:m)}));
+      const n=pages.filter(p=>p.ocrText).length;
+      setNotice((stop.signal.aborted?'Scan stopped. ':'Scan finished. ')+(n ? n+' pages have text read from images. Search again and verify numbers against the page.' : 'No additional searchable text was found. Try the browser PDF viewer.'));
+    }catch{setNotice('Could not scan these pages here. Your existing PDF and index were kept.');}
+    finally{if(scanController.current===stop){scanController.current=null;setProgress('');}}
+  }
   async function deleteManual() {
     try {
       await removeManual(owner, removeId);
@@ -165,6 +204,7 @@ export default function ShopManuals() {
       <label className="w-32 text-sm">Model year<input className={input+' mt-1'} value={year} onChange={e=>{setYear(e.target.value.replace(/\D/g,'').slice(0,4));setView(null);}} placeholder="All years" inputMode="numeric"/></label>
       <span className="pb-2 text-sm text-slate-300">Mic listens only when pressed. Your browser may use its speech service.</span>
     </div>
+    {progress && !showImport && <div className="mt-3 flex items-center gap-3 text-sky-200" role="status">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Stop scan</button>}</div>}
     {notice && <p role="status" className="mt-3 rounded-lg border border-sky-700 bg-sky-950 px-4 py-3">{notice}</p>}
     {showImport && <form onSubmit={add} className="mt-5 rounded-xl border border-slate-600 bg-slate-900 p-4">
       <h2 className="text-xl font-bold">Add a service manual</h2>
@@ -181,7 +221,7 @@ export default function ShopManuals() {
         </label>
         <p className="text-sm text-slate-300 md:col-span-full">Only select this if the manual covers {currentYear}. Future years are not added automatically. Leave Last year blank for a single-year manual.</p>
       </fieldset>
-      {progress && <p role="status" className="mt-3 text-sky-200">{progress}</p>}
+      {progress && <div role="status" className="mt-3 flex items-center gap-3 text-sky-200">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Stop scan</button>}</div>}
     </form>}
     {result?.topicLabel && result.hits.length > 0 && !view?.manualOnly && <p className="mt-4 text-sky-200">Looking up <strong>{result.topicLabel}</strong>{result.engine && result.year ? ' · ' + result.year + ' ' + ENGINES[result.engine] : ''}</p>}
     {result?.error && !view?.manualOnly && <p className="mt-4 rounded-xl border border-amber-600 bg-amber-950 p-3 text-amber-100" role="status">{result.error}</p>}
@@ -192,7 +232,7 @@ export default function ShopManuals() {
           {!shownManuals.length && <p className="mt-2 text-slate-300">{manuals.length?'No manuals match these filters.':'Add an OEM PDF to start searching.'}</p>}
           <ul className="mt-2 space-y-2">{Object.entries(ENGINES).filter(([key])=>shownManuals.some(m=>m.engine===key)).map(([key,label])=><li key={key}>
             <h3 className="mb-1 text-sm font-bold text-sky-200">{label}</h3>
-            {shownManuals.filter(m=>m.engine===key).map(m=><div key={m.id} className="mb-1"><button className="block w-full break-words rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:m.id,page:1,manualOnly:true})}>{m.title} <span className="block text-sm text-slate-300">{yearLabel(m)} · {m.pages.length} pages</span></button>{showImport && <button className="mt-1 text-sm text-slate-300 underline" onClick={()=>setRemoveId(m.id)}>Remove from this browser</button>}</div>)}
+            {shownManuals.filter(m=>m.engine===key).map(m=><div key={m.id} className="mb-1"><button className="block w-full break-words rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:m.id,page:1,manualOnly:true})}>{m.title} <span className="block text-sm text-slate-300">{yearLabel(m)} · {m.pages.length} pages{m.indexVersion !== MANUAL_INDEX_VERSION ? ' · index update available' : ''}</span></button>{showImport && <button className="mt-1 text-sm text-slate-300 underline" onClick={()=>setRemoveId(m.id)}>Remove from this browser</button>}</div>)}
           </li>)}</ul>
           {removeId && <div className="mt-2 rounded-lg border border-amber-700 p-3"><p>Remove this PDF and index from this browser?</p><div className="mt-2 flex gap-2"><button className={quiet} onClick={deleteManual}>Remove</button><button className={quiet} onClick={()=>setRemoveId('')}>Cancel</button></div></div>}
         </section>
@@ -210,7 +250,8 @@ export default function ShopManuals() {
           <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-2xl font-black">{ENGINES[visible.engine]} · {yearLabel(visible)}</h2><p className="break-words text-slate-300">{visible.title}</p></div>
             <div className="flex items-center gap-2"><button className={quiet} onClick={()=>jumpTo(page-1)} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={20}/></button><form className="flex" onSubmit={e=>{e.preventDefault();jumpTo(Number(jump));}}><input className={input+' w-20 text-center'} aria-label="PDF page number" inputMode="numeric" value={jump} onChange={e=>setJump(e.target.value)}/></form><button className={quiet} onClick={()=>jumpTo(page+1)} disabled={page>=visible.pages.length} aria-label="Next page"><ChevronRight size={20}/></button></div>
           </div>
-          {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{hit.continuation && <button type="button" className="mt-3 font-bold text-sky-200 underline" onClick={()=>jumpTo(page-1)}>Open the previous page for the start of the procedure</button>}{result.torque && <p className="mt-3 text-sm text-sky-200">Check the original page for the exact fastener, stages, order and angle. The excerpt is a guide to the page, not a standalone instruction.</p>}</div>}
+          <div className="flex flex-wrap items-center gap-2 text-sm"><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>repairIndex(visible)}>Rebuild search index</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible,page)}>Scan this page for text</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible)}>Scan pages missing text</button></div>
+          {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{hit.continuation && <button type="button" className="mt-3 font-bold text-sky-200 underline" onClick={()=>jumpTo(page-1)}>Open the previous page for the start of the procedure</button>}{hit.fromOcr && <p className="mt-3 font-bold text-amber-200">Text read from an image. Verify every number and unit in the original PDF.</p>}{result.torque && <p className="mt-3 text-sm text-sky-200">Check the original page for the exact fastener, stages, order and angle. The excerpt is a guide to the page, not a standalone instruction.</p>}</div>}
           <ManualPage manual={visible} number={page}/>
         </> : <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-slate-300">Choose a manual to browse or type a question. The matching page and passage will appear here.</div>}
       </section>

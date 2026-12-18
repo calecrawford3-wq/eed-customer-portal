@@ -137,12 +137,17 @@ export function searchManuals(manuals, query, filters = {}) {
   for (const manual of compatible) for (let i=0;i<manual.pages.length;i++) {
     const page = manual.pages[i];
     const result = parsed.topic ? topicMatch(page,manual.pages[i-1],parsed.topic) : pageMatch(page,parsed.terms);
-    if (result) hits.push({ manual, page: page.number, ...result });
+    if (result) { hits.push({ manual, page: page.number, ...result }); continue; }
+    if (page.ocrText) {
+      const scanned = {...page,text:page.ocrText};
+      const guess = parsed.topic ? topicMatch(scanned,manual.pages[i-1],parsed.topic) : pageMatch(scanned,parsed.terms);
+      if(guess) hits.push({manual,page:page.number,...guess,score:guess.score-4,fromOcr:true});
+    }
   }
   hits.sort((a,b) => b.score - a.score || a.page - b.page);
   return { hits: hits.slice(0, 12), engine, year, headTorque: parsed.headTorque, torque: parsed.torque, topicLabel: parsed.topic?.label, error: hits.length ? '' :
-    parsed.topic ? 'Could not match a procedure or specification in the manual text. Try browsing its contents. Image-only scans are not searchable.'
-      : 'No matching text. Try fewer words or open the PDF directly. Image-only scans are not searchable.' };
+    parsed.topic ? 'Could not match a procedure or specification in the manual text. Try browsing its contents. For scanned pages, open the manual and choose Scan for text.'
+      : 'No matching text. Try fewer words or open the PDF directly. For scanned pages, open the manual and choose Scan for text.' };
 }
 
 export const MANUAL_SECTIONS = [
