@@ -2,6 +2,8 @@ import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {collections,partsGuideHref,collectionForSku,productSearchTitle} from '../src/lib/storeSearchCollections.js';
 import {enginePartGuides,publicStorePath} from '../src/lib/storeDiscovery.js';
+import {priorityPartSearch,featuredPartSkus} from '../src/lib/priorityPartSearch.js';
+import {storeKitComponents} from '../src/lib/storeKitComponents.js';
 import {matchesStoreEngine} from '../src/lib/storeEngineFitment.js';
 const root='https://eliteenginedevelopment.com';
 const safe=(v)=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -35,7 +37,9 @@ export function writeCollectionPages(list,outDir){
  const breadcrumb=(name,href)=>({'@type':'BreadcrumbList',itemListElement:[['Elite Engine Development','/'],['Micro sprint parts',partsGuideHref],...(href===partsGuideHref?[]:[[name,href]])].map(([n,h],i)=>({'@type':'ListItem',position:i+1,name:n,item:url(h)}))});
  const ld=(name,desc,href,itemList)=>({'@context':'https://schema.org','@graph':[{'@type':'CollectionPage','@id':url(href),name,description:desc,mainEntity:{'@type':'ItemList',itemListElement:itemList.map(([n,h],i)=>({'@type':'ListItem',position:i+1,name:n,url:url(h)}))}},breadcrumb(name,href)]});
  const write=(href,value)=>{const dest=resolve(outDir,href.slice(1));mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,value);};
- const overview=`<p class="eyebrow">Elite Racing Parts</p><h1>${safe(copy.heading)}</h1><p class="lede">${safe(copy.description)}</p><div class="call-row"><a class="action" href="${store}">Browse the full store</a><a href="/site/injection">See Elite FDS fuel systems</a></div><section aria-labelledby="platforms"><h2 id="platforms">Shop by engine</h2><div class="grid">${enginePartGuides.map(g=>`<article><h3><a href="${g.url}">${safe(g.label)}</a></h3><p>${safe(g.description)}</p></article>`).join("")}</div></section><section aria-labelledby="categories"><h2 id="categories">Shop by system</h2><div class="grid">${collections.map(c=>`<article><h3><a href="${c.href}">${safe(c.label)}</a></h3><p>${safe(c.description)}</p><a href="${c.href}">Compare ${safe(c.label.toLowerCase())}</a></article>`).join('')}</div></section><section><h2>Ordering for a race build</h2><p>A 600cc micro sprint can run a custom rail, wiring harness, or charging setup. Confirm the exact engine year and part number if you are replacing anything. Product pages show the current price, stock status, and options.</p></section>`;
+ const featured=featuredPartSkus.map(s=>bySku.get(s)).filter(Boolean);
+ const featuredLinks=featured.map(p=>[p.name,detail(p.id)]);
+ const overview=`<p class="eyebrow">Elite Racing Parts</p><h1>${safe(copy.heading)}</h1><p class="lede">${safe(copy.description)}</p><div class="call-row"><a class="action" href="${store}">Browse the full store</a><a href="/site/injection">See Elite FDS fuel systems</a></div><section><h2>Fuel pump, conversion kits and dash mount</h2><nav class="related" aria-label="Featured micro sprint parts">${nav(featuredLinks)}</nav></section><section aria-labelledby="platforms"><h2 id="platforms">Shop by engine</h2><div class="grid">${enginePartGuides.map(g=>`<article><h3><a href="${g.url}">${safe(g.label)}</a></h3><p>${safe(g.description)}</p></article>`).join("")}</div></section><section aria-labelledby="categories"><h2 id="categories">Shop by system</h2><div class="grid">${collections.map(c=>`<article><h3><a href="${c.href}">${safe(c.label)}</a></h3><p>${safe(c.description)}</p><a href="${c.href}">Compare ${safe(c.label.toLowerCase())}</a></article>`).join('')}</div></section><section><h2>Ordering for a race build</h2><p>A 600cc micro sprint can run a custom rail, wiring harness, or charging setup. Confirm the exact engine year and part number if you are replacing anything. Product pages show the current price, stock status, and options.</p></section>`;
  write(partsGuideHref,layout(copy.title,copy.description,partsGuideHref,null,overview,ld(copy.heading,copy.description,partsGuideHref,collections.map(c=>[c.heading,c.href]))));
  for(const c of collections){
   const cards=c.groups.map(g=>{
@@ -50,7 +54,10 @@ export function writeCollectionPages(list,outDir){
   const groups=collections.map(c=>({c,items:c.groups.flatMap(x=>x.skus.map(s=>bySku.get(s))).filter(p=>matchesStoreEngine(p,g.key))})).filter(c=>c.items.length>0);
   const productList=groups.flatMap(c=>c.items);
   if(!productList.length)throw Error('No engine parts: '+g.key);
-  const html='<nav class="trail" aria-label="Breadcrumb">'+nav([['Micro sprint parts',partsGuideHref],['Full parts store',store]])+'</nav><p class="eyebrow">Shop by engine</p><h1>'+safe(g.heading)+'</h1><p class="lede">'+safe(g.intro)+'</p><div class="call-row"><a class="action" href="'+store+'?engine='+safe(g.key)+'">Browse '+safe(g.label)+'</a></div><section><h2>Choose parts that fit your build</h2><p>'+safe(g.fitment)+'</p></section><section><h2>Parts by system</h2><div class="grid">'+groups.map(({c,items})=>'<article><h3>'+safe(c.label)+'</h3><ul>'+items.map(x=>'<li><a href="'+detail(x.id)+'">'+safe(x.name)+'</a></li>').join('')+'</ul><a href="'+c.href+'">Compare '+safe(c.label.toLowerCase())+'</a></article>').join('')+'</div></section>';
+  const kitSku=g.key==='suzuki'?'EED-GSXR600-BOLTON':'EED-R6-BOLTON';
+  const kit=bySku.get(kitSku);
+  const kitLine=kit?'<p><a href="'+detail(kit.id)+'">Configure the '+safe(kit.name.replace(/^Elite /,''))+'</a>. Select the parts you still need and compare the individual components.</p>':'';
+  const html='<nav class="trail" aria-label="Breadcrumb">'+nav([['Micro sprint parts',partsGuideHref],['Full parts store',store]])+'</nav><p class="eyebrow">Shop by engine</p><h1>'+safe(g.heading)+'</h1><p class="lede">'+safe(g.intro)+'</p><div class="call-row"><a class="action" href="'+store+'?engine='+safe(g.key)+'">Browse '+safe(g.label)+'</a></div><section><h2>Choose parts that fit your build</h2><p>'+safe(g.fitment)+'</p>'+kitLine+'</section><section><h2>Parts by system</h2><div class="grid">'+groups.map(({c,items})=>'<article><h3>'+safe(c.label)+'</h3><ul>'+items.map(x=>'<li><a href="'+detail(x.id)+'">'+safe(x.name)+'</a></li>').join('')+'</ul><a href="'+c.href+'">Compare '+safe(c.label.toLowerCase())+'</a></article>').join('')+'</div></section>';
   write(g.url,layout(g.title,g.description,g.url,null,html,ld(g.heading,g.description,g.url,productList.map(p=>[p.name,detail(p.id)]))));
  }
  write('/sitemap-parts.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[publicStorePath,partsGuideHref,...enginePartGuides.map(g=>g.url),...collections.map(c=>c.href)].map(p=>'<url><loc>'+url(p)+'</loc></url>').join('')+'</urlset>\n');
@@ -58,6 +65,7 @@ export function writeCollectionPages(list,outDir){
 
 export function writeStoreBootstrapPages(outDir,list){
  validate(list);
+ const bySku=new Map(list.map(p=>[p.sku,p]));
  const template=readFileSync(resolve(outDir,'index.html'),'utf8');
  function stamp(path,title,desc,body,product=null){
    // Keep the Vite SPA scripts, CSP-compatible startup code and hashed assets.
@@ -71,11 +79,15 @@ export function writeStoreBootstrapPages(outDir,list){
  stamp(store,copy.title,copy.description,`<p class="eyebrow">Elite Racing Parts</p><h1>${copy.heading}</h1><p class="lede">${copy.description}</p><nav class="related" aria-label="Shop by system">${nav([['All parts guides',partsGuideHref],...enginePartGuides.map(g=>[g.label,g.url]),...collections.map(c=>[c.heading,c.href])])}</nav><section><h2>Part listings</h2><ul>${list.map(p=>'<li><a href="'+detail(p.id)+'">'+safe(p.name)+'</a></li>').join('')}</ul></section>`);
  for(const p of list){
    const c=collectionForSku(p.sku);
-   const title=productSearchTitle(p,p.seoTitle||p.name+' | Elite Engine Development');
-   const desc=p.seoDescription||p.description||('View '+p.name+' at Elite Engine Development.');
+   const search=priorityPartSearch(p);
+   const title=search?.title||productSearchTitle(p,p.seoTitle||p.name+' | Elite Engine Development');
+   const desc=search?.snippet||p.seoDescription||p.description||('View '+p.name+' at Elite Engine Development.');
    const data={'@context':'https://schema.org','@type':'Product',name:p.name,sku:p.sku,url:url(detail(p.id)),description:p.description||desc,...(p.manufacturerPartNumber?{mpn:p.manufacturerPartNumber}:{}),...(p.brand?{brand:{'@type':'Brand',name:p.brand}}:{}),...(isImage(p.imageUrl)?{image:[p.imageUrl]}:{})};
    const engines=enginePartGuides.filter(g=>matchesStoreEngine(p,g.key));
-   stamp(detail(p.id),title,desc,`<nav class="trail" aria-label="Parts categories">${nav([['Parts Store',store],[c.heading,c.href]])}</nav><h1>${safe(p.name)}</h1>${p.manufacturerPartNumber?'<p>Manufacturer part number: '+safe(p.manufacturerPartNumber)+'</p>':''}<p class="lede">${safe(p.description||desc)}</p>${isImage(p.imageUrl)?'<img class="part-preview" src="'+safe(p.imageUrl)+'" width="420" height="260" alt="'+safe(p.name)+'">':''}<h2>Compatible setups and related parts</h2><p><a href="${c.href}">${safe(c.heading)}</a></p>${engines.map(g=>'<a href="'+g.url+'">'+safe(g.label)+'</a>').join('')}`,{data,imageUrl:p.imageUrl});
+   const guide=search?'<section aria-label="Fitment and ordering">'+search.sections.map(([h,t])=>'<h2>'+safe(h)+'</h2><p>'+safe(t)+'</p>').join('')+'<nav aria-label="Related guides">'+nav(search.links)+'</nav></section>':'';
+   const kitParts=(storeKitComponents[p.sku]||[]).map(([sku,quantity])=>({part:bySku.get(sku),quantity})).filter(x=>x.part);
+   const kit=kitParts.length?'<section><h2>Shop kit parts separately</h2><ul>'+kitParts.map(({part,quantity})=>'<li>'+quantity+' × <a href="'+detail(part.id)+'">'+safe(part.name)+'</a></li>').join('')+'</ul></section>':'';
+   stamp(detail(p.id),title,desc,`<nav class="trail" aria-label="Parts categories">${nav([['Parts Store',store],[c.heading,c.href]])}</nav><h1>${safe(p.name)}</h1>${p.manufacturerPartNumber?'<p>Manufacturer part number: '+safe(p.manufacturerPartNumber)+'</p>':''}<p class="lede">${safe(p.description||desc)}</p>${isImage(p.imageUrl)?'<img class="part-preview" src="'+safe(p.imageUrl)+'" width="420" height="260" alt="'+safe(p.name)+'">':''}<h2>Compatible setups and related parts</h2><p><a href="${c.href}">${safe(c.heading)}</a></p>${engines.map(g=>'<a href="'+g.url+'">'+safe(g.label)+'</a>').join('')}${guide}${kit}`,{data,imageUrl:p.imageUrl});
  }
 }
 
