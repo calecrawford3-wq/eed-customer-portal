@@ -1,4 +1,4 @@
-import { projectAssistanceInvoice } from './assistanceBilling.ts';
+import { convertAssistanceEstimate, isAssistanceEstimate, projectAssistanceInvoice, projectAssistanceShopStatus, verifiedAssistanceDeposit } from './assistanceBilling.ts';
 // Shared logic for the Affordable Engine Fund / Engine Assistance Center.
 // Every amount is calculated here on the server. The browser never supplies a
 // price, an assistance amount, a payment status, or an applicant identifier.
@@ -896,6 +896,34 @@ export async function activateInternalLoan(base44: any, offer: any, loan: any, a
 
 // Re-derives deposit fields from what was actually collected and activates the
 // in-house agreement when the deposit is covered. Called after every payment.
+// Reuse the same payment-route lock as manual conversion and lender checkout.
+export async function reconcileAssistanceShopBilling(base44:any,offer:any){
+ const svc=base44.asServiceRole.entities;
+ if(!offer?.job_id||(!offer.shop_invoice_id&&offer.shop_billing_mode!=='cash'))return null;
+ const job=rows(await svc.Job.filter({id:offer.job_id}))[0];
+ if(!job?.estimate_id)return null;
+ let invoice=null;
+ let latest=offer;
+ if(offer.shop_invoice_id){
+   invoice=await projectAssistanceInvoice(svc,offer,computeOfferTotals);
+ }else if(verifiedAssistanceDeposit(offer,computeOfferTotals(offer))){
+   const app=rows(await svc.EngineAssistanceApplication.filter({id:offer.application_id}))[0];
+   if(!app||app.customer_id!==offer.customer_id||app.offer_id!==offer.id||
+      (app.job_id&&app.job_id!==job.id)||app.test_archived||!['approved','funded'].includes(app.status))return null;
+   const estimate=rows(await svc.Estimate.filter({id:job.estimate_id}))[0];
+   if(!isAssistanceEstimate(estimate))return null;
+   const held=await reserveRoute(base44,offer,'invoice_document');
+   try{
+     if(held.shop_billing_mode==='cash'&&verifiedAssistanceDeposit(held,computeOfferTotals(held))){
+       invoice=await convertAssistanceEstimate(svc,estimate,held,computeOfferTotals,today());
+       latest={...held,shop_invoice_id:invoice.id};
+     }
+   }finally{await releaseRoute(base44,held);}
+ }
+ const status=await projectAssistanceShopStatus(svc,latest,computeOfferTotals,job.estimate_id);
+ return {invoice,status};
+}
+
 export async function syncDepositState(base44: any, offerId: string, actor = 'Automatic') {
   const offers = base44.asServiceRole.entities.EngineAssistanceOffer;
   const offer = rows(await offers.filter({ id: offerId }))[0];
@@ -926,8 +954,8 @@ export async function syncDepositState(base44: any, offerId: string, actor = 'Au
   let activeLoan = loan;
   if (loan && plan.deposit_verified) activeLoan = await activateInternalLoan(base44, { ...offer, ...patch }, loan, actor);
   const latest=rows(await offers.filter({id:offer.id}))[0];
-  if(latest?.shop_invoice_id){
-    try{await projectAssistanceInvoice(base44.asServiceRole.entities,latest,computeOfferTotals);}
+  if(latest?.shop_invoice_id||latest?.shop_billing_mode==='cash'){
+    try{await reconcileAssistanceShopBilling(base44,latest);}
     catch(error){console.error('[assistance invoice projection]',(error as Error).message);}
   }
   return { offer: latest, loan: activeLoan, plan };
@@ -1319,6 +1347,10 @@ export async function ensureAssistanceJob(base44: any, offer: any, actor = 'Auto
     if (application.job_id !== job.id) await svc.EngineAssistanceApplication.updateMany({ id: application.id }, {
       $set: { job_id: job.id }, $push: { audit_trail: audit },
     });
+    if(current.shop_billing_mode==='cash'||current.shop_invoice_id){
+      try{await reconcileAssistanceShopBilling(base44,{...current,job_id:job.id});}
+      catch(error){console.error('[assistance shop billing]',(error as Error).message);}
+    }
     return job.id;
   } finally {
     await offers.updateMany({ id: offer.id, job_opening_claim: claim }, { $set: { job_opening_claim: '' } });

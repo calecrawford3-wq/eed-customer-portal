@@ -1,4 +1,4 @@
-import { isAssistanceInvoice } from '../../shared/assistanceBilling.ts';
+import { isAssistanceEstimate,isAssistanceInvoice } from '../../shared/assistanceBilling.ts';
 import { purchasingCommitments, reserveFunding } from '../../shared/purchasingPriority.ts';
 import { allRecords, reconcileOne } from '../../shared/expensePosting.ts';
 import Stripe from 'npm:stripe@13.11.0';
@@ -158,7 +158,7 @@ export default async function(req:Request){
  for(const [type,docs] of [['invoice',invoiceRecords],['estimate',estimateRecords]] as const){
   for(const doc of docs){
    // EAF projections carry receipts for display, not a new posting source.
-   if(type==='invoice'&&isAssistanceInvoice(doc))continue;
+   if((type==='invoice'&&isAssistanceInvoice(doc))||(type==='estimate'&&isAssistanceEstimate(doc)))continue;
    for(let i=0;i<(doc.payments||[]).length;i++){
     const p=doc.payments[i];
     const at=p.date||p.paid_at||p.created_at;

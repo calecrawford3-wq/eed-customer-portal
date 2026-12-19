@@ -68,7 +68,7 @@ export async function convertAssistanceEstimate(svc:any,estimate:any,offer:any,t
     invoice_number:number,assistance_offer_id:offer.id,estimate_id:estimate.id,customer_id:offer.customer_id,
     customer_engine_id:offer.customer_engine_id,build_id:offer.build_id,issue_date:date,
     notes:'Engine Assistance build. Payments shown here are from the same Engine Assistance offer.',
-    applied_credits:0,...assistanceInvoiceFields(offer,totals(offer)),
+    applied_credits:0,due_on_completion:!job.completed_at&&!['complete','completed','picked_up','ready_for_pickup'].includes(job.stage),...assistanceInvoiceFields(offer,totals(offer)),
   });
   if(!invoice?.id)throw new Error('Could not confirm the invoice.');
   if(estimate.invoice_id!==invoice.id)await svc.Estimate.update(estimate.id,{invoice_id:invoice.id});
@@ -113,5 +113,46 @@ export async function saveAssistanceEstimateDraft(svc:any,estimateId:string,data
   if(!job||job.archived||job.estimate_id!==estimate.id||job.build_id!==estimate.build_id||job.customer_id!==estimate.customer_id)
     throw new Error('This estimate is not linked to the active job.');
   return svc.Estimate.update(estimate.id,assistanceEstimateDraftPatch(data||{}));
+}
+
+
+// Only project verified receipts. The offer remains canonical and no ledger
+// entry, payment request, customer acceptance, or job stage is created here.
+export function verifiedAssistanceDeposit(offer:any,t:any){
+ const amount=Number(offer?.deposit_amount);
+ const paid=Number(t?.paid_amount);
+ return offer?.deposit_verified===true&&Number.isFinite(amount)&&amount>0&&Number.isFinite(paid)&&Math.round(paid*100)>=Math.round(amount*100);
+}
+export async function projectAssistanceShopStatus(svc:any,offer:any,totals:(o:any)=>any,estimateId:string){
+ if(!estimateId||!offer?.job_id)return null;
+ const est=rows(await svc.Estimate.filter({id:estimateId}))[0];
+ const job=rows(await svc.Job.filter({id:offer.job_id}))[0];
+ if(!isAssistanceEstimate(est)||est.archived||['expired','declined'].includes(est.status)||
+    !job||job.archived||job.estimate_id!==est.id||job.build_id!==offer.build_id||
+    est.build_id!==offer.build_id||job.customer_id!==offer.customer_id||est.customer_id!==offer.customer_id||
+    est.customer_engine_id!==offer.customer_engine_id)return null;
+ const t=totals(offer);
+ const depositMet=verifiedAssistanceDeposit(offer,t);
+ const app=rows(await svc.EngineAssistanceApplication.filter({id:offer.application_id}))[0];
+ if(!app||app.test_archived||!['approved','funded'].includes(app.status)||app.customer_id!==offer.customer_id||
+    (app.offer_id&&app.offer_id!==offer.id)|| (app.job_id&&app.job_id!==job.id))return null;
+ const estimatePatch:any={
+   amount_paid:t.paid_amount,amount_due:t.balance_due,
+   deposit_amount:Number(offer.deposit_amount)||0,deposit_required:Number(offer.deposit_amount)>0,deposit_paid:depositMet,
+ };
+ if(depositMet&&['cash',''].includes(offer.shop_billing_mode||'')&&offer.shop_invoice_id)estimatePatch.status='approved';
+ if(Object.entries(estimatePatch).some(([k,v])=>est[k]!==v)){
+   await svc.Estimate.updateMany({id:est.id,build_id:offer.build_id,customer_id:offer.customer_id,amount_paid:est.amount_paid??null},{$set:estimatePatch});
+ }
+ if(depositMet){
+   const jobPatch:any={deposit_required:true,deposit_amount:Number(offer.deposit_amount),deposit_met:true,
+     secondary_tags:(job.secondary_tags||[]).filter((tag:string)=>tag!=='awaiting_deposit'),
+   };
+   if(!job.deposit_met_at&&offer.deposit_verified_at)jobPatch.deposit_met_at=offer.deposit_verified_at;
+   if(Object.entries(jobPatch).some(([k,v])=>JSON.stringify(job[k])!==JSON.stringify(v))){
+     await svc.Job.updateMany({id:job.id,estimate_id:est.id,build_id:job.build_id,secondary_tags:job.secondary_tags??null},{$set:jobPatch});
+   }
+ }
+ return {estimate:{...est,...estimatePatch},deposit_met:depositMet};
 }
 

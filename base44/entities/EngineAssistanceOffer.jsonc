@@ -2,6 +2,7 @@
   "name": "EngineAssistanceOffer",
   "type": "object",
   "properties": {
+    "shop_billing_mode":{"type":"string","enum":["cash"],"description":"Staff-confirmed cash/check billing without an in-house plan."},
     "shop_invoice_id":{"type":"string","description":"Invoice tied to the same assistance payment ledger."},
     "acorn_notice_claim":{"type":"string","description":"Atomic claim for the latest Acorn status notification."},
     "acorn_status_notice_claims":{"type":"array","items":{"type":"object","properties":{"key":{"type":"string"},"claim":{"type":"string"}}}},

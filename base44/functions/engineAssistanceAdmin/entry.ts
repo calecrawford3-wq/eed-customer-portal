@@ -1,4 +1,4 @@
-import { convertAssistanceEstimate, projectAssistanceInvoice, saveAssistanceEstimateDraft } from '../../shared/assistanceBilling.ts';
+import { convertAssistanceEstimate, projectAssistanceShopStatus, saveAssistanceEstimateDraft } from '../../shared/assistanceBilling.ts';
 import { ACORN_MAILBOX, matchAcornEmail } from '../../shared/acornEmail.ts';
 import { reserveRoute, releaseRoute, retireOfferSessions } from '../../shared/assistancePaymentRoute.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
@@ -7,7 +7,7 @@ import {
   rows, cents, round2, computeOfferTotals, ensureSettings, ensureGenericTemplate,
   nextOfferNumber, addDays, newToken, appendAudit, readFinancingAvailability,
   ensureAssistanceJob, resolveAssistanceBuild, offerExpired, offerPaymentPlan, publicLoan, buildLoanSchedule, loanOutstanding,
-  depositPercentFor, shiftMonths, today, syncDepositState, DEFAULT_DEPOSIT_PERCENT,
+  depositPercentFor, shiftMonths, today, syncDepositState, reconcileAssistanceShopBilling, DEFAULT_DEPOSIT_PERCENT,
 } from '../../shared/engineAssistance.ts';
 import {
   AGREEMENT_TEMPLATE_KEY, AGREEMENT_TEMPLATE_VERSION, agreementTemplateHash, issueAgreement,
@@ -875,6 +875,29 @@ export default async function (req) {
       return Response.json({ job_id: jobId, payment_pending: early, offer: await loadOffer(offer.id) });
     }
 
+    if(action==='use_cash_shop_billing'){
+      const svc=base44.asServiceRole.entities;
+      const offer=await loadOffer(str(data.offer_id,60));
+      const app=offer?await loadApp(offer.application_id):null;
+      if(!offer||!app||app.offer_id!==offer.id||app.test_archived||!['approved','funded'].includes(app.status)||
+         !['sent','viewed','partially_paid','paid'].includes(offer.status))
+        return Response.json({error:'Select the current approved assistance offer.'},{status:409});
+      let held;
+      let configured;
+      try{
+        held=await reserveRoute(base44,offer,'cash_billing_setting');
+        const loans=rows(await svc.EngineAssistanceInternalLoan.filter({offer_id:offer.id}));
+        if(loans.some((loan:any)=>['pending_approval','approved','active','completed'].includes(loan.status)))
+          return Response.json({error:'Resolve the in-house plan before switching to cash billing.'},{status:409});
+        if(held.shop_billing_mode!=='cash'){
+          configured=await offers.update(offer.id,{shop_billing_mode:'cash',audit_trail:appendAudit(held,user,'shop_cash_billing','Staff confirmed offline cash/check billing.')});
+        }else configured=held;
+      }catch(error){return Response.json({error:error.message},{status:409});}
+      finally{if(held)await releaseRoute(base44,held);}
+      const sync=await reconcileAssistanceShopBilling(base44,configured);
+      return Response.json({offer:await loadOffer(offer.id),invoice:sync?.invoice||null});
+    }
+
     if(action==='save_shop_estimate'){
       try{
         const estimate=await saveAssistanceEstimateDraft(base44.asServiceRole.entities,str(data.estimate_id,60),data.estimate);
@@ -888,14 +911,15 @@ export default async function (req) {
       if(!offer)return Response.json({error:'Offer not found'},{status:404});
       if(action==='sync_shop_invoice'){
         if(offer.shop_invoice_id!==str(data.invoice_id,60))return Response.json({error:'Invoice does not match this offer'},{status:409});
-        const invoice=await projectAssistanceInvoice(svc,offer,computeOfferTotals);
-        return Response.json({invoice});
+        const synced=await reconcileAssistanceShopBilling(base44,offer);
+        return Response.json({invoice:synced?.invoice||null});
       }
       const estimate=rows(await svc.Estimate.filter({id:str(data.estimate_id,60)}))[0];
       let held;
       try {
         held=await reserveRoute(base44,offer,'invoice_document');
         const invoice=await convertAssistanceEstimate(svc,estimate,held,computeOfferTotals,today());
+        await projectAssistanceShopStatus(svc,{...held,shop_invoice_id:invoice.id},computeOfferTotals,estimate.id);
         return Response.json({invoice});
       } catch(error) { return Response.json({error:error.message},{status:409}); }
       finally { if(held)await releaseRoute(base44,held); }

@@ -5,7 +5,7 @@ const entity = (b: any) => b.asServiceRole.entities.EngineAssistanceOffer;
 export async function reserveRoute(b: any, offer: any, route: string) {
   const current = rows(await entity(b).filter({ id: offer.id }))[0];
   if (!current) throw new Error('Offer unavailable');
-  if (route === 'internal' && current.shop_invoice_id) throw new Error('This offer is linked to a shop invoice and cannot start an in-house loan. Contact Elite to review financing.');
+  if (route === 'internal' && (current.shop_invoice_id||current.shop_billing_mode==='cash')) throw new Error('This offer is linked to a shop invoice and cannot start an in-house loan. Contact Elite to review financing.');
   if (current.payment_route_claim) {
     if (!['deposit_card', 'deposit_lender', 'pay_in_full', 'finance_full', 'remainder_affirm'].includes(route) || current.payment_route !== route) throw new Error('Finish or close the existing checkout before changing payment options.');
     return current;
