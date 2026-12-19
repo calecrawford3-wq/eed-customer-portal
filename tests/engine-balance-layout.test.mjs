@@ -215,7 +215,7 @@ test('bolt sets rotate independently, have their own cylinder limits, and never 
  assert.equal(validBalanceRecord('balance_layout_json',saved),true);
  assert.deepEqual(readSavedBuildBalance(saved).plan.t,pinned.t);
 });
-test('a v4 saved plan stays readable; its in-progress rod weights require a bolt-free reweigh',()=>{
+test('a v4 saved plan stays readable and draft rod weights carry forward',()=>{
  const revised=currentFixture();
  const old={...revised,v:4};delete old.bolts;delete old.previousRodWeights;
  old.rods[0].allowed='2';
@@ -225,7 +225,26 @@ test('a v4 saved plan stays readable; its in-progress rod weights require a bolt
  assert.equal(saved.data.bolts,undefined);
  const upgraded=readBalanceDraft(JSON.stringify(old));
  assert.equal(upgraded.rods[0].allowed,'2');
- assert.equal(upgraded.rods[0].big,'');
- assert.equal(upgraded.previousRodWeights[0].big,old.rods[0].big);
+ assert.equal(upgraded.rods[0].big,old.rods[0].big);
+ assert.equal(upgraded.previousRodWeights[0].big,'');
  assert.equal(balanceWeightsReady(upgraded),false);
+});
+
+test('recover archived bolt-free weights without overwriting new entries or changing a saved map',()=>{
+ const previous=currentFixture();
+ const original=previous.rods[0].big;
+ previous.previousRodWeights[0]={small:'84.9',big:'176.8',total:'261.7'};
+ previous.rods[0].small='';
+ previous.rods[0].total='';
+ const oldDraft=JSON.stringify(previous);
+ assert.equal(validBalanceRecord('balance_draft_json',oldDraft),true);
+ const restored=readBalanceDraft(oldDraft);
+ assert.deepEqual(restored.rods[0],{small:'84.9',big:original,total:'261.7',allowed:''});
+ assert.equal(restored.previousRodWeights[0].small,'');
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(restored)),true);
+ restored.rods[0].small='';
+ assert.equal(readBalanceDraft(JSON.stringify(restored)).rods[0].small,'');
+ previous.rods[0].small='85.1';
+ const snapshot=encodeBuildBalance(previous,'baseline');
+ assert.equal(readSavedBuildBalance(snapshot).data.rods[0].small,85100);
 });

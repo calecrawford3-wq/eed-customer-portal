@@ -120,7 +120,6 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
         })()}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
         {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Check the correct piston or bore before re-entering them. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
-        {group==="rods"&&draft.previousRodWeights?.some(r=>r.small||r.big||r.total)&&<details className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900"><summary>Earlier rod weights included bolts. Reweigh without bolts to use this draft.</summary><p>Previous small / big / whole weights (g): {draft.previousRodWeights.map((r,i)=>balanceLetters[i]+": "+[r.small,r.big,r.total].map(x=>x||"—").join(" / ")).join(" · ")}.</p></details>}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{rowsByCylinder?"Cylinder":pairedHardware?"Piston":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
           <tbody>{balanceRows.map(i=>{
             const id=rowsByCylinder?i+1:balanceLetters[i];

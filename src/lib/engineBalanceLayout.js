@@ -111,7 +111,7 @@ export const balanceGroups={
   bolts:[['mass','Two-bolt set (g)'],['allowed','Allowed cylinders']],
   bearings:[...oldGroups.bearings,['allowed','Allowed cylinders']],
 };
-function buildCurrent(raw,version=5){
+function buildCurrent(raw,version=5,{restoreRodWeights=false}={}){
   const prior=buildDraft(raw);
   const current=[4,5].includes(raw?.v);
   const separate=raw?.v===5;
@@ -131,11 +131,14 @@ function buildCurrent(raw,version=5){
     pairedHardware:prior.pairedHardware.map(h=>({rings:h.rings})),
     pins:prior.pins,
     locks:parts('locks',i=>(paired?prior.pairedHardware:prior.hardware)[i].locks),
-    rods:version===5&&!separate?prior.rods.map(r=>({small:'',big:'',total:'',allowed:r.allowed})):prior.rods,
+    rods:version===5&&restoreRodWeights?prior.rods.map((r,i)=>{
+      const earlier=separate?raw.previousRodWeights?.[i]:null;
+      return {...r,...Object.fromEntries(['small','big','total'].map(key=>[key,r[key]||cleanText(earlier?.[key])]))};
+    }):version===5&&!separate?prior.rods.map(r=>({small:'',big:'',total:'',allowed:r.allowed})):prior.rods,
     ...(version===5?{
       bolts:parts('bolts',()=> ''),
       previousRodWeights:range.map(i=>{
-        const row=separate?raw.previousRodWeights?.[i]:prior.rods[i];
+        const row=restoreRodWeights?null:separate?raw.previousRodWeights?.[i]:prior.rods[i];
         return {small:cleanText(row?.small),big:cleanText(row?.big),total:cleanText(row?.total)};
       }),
     }:{}),
@@ -153,7 +156,7 @@ export function balanceWeightsReady(draft) {
     (draft.pairedPistonParts?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim()&&h.locks.trim());
 }
 export function readBalanceDraft(serialized) {
-  try{return buildCurrent(JSON.parse(serialized||'null'));}catch{return buildCurrent(null);}
+  try{return buildCurrent(JSON.parse(serialized||'null'),5,{restoreRodWeights:true});}catch{return buildCurrent(null);}
 }
 function milligrams(value,label,{optional=false,zero=false,fallback=null,max=4000}={}) {
   const t=value.trim();
