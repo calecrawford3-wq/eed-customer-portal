@@ -2,6 +2,7 @@
   "name": "Invoice",
   "type": "object",
   "properties": {
+    "assistance_offer_id":{"type":"string","description":"Original Engine Assistance offer when the invoice shares its payment ledger."},
     "document_sms_claim": {"type":"string","description":"Most recent document text request ID."},
     "document_sms_attempted_at": {"type":"string","format":"date-time","description":"Most recent confirmed document text attempt for duplicate protection."},
     "contains_contract_engine": {

@@ -1,3 +1,4 @@
+import { convertAssistanceEstimate, projectAssistanceInvoice } from '../../shared/assistanceBilling.ts';
 import { ACORN_MAILBOX, matchAcornEmail } from '../../shared/acornEmail.ts';
 import { reserveRoute, releaseRoute, retireOfferSessions } from '../../shared/assistancePaymentRoute.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
@@ -873,9 +874,30 @@ export default async function (req) {
       return Response.json({ job_id: jobId, payment_pending: early, offer: await loadOffer(offer.id) });
     }
 
+    if (action === 'convert_shop_estimate' || action === 'sync_shop_invoice') {
+      const svc=base44.asServiceRole.entities;
+      let offer=await loadOffer(str(data.offer_id,60));
+      if(!offer)return Response.json({error:'Offer not found'},{status:404});
+      if(action==='sync_shop_invoice'){
+        if(offer.shop_invoice_id!==str(data.invoice_id,60))return Response.json({error:'Invoice does not match this offer'},{status:409});
+        const invoice=await projectAssistanceInvoice(svc,offer,computeOfferTotals);
+        return Response.json({invoice});
+      }
+      const estimate=rows(await svc.Estimate.filter({id:str(data.estimate_id,60)}))[0];
+      let held;
+      try {
+        held=await reserveRoute(base44,offer,'invoice_document');
+        const invoice=await convertAssistanceEstimate(svc,estimate,held,computeOfferTotals,today());
+        return Response.json({invoice});
+      } catch(error) { return Response.json({error:error.message},{status:409}); }
+      finally { if(held)await releaseRoute(base44,held); }
+    }
+
     if (action === 'record_manual_payment') {
       const offer = await loadOffer(str(data.offer_id, 60));
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
+      if(data.invoice_id && (offer.shop_invoice_id!==str(data.invoice_id,60)||!['cash','check','other'].includes(data.method)))
+        return Response.json({error:'Only cash, check, or other offline payments can be recorded from the linked invoice.'},{status:409});
       const amount = round2(num(data.amount));
       if (amount <= 0) return Response.json({ error: 'Enter the payment amount' }, { status: 400 });
       const totals = computeOfferTotals(offer);

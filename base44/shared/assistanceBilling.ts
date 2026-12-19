@@ -1,0 +1,77 @@
+const rows=(r:any)=>Array.isArray(r)?r:r?.items||[];
+export const isAssistanceInvoice=(doc:any)=>!!doc?.assistance_offer_id || /^INV-EAF-\d{4}-\d+$/.test(doc?.invoice_number||'');
+export const isAssistanceEstimate=(doc:any)=>/^EST-EAF-\d{4}-\d+$/.test(doc?.estimate_number||'');
+export const assistancePaymentMessage='Use the original Engine Assistance offer for online payment.';
+
+export function assistanceInvoiceFields(offer:any,t:any){
+  const standard=new Set(['cash','check','card','us_bank_account','affirm','other']);
+  const payments=(offer.payments||[]).map((p:any)=>({
+    amount:Number(p.amount), method:standard.has(p.method)?p.method:'other',
+    note:p.note||(!standard.has(p.method)?String(p.method||''):''),
+    ...(p.date?{date:String(p.date).slice(0,10)}:{}),
+    ...(p.stripe_session_id?{stripe_session_id:p.stripe_session_id}:{}),
+    ...(p.stripe_payment_intent?{stripe_payment_intent:p.stripe_payment_intent}:{}),
+  }));
+  return {
+    line_items:t.line_items,labor_items:t.labor_items,machining_items:t.machining_items,
+    subtotal:t.subtotal,pricing_allowance_rate:t.pricing_allowance_rate,pricing_allowance_amount:t.pricing_allowance_amount,
+    tax_rate:t.tax_rate,tax_amount:t.tax_amount,shipping_cost:t.shipping_cost,
+    discount_type:'amount',discount_value:t.assistance_amount,discount_amount:t.assistance_amount,
+    total:t.total,amount_paid:t.paid_amount,balance_due:t.balance_due,payments,
+    status:t.balance_due===0?'paid':t.paid_amount>0?'partial':'sent',
+  };
+}
+export async function projectAssistanceInvoice(svc:any,offer:any,totals:(o:any)=>any){
+  if(!offer.shop_invoice_id)return null;
+  const inv=rows(await svc.Invoice.filter({id:offer.shop_invoice_id}))[0];
+  if(!inv||inv.assistance_offer_id!==offer.id||inv.customer_id!==offer.customer_id||inv.build_id!==offer.build_id||inv.status==='void')return null;
+  const current=rows(await svc.EngineAssistanceOffer.filter({id:offer.id}))[0];
+  if(!current||current.shop_invoice_id!==inv.id)return null;
+  const patch=assistanceInvoiceFields(current,totals(current));
+  // An older webhook must not overwrite a newer projection.
+  if(Number(inv.amount_paid||0)>patch.amount_paid)return inv;
+  const saved=await svc.Invoice.updateMany({id:inv.id,assistance_offer_id:offer.id,amount_paid:inv.amount_paid,status:inv.status},{$set:patch});
+  if(saved?.updated!==1)return rows(await svc.Invoice.filter({id:inv.id}))[0]||null;
+  return {...inv,...patch};
+}
+
+export async function convertAssistanceEstimate(svc:any,estimate:any,offer:any,totals:(o:any)=>any,date:string){
+  if(!isAssistanceEstimate(estimate)||estimate.archived||['expired','declined'].includes(estimate.status)||
+     !offer?.build_id||!offer.job_id||!offer.customer_engine_id||
+     !['sent','viewed','accepted','partially_paid','paid'].includes(offer.status)||
+     estimate.build_id!==offer.build_id||estimate.customer_id!==offer.customer_id||estimate.customer_engine_id!==offer.customer_engine_id)
+    throw new Error('The assistance estimate and active offer do not match.');
+  const job=rows(await svc.Job.filter({id:offer.job_id}))[0];
+  if(!job||job.archived||job.estimate_id!==estimate.id||job.build_id!==offer.build_id||job.customer_id!==offer.customer_id)
+    throw new Error('Link the assistance estimate to its existing job before converting.');
+  const loans=rows(await svc.EngineAssistanceInternalLoan.filter({offer_id:offer.id}));
+  if(loans.some((loan:any)=>['pending_approval','approved','active','completed'].includes(loan.status)))
+    throw new Error('This offer has an in-house plan. Keep its loan and installment billing in Engine Assistance.');
+  const number=estimate.estimate_number.replace(/^EST-/,'INV-');
+  const same=rows(await svc.Invoice.filter({invoice_number:number}));
+  const related=rows(await svc.Invoice.filter({estimate_id:estimate.id})).filter((i:any)=>i.status!=='void');
+  if(same.length>1||related.some((i:any)=>i.id!==same[0]?.id)||
+     (estimate.invoice_id && estimate.invoice_id!==same[0]?.id)||
+     (offer.shop_invoice_id && offer.shop_invoice_id!==same[0]?.id))
+    throw new Error('An invoice is already linked or uses this number. Review it before converting again.');
+  let invoice=same[0];
+  if(invoice && (invoice.assistance_offer_id!==offer.id||invoice.estimate_id!==estimate.id||
+    invoice.customer_id!==offer.customer_id||invoice.build_id!==offer.build_id||invoice.status==='void'))
+    throw new Error('The existing invoice does not match this estimate.');
+  if(!invoice)invoice=await svc.Invoice.create({
+    invoice_number:number,assistance_offer_id:offer.id,estimate_id:estimate.id,customer_id:offer.customer_id,
+    customer_engine_id:offer.customer_engine_id,build_id:offer.build_id,issue_date:date,
+    notes:'Engine Assistance build. Payments shown here are from the same Engine Assistance offer.',
+    applied_credits:0,...assistanceInvoiceFields(offer,totals(offer)),
+  });
+  if(!invoice?.id)throw new Error('Could not confirm the invoice.');
+  if(estimate.invoice_id!==invoice.id)await svc.Estimate.update(estimate.id,{invoice_id:invoice.id});
+  if(!(job.invoice_ids||[]).includes(invoice.id)){
+    const old=job.invoice_ids ?? null;
+    const linked=await svc.Job.updateMany({id:job.id,invoice_ids:old},{$set:{invoice_ids:[...(old||[]),invoice.id]}});
+    if(linked?.updated!==1)throw new Error('The job invoice list changed. Refresh and retry to finish linking.');
+  }
+  if(offer.shop_invoice_id!==invoice.id)await svc.EngineAssistanceOffer.update(offer.id,{shop_invoice_id:invoice.id});
+  return await projectAssistanceInvoice(svc,{...offer,shop_invoice_id:invoice.id},totals)||invoice;
+}
+

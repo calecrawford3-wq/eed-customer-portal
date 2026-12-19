@@ -1,3 +1,4 @@
+import { projectAssistanceInvoice } from './assistanceBilling.ts';
 // Shared logic for the Affordable Engine Fund / Engine Assistance Center.
 // Every amount is calculated here on the server. The browser never supplies a
 // price, an assistance amount, a payment status, or an applicant identifier.
@@ -924,7 +925,12 @@ export async function syncDepositState(base44: any, offerId: string, actor = 'Au
   await offers.update(offer.id, patch);
   let activeLoan = loan;
   if (loan && plan.deposit_verified) activeLoan = await activateInternalLoan(base44, { ...offer, ...patch }, loan, actor);
-  return { offer: rows(await offers.filter({ id: offer.id }))[0], loan: activeLoan, plan };
+  const latest=rows(await offers.filter({id:offer.id}))[0];
+  if(latest?.shop_invoice_id){
+    try{await projectAssistanceInvoice(base44.asServiceRole.entities,latest,computeOfferTotals);}
+    catch(error){console.error('[assistance invoice projection]',(error as Error).message);}
+  }
+  return { offer: latest, loan: activeLoan, plan };
 }
 
 // ---------------------------------------------------------------------------
