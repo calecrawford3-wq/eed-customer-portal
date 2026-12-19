@@ -81,3 +81,37 @@ export async function convertAssistanceEstimate(svc:any,estimate:any,offer:any,t
   return await projectAssistanceInvoice(svc,{...offer,shop_invoice_id:invoice.id},totals)||invoice;
 }
 
+
+// Draft edits never mutate the accepted offer, existing invoice, payment
+// records, approvals, or the engine/job links.
+export function assistanceEstimateDraftPatch(data:any) {
+  const patch:any={};
+  for(const key of ['line_items','labor_items','machining_items','addons','initial_findings']){
+    if(data[key]===undefined)continue;
+    if(!Array.isArray(data[key])||data[key].length>500||data[key].some((l:any)=>!l||typeof l!=='object'||Array.isArray(l)))
+      throw new Error('The shop estimate has invalid line items.');
+    patch[key]=data[key];
+  }
+  for(const key of ['subtotal','tax_rate','tax_amount','total','discount_value','discount_amount','pricing_allowance_rate','pricing_allowance_amount','shipping_cost']){
+    if(data[key]===undefined)continue;
+    const n=Number(data[key]);
+    if(!Number.isFinite(n)||Math.abs(n)>10000000)throw new Error('The shop estimate has an invalid amount.');
+    patch[key]=n;
+  }
+  if(['none','percent','amount'].includes(data.discount_type))patch.discount_type=data.discount_type;
+  for(const key of ['notes','internal_notes'])if(typeof data[key]==='string')patch[key]=data[key].slice(0,12000);
+  return patch;
+}
+export async function saveAssistanceEstimateDraft(svc:any,estimateId:string,data:any){
+  const estimate=rows(await svc.Estimate.filter({id:estimateId}))[0];
+  if(!isAssistanceEstimate(estimate)||estimate.archived||!estimate.build_id||!estimate.customer_id||!estimate.customer_engine_id)
+    throw new Error('An active linked Engine Assistance estimate is required.');
+  const matches=rows(await svc.EngineAssistanceOffer.filter({build_id:estimate.build_id,customer_id:estimate.customer_id}))
+    .filter((o:any)=>o.customer_engine_id===estimate.customer_engine_id&&!!o.job_id);
+  if(matches.length!==1)throw new Error('The estimate needs one linked assistance offer.');
+  const job=rows(await svc.Job.filter({id:matches[0].job_id}))[0];
+  if(!job||job.archived||job.estimate_id!==estimate.id||job.build_id!==estimate.build_id||job.customer_id!==estimate.customer_id)
+    throw new Error('This estimate is not linked to the active job.');
+  return svc.Estimate.update(estimate.id,assistanceEstimateDraftPatch(data||{}));
+}
+

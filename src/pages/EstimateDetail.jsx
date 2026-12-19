@@ -1,3 +1,4 @@
+import { billingAction,isEafEstimate } from '@/lib/assistanceShopBilling';
 import { AssistanceEstimateBilling } from '@/components/assistance/AssistanceShopBilling';
 import React, { useState, useEffect, useRef } from "react";
 import { useDocumentDraft } from "@/hooks/useDocumentDraft";
@@ -187,6 +188,8 @@ function EstimateEditor({ search }) {
     enabled: !!id,
   });
 
+  const assistanceMode=isEafEstimate(estimate?.[0]);
+
   const { data: customers = [] } = useQuery({
     queryKey: ["customers"],
     queryFn: () => base44.entities.Customer.list("-created_date", 200),
@@ -290,7 +293,11 @@ function EstimateEditor({ search }) {
         return;
       }
       loadedIdRef.current = incomingId;
-      setForm({ labor_items: [], machining_items: [], payments: [], ...estimate[0], ...(prefillMachiningJob ? {is_engine_build:false} : {}) });
+      const incoming=estimate[0];
+      const normalize=items=>(items||[]).map(x=>({...x,name:x.name||x.item_name||''}));
+      setForm({ labor_items: [], machining_items: [], payments: [], ...incoming,
+        ...(isEafEstimate(incoming)?{labor_items:normalize(incoming.labor_items),machining_items:normalize(incoming.machining_items)}:{}),
+        ...(prefillMachiningJob ? {is_engine_build:false} : {}) });
       setDocVersion(v => v + 1);
       // Sync engine stage when estimate loads
       if (estimate[0].customer_engine_id) {
@@ -362,6 +369,10 @@ function EstimateEditor({ search }) {
 
   const saveMutation = useMutation({
     mutationFn: /** @param {Record<string, any>} data */ async (data) => {
+      if (id && assistanceMode) {
+        const saved=await billingAction('save_shop_estimate',{estimate_id:id,estimate:data});
+        return saved.estimate;
+      }
       const payload = prefillJobId ? { ...data, is_engine_build: !prefillMachiningJob } : data;
       const result = id
         ? await base44.entities.Estimate.update(id, payload)
@@ -383,6 +394,7 @@ function EstimateEditor({ search }) {
     onSuccess: (result, variables) => {
       qc.invalidateQueries({ queryKey: ["estimates"] });
       qc.invalidateQueries({ queryKey: ["accountCredits"] });
+      if(assistanceMode){qc.invalidateQueries({queryKey:["estimate",id]});qc.invalidateQueries({queryKey:["job",prefillJobId]});}
       toast.success("Estimate saved");
       // The submitted snapshot (variables) is now the saved baseline. If the
       // form changed during the request, isDirty() stays true and the save bar
@@ -391,7 +403,7 @@ function EstimateEditor({ search }) {
       baselineRef.current = JSON.stringify(variables);
       draft.finalize(variables, result);
       // Auto-sync to public viewer if this estimate has already been sent
-      if (variables?.public_access_token) {
+      if (!assistanceMode && variables?.public_access_token) {
         const estimateId = id || result?.id;
         base44.functions.invoke("syncEstimateSnapshot", {
           estimateId,
@@ -1668,12 +1680,6 @@ function EstimateEditor({ search }) {
     return <LoadingState />;
   }
 
-  const shopEstimate = estimate?.[0];
-  if (id && /^EST-EAF-\d{4}-\d+$/.test(shopEstimate?.estimate_number || "")) {
-    return <AssistanceEstimateBilling estimate={shopEstimate} customer={customer || {first_name:"",last_name:""}} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform}
-      parts={<DocumentPartPlan key={partCoverage.key} document={shopEstimate} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />}/>;
-  }
-
   if (printMode) {
     return (
       <div className="p-4">
@@ -1859,19 +1865,21 @@ function EstimateEditor({ search }) {
         setPoModalOpen={setPoModalOpen}
         setPrintMode={setPrintMode}
         setHistoryOpen={setHistoryOpen}
-        onDuplicate={duplicateEstimate}
+        onDuplicate={assistanceMode?undefined:duplicateEstimate}
+        assistanceMode={assistanceMode}
         duplicating={duplicatingEstimate}
         backTo={prefillJobId ? `/JobCard?id=${prefillJobId}&tab=billing&billing=estimate` : "/Estimates"}
         backLabel={prefillJobId ? "Back to Job" : "Back"}
-        contextLabel={prefillJobId ? "Job Estimate" : "Standalone Estimate"}
+        contextLabel={assistanceMode ? "Engine Assistance Job Estimate" : prefillJobId ? "Job Estimate" : "Standalone Estimate"}
       />
 
-      {id && form.customer_id && ["sent","approved","partial"].includes(form.status) && <div className="mb-4"><GuestPaymentShare type="estimate" id={id} /></div>}
+      {assistanceMode && <AssistanceEstimateBilling estimate={estimate[0]} editorDirty={isDirty() || saveMutation.isPending}/> }
+      {!assistanceMode && id && form.customer_id && ["sent","approved","partial"].includes(form.status) && <div className="mb-4"><GuestPaymentShare type="estimate" id={id} /></div>}
 
       <DocumentDraftStatus draft={draft} />
 
       {/* Next Step guidance banner */}
-      {id && form.status === "draft" && (
+      {!assistanceMode && <>{id && form.status === "draft" && (
         <NextStepBanner
           icon={Send}
           message="This estimate is ready to be sent to the customer for approval."
@@ -1931,9 +1939,11 @@ function EstimateEditor({ search }) {
         />
       )}
 
+      </>}
+
       {/* Details + Bill To */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <Card className="border-0 shadow-sm">
+        {!assistanceMode && <Card className="border-0 shadow-sm">
           <CardHeader className="pb-3"><CardTitle className="text-base">Estimate Details</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div>
@@ -2087,7 +2097,7 @@ function EstimateEditor({ search }) {
               )}
             </div>
           </CardContent>
-        </Card>
+        </Card>}
 
         {customer && (
           <Card className="border-0 shadow-sm">
@@ -2115,7 +2125,7 @@ function EstimateEditor({ search }) {
 
 
 
-      {id && (
+      {!assistanceMode && id && (
         <StageComparisonSection
           estimate={form}
           estimates={allEstimates}
@@ -2124,14 +2134,14 @@ function EstimateEditor({ search }) {
         />
       )}
 
-      <EstimateDepositSection
+      {!assistanceMode && <EstimateDepositSection
         form={form}
         setForm={setForm}
         id={id}
         totalDeposit={totalDeposit}
         depositMet={depositMet}
         setPaymentModalOpen={setPaymentModalOpen}
-      />
+      />}
 
       {/* Parts */}
       {isMobile ? (
@@ -2284,12 +2294,12 @@ function EstimateEditor({ search }) {
         updateTaxRate={updateTaxRate}
         updateDiscount={updateDiscount}
         updateShipping={updateShipping}
-        availableCreditBalance={availableCreditBalance}
+        availableCreditBalance={assistanceMode?0:availableCreditBalance}
       />
 
       <InitialFindingsEditor findings={form.initial_findings || []} onChange={initial_findings=>setForm(f=>({...f,initial_findings}))}/>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <div><Label>Customer Notes</Label><Textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} rows={4} placeholder="Notes visible to customer..." /></div>
+        <div><Label>{assistanceMode?"Shop Estimate Notes":"Customer Notes"}</Label><Textarea value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} rows={4} placeholder="Notes visible to customer..." /></div>
         <div><Label>Internal Notes</Label><Textarea value={form.internal_notes} onChange={e => setForm({...form, internal_notes: e.target.value})} rows={4} placeholder="Internal only..." /></div>
       </div>
 

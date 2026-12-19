@@ -43,6 +43,7 @@ export default function EstimateHeader({
   backTo = "/Estimates",
   backLabel = "Back",
   contextLabel = "",
+  assistanceMode = false,
 }) {
   return (
     <div className="flex items-center gap-2 mb-6 flex-wrap">
@@ -66,7 +67,7 @@ export default function EstimateHeader({
       <Button variant="outline" size="sm" onClick={() => setPrintMode(true)}>
         <Printer className="w-4 h-4 mr-1" /> View
       </Button>
-      <Button variant="outline" size="sm" onClick={sendEstimate} disabled={sending || !form.customer_id}>
+      {!assistanceMode && <><Button variant="outline" size="sm" onClick={sendEstimate} disabled={sending || !form.customer_id}>
         <Send className="w-4 h-4 mr-1" /> {sending ? "Sending..." : "Send"}
       </Button>
       <Button variant="outline" size="sm" onClick={sendEstimateByText} disabled={sending || !form.customer_id} title="Send estimate link via text message">
@@ -93,6 +94,7 @@ export default function EstimateHeader({
           <WrenchIcon className="w-4 h-4 mr-1" /> {convertingToBuild ? "Creating..." : "Convert to Build"}
         </Button>
       )}
+      </>}
       {form.build_id && (
         <Link to={`/BuildDetail?id=${form.build_id}`}>
           <Button variant="outline" size="sm" className="border-purple-400 text-purple-700 hover:bg-purple-50">

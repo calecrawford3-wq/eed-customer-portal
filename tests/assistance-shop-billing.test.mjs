@@ -54,3 +54,19 @@ test('no parallel online charge or new in-house loan on the same invoice',async(
  await assert.rejects(()=>reserveRoute({asServiceRole:{entities:svc}},offer,'internal'),/linked to a shop invoice/);
 });
 
+
+test('editing the real shop estimate cannot replace offer or financial approval fields',async()=>{
+ const {svc,offer,estimate,job,row}=fixture();
+ const inv=await lib.convertAssistanceEstimate(svc,estimate,offer,totals,'2026-12-18');
+ const revised=await lib.saveAssistanceEstimateDraft(svc,estimate.id,{
+   notes:'Inspect old pump before assembly',line_items:[{item_name:'Water pump gasket',quantity:1,unit_price:12}],
+   total:3784.04,invoice_id:'bad',status:'paid',customer_id:'bad',payments:[{amount:9999}],amount_paid:9999,deposit_paid:false,
+ });
+ assert.equal(revised.notes,'Inspect old pump before assembly');
+ assert.equal(revised.line_items[0].item_name,'Water pump gasket');
+ assert.equal(revised.invoice_id,inv.id);assert.equal(revised.customer_id,'c');assert.equal(revised.amount_paid,undefined);
+ assert.equal(row.Invoice[0].balance_due,1872.04);assert.equal(offer.payments.length,1);assert.equal(job.estimate_id,estimate.id);
+ const wrong=fixture();wrong.job.estimate_id='changed';
+ await assert.rejects(()=>lib.saveAssistanceEstimateDraft(wrong.svc,wrong.estimate.id,{}),/not linked/);
+});
+

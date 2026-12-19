@@ -1,4 +1,4 @@
-import { convertAssistanceEstimate, projectAssistanceInvoice } from '../../shared/assistanceBilling.ts';
+import { convertAssistanceEstimate, projectAssistanceInvoice, saveAssistanceEstimateDraft } from '../../shared/assistanceBilling.ts';
 import { ACORN_MAILBOX, matchAcornEmail } from '../../shared/acornEmail.ts';
 import { reserveRoute, releaseRoute, retireOfferSessions } from '../../shared/assistancePaymentRoute.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
@@ -873,6 +873,13 @@ export default async function (req) {
       });
       if (!jobId) return Response.json({ error: 'A shop job is being opened or another job is active for this engine. Refresh and check Jobs before retrying.' }, { status: 409 });
       return Response.json({ job_id: jobId, payment_pending: early, offer: await loadOffer(offer.id) });
+    }
+
+    if(action==='save_shop_estimate'){
+      try{
+        const estimate=await saveAssistanceEstimateDraft(base44.asServiceRole.entities,str(data.estimate_id,60),data.estimate);
+        return Response.json({estimate});
+      }catch(error){return Response.json({error:error.message},{status:409});}
     }
 
     if (action === 'convert_shop_estimate' || action === 'sync_shop_invoice') {
