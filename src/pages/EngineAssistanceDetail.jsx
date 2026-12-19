@@ -206,12 +206,12 @@ export default function EngineAssistanceDetail() {
           <OfferPanel application={application} offer={offer} onAction={run} busy={!!busy} loan={loan} deliveries={deliveries} />
           <DemoSessionPanel offer={offer} application={application} />
           <InternalLoanPanel offer={offer} loan={loan} onAction={run} busy={!!busy} identity={verification} settings={settings} />
-          <IdentityVerificationPanel
+          {loan && <IdentityVerificationPanel
             loan={loan}
             verification={verification}
             identitySettings={identitySettings}
             onChanged={refresh}
-          />
+          />}
           <AgreementPanel
             offer={offer}
             loan={loan}
