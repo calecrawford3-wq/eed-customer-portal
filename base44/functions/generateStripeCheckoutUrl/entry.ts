@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import Stripe from "npm:stripe@13.11.0";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
@@ -22,6 +23,11 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Missing or invalid parameters" }, { status: 400 });
     }
 
+    if(!['estimate','invoice'].includes(type))return Response.json({error:'Invalid document type'},{status:400});
+    const result=await base44.asServiceRole.entities[type==='invoice'?'Invoice':'Estimate'].filter({id:documentId});
+    const doc=(Array.isArray(result)?result:result?.items||[])[0];
+    if(!doc)return Response.json({error:'Document not found'},{status:404});
+    if(isAssistanceEstimate(doc)||isAssistanceInvoice(doc))return Response.json({error:assistancePaymentMessage},{status:409});
     const appId = Deno.env.get("BASE44_APP_ID");
     const PUBLIC_VIEWER_URL = "https://billing.eedpower.com";
 

@@ -34,14 +34,14 @@ export function AssistanceEstimateBilling({estimate,customer,settings,customerEn
      <Button disabled={convert.isPending||!offer} onClick={()=>convert.mutate()}>{convert.isPending?'Converting…':'Convert to Invoice'}</Button>}
    </div></div>
    {offer?<Summary total={offer.total??estimate.total} paid={offer.paid_amount} due={offer.balance_due}/>:<p role="status" className="text-sm text-slate-600">{offers.isPending?'Loading payment status…':'Could not verify the linked assistance offer.'}</p>}
-   <p className="text-sm text-slate-600 print:hidden">The original offer controls the award and payments. Converting carries over payments already received without charging the customer again.</p>
+   <p className="text-sm text-slate-600 print:hidden">The original offer controls the award and payments. Converting carries over payments already received. In-house loan billing stays in Engine Assistance.</p>
    <div className="print:hidden">{parts}</div>
    <PrintableEstimate estimate={doc} customer={customer} settings={settings} customerEngine={customerEngine} platform={platform}/>
  </div>;
 }
 export function AssistanceInvoiceBilling({invoice,customer,settings,customerEngine,platform,specSheet}){
  const qc=useQueryClient();
- const [open,setOpen]=useState(false),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[note,setNote]=useState(''),[date,setDate]=useState(new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'}));
+ const [open,setOpen]=useState(false),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[note,setNote]=useState(''),[date,setDate]=useState(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
  const request=useRef(null),inFlight=useRef(false);
  const read=useQuery({queryKey:['eaf-billing-invoice',invoice.id],queryFn:()=>billingAction('sync_shop_invoice',{offer_id:invoice.assistance_offer_id,invoice_id:invoice.id}),retry:false});
  const current=read.data?.invoice||invoice;

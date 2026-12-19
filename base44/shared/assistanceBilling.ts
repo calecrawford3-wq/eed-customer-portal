@@ -30,6 +30,8 @@ export async function projectAssistanceInvoice(svc:any,offer:any,totals:(o:any)=
   const patch=assistanceInvoiceFields(current,totals(current));
   // An older webhook must not overwrite a newer projection.
   if(Number(inv.amount_paid||0)>patch.amount_paid)return inv;
+  if(inv.status===patch.status&&inv.amount_paid===patch.amount_paid&&inv.balance_due===patch.balance_due&&inv.total===patch.total
+    &&(inv.payments||[]).length===patch.payments.length)return inv;
   const saved=await svc.Invoice.updateMany({id:inv.id,assistance_offer_id:offer.id,amount_paid:inv.amount_paid,status:inv.status},{$set:patch});
   if(saved?.updated!==1)return rows(await svc.Invoice.filter({id:inv.id}))[0]||null;
   return {...inv,...patch};
@@ -50,7 +52,9 @@ export async function convertAssistanceEstimate(svc:any,estimate:any,offer:any,t
   const number=estimate.estimate_number.replace(/^EST-/,'INV-');
   const same=rows(await svc.Invoice.filter({invoice_number:number}));
   const related=rows(await svc.Invoice.filter({estimate_id:estimate.id})).filter((i:any)=>i.status!=='void');
+  const otherBuildInvoices=rows(await svc.Invoice.filter({build_id:offer.build_id})).filter((i:any)=>i.status!=='void');
   if(same.length>1||related.some((i:any)=>i.id!==same[0]?.id)||
+     otherBuildInvoices.some((i:any)=>i.id!==same[0]?.id)||
      (estimate.invoice_id && estimate.invoice_id!==same[0]?.id)||
      (offer.shop_invoice_id && offer.shop_invoice_id!==same[0]?.id))
     throw new Error('An invoice is already linked or uses this number. Review it before converting again.');

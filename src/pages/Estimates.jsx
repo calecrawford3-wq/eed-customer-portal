@@ -40,7 +40,14 @@ export default function Estimates() {
 
   const { data: estimates = [], isLoading } = useQuery({
     queryKey: ["estimates"],
-    queryFn: () => base44.entities.Estimate.list("-created_date", 200),
+    queryFn: async () => {
+      const [recent,assistance]=await Promise.all([
+        base44.entities.Estimate.list("-created_date",200),
+        base44.entities.Estimate.filter({estimate_number:{$regex:"^EST-EAF-"}}, "-created_date", 500).catch(()=>[]),
+      ]);
+      const rows=r=>Array.isArray(r)?r:r?.items||[];
+      return [...new Map([...rows(recent),...rows(assistance)].map(e=>[e.id,e])).values()];
+    },
   });
 
   const { data: jobs = [], isLoading: jobsLoading } = useQuery({
@@ -373,7 +380,7 @@ export default function Estimates() {
                         {!isEafEstimate(e) && <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmState({ open: true, title: "Delete Estimate", message: "Delete this estimate? This cannot be undone.", confirmLabel: "Delete", onConfirm: () => deleteMutation.mutate(e.id) })}>
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>}
-                        {e.archived ? (
+                        {!isEafEstimate(e) && (e.archived ? (
                           <Button size="sm" variant="ghost" className="text-blue-500 hover:text-blue-700" title="Unarchive" onClick={() => { archiveMutation.mutate({ id: e.id, archived: false }); toast.success("Estimate restored to active"); }}>
                             <ArchiveRestore className="w-3.5 h-3.5" />
                           </Button>
@@ -381,7 +388,7 @@ export default function Estimates() {
                           <Button size="sm" variant="ghost" className="text-slate-400 hover:text-slate-700" title="Archive" onClick={() => { archiveMutation.mutate({ id: e.id, archived: true }); toast.success("Estimate archived"); }}>
                             <Archive className="w-3.5 h-3.5" />
                           </Button>
-                        )}
+                        ))}
                       </div>
                     </td>
                   </tr>
