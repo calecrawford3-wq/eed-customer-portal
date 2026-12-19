@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Calculator, Save } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { Calculator, Printer, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   balanceGroups, balanceLetters, balanceRows, balanceGram, readBalanceDraft,
@@ -45,13 +45,14 @@ export function BalancePrintSection({serialized}) {
   </section>;
 }
 
-export default function BuildBalanceTab({editor, confirmedLayout}) {
+export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false, onClear}) {
   const draftJson=editor.value("balance_draft_json"), layoutJson=editor.value("balance_layout_json");
   const draft=useMemo(()=>readBalanceDraft(draftJson),[draftJson]);
   const saved=useMemo(()=>readSavedBuildBalance(layoutJson),[layoutJson]);
   const [computed,setComputed]=useState(null);
   const [mode,setMode]=useState("baseline");
   const [error,setError]=useState("");
+  const printRef=useRef(null);
   const calculation=computed?.draftJson===draftJson?computed?.result:null;
   const plan=calculation?.[mode];
   const modify=next=>{editor.setField("balance_draft_json",JSON.stringify(next));setComputed(null);setError("");};
@@ -62,6 +63,19 @@ export default function BuildBalanceTab({editor, confirmedLayout}) {
       setMode(result.planned?.removal>0 && result.planned.recExcess<result.baseline.recExcess?"planned":"baseline");
       setComputed({draftJson,result});setError("");
     }catch(e){setComputed(null);setError(e.message);}
+  };
+  const printLayout=()=>{
+    if(!printRef.current)return;
+    const win=window.open("","_blank","width=1050,height=760");
+    if(!win){setError("Allow pop-ups for the portal, then try Print layout again.");return;}
+    win.opener=null;
+    const doc=win.document;
+    doc.title="Elite Engine Balance - Bench Layout";
+    const css=doc.createElement("style");
+    css.textContent="@page{size:letter landscape;margin:0.45in}body{font:13px Arial,sans-serif;color:#111}h1{font-size:20px}tr{break-inside:avoid}";
+    doc.head.append(css);
+    doc.body.append(doc.importNode(printRef.current,true));
+    win.focus();win.print();
   };
   const saveLayout=()=>{
     try{
@@ -91,14 +105,18 @@ export default function BuildBalanceTab({editor, confirmedLayout}) {
           })}</tbody></table></div>
       </section>)}
     </div>
-    <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button><p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p></div>
+    <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button>{unlinked
+      ? <><Button type="button" variant="outline" onClick={()=>{if(window.confirm("Clear this bench worksheet?")){onClear();setComputed(null);setError("");}}}>Clear weights</Button><p className="text-sm text-slate-600">Bench worksheet only. Nothing is written to a job or build.</p></>
+      : <p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p>}</div>
     {error&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
     {plan&&<section className="space-y-3 rounded-lg border bg-white p-4" aria-label="Calculated cylinder layout">
       <div className="flex flex-wrap gap-2 items-center justify-between"><div><h3 className="font-bold">{modeLabel[mode]}</h3><p className="text-sm text-slate-600">{calculation.count.toLocaleString()} allowed layouts compared. All weights in grams.</p></div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>setMode("baseline")}>As-is</Button>
           {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>setMode("planned")}>Piston trim plan</Button>}
-          <Button type="button" size="sm" disabled={editor.isSaving} onClick={saveLayout}><Save className="mr-2 h-4 w-4"/>Save layout</Button>
+          {unlinked
+            ? <Button type="button" size="sm" onClick={printLayout}><Printer className="mr-2 h-4 w-4"/>Print layout</Button>
+            : <Button type="button" size="sm" disabled={editor.isSaving} onClick={saveLayout}><Save className="mr-2 h-4 w-4"/>Save layout</Button>}
         </div>
       </div>
       <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
@@ -106,7 +124,16 @@ export default function BuildBalanceTab({editor, confirmedLayout}) {
       {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Piston trimming cannot fix a rotating-weight mismatch.</p>}
       <div className="overflow-x-auto"><div className="min-w-[660px]"><BalanceTable data={calculation.data} plan={plan}/></div></div>
     </section>}
-    {saved&&<section className="rounded-lg border bg-slate-50 p-4 overflow-x-auto">
+    {unlinked&&plan&&<div hidden><div ref={printRef}>
+      <h1>Elite Engine Development · Engine Balance</h1>
+      <p>{modeLabel[mode]} · Unlinked bench worksheet · All weights in grams</p>
+      <p>Reciprocating spread: {g(plan.recSpread)} g · Rotating spread: {g(plan.rotSpread)} g · Total piston trim: {g(plan.removal)} g</p>
+      {plan.recExcess>0&&<p>Reciprocating target not met. Do not exceed the approved trim caps.</p>}
+      {plan.rotExcess>0&&<p>Rotating target not met. Piston trimming cannot correct it.</p>}
+      <BalanceTable data={calculation.data} plan={plan} bench/>
+      <p>Reweigh adjusted parts and verify fit and clearances. This worksheet does not replace dynamic crankshaft balancing.</p>
+    </div></div>}
+    {!unlinked&&saved&&<section className="rounded-lg border bg-slate-50 p-4 overflow-x-auto">
       <p className="text-sm font-semibold">{layoutJson===confirmedLayout?"Saved to this build":"Selected layout · save pending"}</p>
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
       <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>

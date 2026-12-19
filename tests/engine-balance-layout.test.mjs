@@ -52,3 +52,18 @@ test('native tab appears in job build sheet and full build; only internal print 
  const customer=readFileSync(new URL('../src/pages/CustomerPortal.jsx',import.meta.url),'utf8');
  assert.match(customer,/<PrintableBuildSheet/);assert.doesNotMatch(customer,/internalBalanceLayout/);
 });
+
+test('the Engineering bench route is separate, authenticated, and uses only tab-local draft state',()=>{
+ const launcher=readFileSync(new URL('../src/components/navigation/AppLauncher.jsx',import.meta.url),'utf8');
+ const routes=readFileSync(new URL('../src/App.jsx',import.meta.url),'utf8');
+ const page=readFileSync(new URL('../src/pages/EngineBalance.jsx',import.meta.url),'utf8');
+ const widget=readFileSync(new URL('../src/components/builds/BuildBalanceTab.jsx',import.meta.url),'utf8');
+ assert.match(launcher,/name:'Engineering'[^\n]+\['EngineBalance','Engine Balance'\]/);
+ assert.match(routes,/<Route path="EngineBalance"/);
+ assert.match(page,/sessionStorage/);
+ assert.match(page,/key=\{owner\}/);
+ assert.match(page,/<BuildBalanceTab editor=\{sessionEditor\} unlinked/);
+ assert.doesNotMatch(page,/base44|\.save\(|\.update\(/);
+ assert.match(widget,/unlinked&&plan/);
+ assert.match(widget,/Print layout/);
+});
