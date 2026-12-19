@@ -9,27 +9,29 @@ import {
 
 const g=balanceGram;
 const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
-const pickTitle={pistons:"Pistons",hardware:"Rings and pin locks / buttons by cylinder",pins:"Wrist pins",rods:"Connecting rods",bearings:"Rod bearing shells by cylinder"};
+const pickTitle={pistons:"Pistons",hardware:"Ring packs",pins:"Wrist pins",locks:"Pin locks / buttons",rods:"Connecting rods",bearings:"Rod bearing shell pairs"};
 const inputStyle="w-full min-w-[5.25rem] rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-950 tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600";
 const trimStyle={padding:"8px 5px",borderBottom:"1px solid #cbd5e1",verticalAlign:"top"};
 const help={
   pistons:"Lock a used piston to its original bore. Its other parts follow only when pairing is on. Leave the trim cap blank to allow no removal.",
-  hardware:"Use the rings and both pin locks or buttons assigned to each bore. Enter 0 if not used. These entries are separate from the piston lock.",
-  pins:"Pin A follows piston A when pairing is on. With pairing off, pins are matched independently within their allowed cylinders.",
+  hardware:"Rings stay in their original bore unless you explicitly pair them with pistons. Enter 0 if not used.",
+  pins:"Pins can move unless you restrict a pin or pair pins with their pistons.",
+  locks:"Weigh both locks or buttons as one set. Enter 0 if not used. A blank cylinder field lets that set move.",
   rods:"Rod ends are weighed with the matched cap and bolts, without bearing shells. Whole rod weight is a cross-check.",
-  bearings:"Enter the combined weight of both shells. These stay assigned to their cylinder.",
+  bearings:"Weigh each matching shell pair together. Leave Allowed cylinders blank to let it move. Only use combinations that fit, and verify oil clearance on the final rod, shells, and journal.",
 };
 
 function BalanceTable({data,plan,bench=false}) {
   return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
     <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Rings, locks / shells","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
     <tbody>{balanceRows.map(k=>{
-      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[data.pairedPistonParts?plan.p[k]:k]||p;
+      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[(data.pairRings||data.pairedPistonParts)?plan.p[k]:k]||p;
+      const lock=data.locks?.[plan.l[k]], shell=data.locks?data.bearings[plan.b[k]]:null;
       return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
         <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
-        <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {g(hw.locks)}<br/>Shells {g(data.bearings[k])}</small></td>
+        <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {lock?balanceLetters[plan.l[k]]+" · ":""}{g(lock?.mass??hw.locks)}<br/>Shells {shell?balanceLetters[plan.b[k]]+" · ":""}{g(shell?.mass??data.bearings[k])}</small></td>
         <td style={trimStyle}>{plan.delta[k] ? <><b>{g(plan.delta[k])}</b><br/><small>Target piston {g(p.mass-plan.delta[k])}</small></> : "None"}</td>
         <td style={trimStyle}>{g(plan.final[k])}</td><td style={trimStyle}>{g(plan.rot[k])}</td></tr>;
     })}</tbody>
@@ -42,6 +44,8 @@ export function BalancePrintSection({serialized}) {
   return <section style={{marginTop:18,marginBottom:18,breakInside:"avoid",color:"#0f172a"}}>
     <h2 style={{fontSize:17,margin:"0 0 6px"}}>Engine balance · {modeLabel[saved.mode]}</h2>
     <p style={{fontSize:11,margin:"0 0 6px"}}>Selected layout, all weights in grams. Reciprocating spread: {g(saved.plan.recSpread)} g · Rotating spread: {g(saved.plan.rotSpread)} g.</p>
+    {saved.plan.recExcess>0&&<p>Reciprocating target not met.</p>}
+    {saved.plan.rotExcess>0&&<p>Rotating target not met.</p>}
     <BalanceTable data={saved.data} plan={saved.plan} bench/>
     <p style={{fontSize:10,margin:"6px 0 0"}}>Reweigh adjusted parts and verify fit and clearances. This is component matching, not a dynamic crankshaft balance.</p>
   </section>;
@@ -104,13 +108,15 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
     </div>
     <div className="grid gap-3">
       {Object.entries(balanceGroups).map(([group,fields])=>{
-        const pairedHardware=group==="hardware"&&draft.pairedPistonParts;
+        const pairedHardware=group==="hardware"&&draft.pairRings;
         const source=pairedHardware?"pairedHardware":group;
-        const rowsByCylinder=group==="bearings"||(group==="hardware"&&!pairedHardware);
+        const rowsByCylinder=group==="hardware"&&!pairedHardware;
         return <section key={group} className="min-w-0 rounded-lg border bg-white p-4">
-        <h3 className="font-bold">{pairedHardware?"Rings and pin locks / buttons by piston":pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{pairedHardware?"Enter the rings and both locks or buttons for each piston A–D. They travel with that piston. Bore-based entries are kept separately. Use 0 if not used.":help[group]}</p>
-        {group==="pistons"&&<label className="mb-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={draft.pairedPistonParts} onChange={e=>modify({...draft,pairedPistonParts:e.target.checked,locked:false})}/> Keep each piston with its pin, rings, and locks / buttons</label>}
-        {group==="pistons"&&!draft.pairedPistonParts&&draft.locked&&<p className="mb-2 text-sm text-slate-600">This older draft still has pin-only pairing. <button className="underline" type="button" onClick={()=>modify({...draft,locked:false})}>Release pin pairing</button></p>}
+        <h3 className="font-bold">{pairedHardware?"Ring packs by piston":pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{pairedHardware?"Enter the ring pack for each piston A–D. It travels with that piston. Bore-based entries are kept separately.":help[group]}</p>
+        {({pins:"locked",hardware:"pairRings",locks:"pairLocks"})[group]&&(() => {
+          const key={pins:"locked",hardware:"pairRings",locks:"pairLocks"}[group];
+          return <label className="mb-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={draft[key]} onChange={e=>modify({...draft,[key]:e.target.checked})}/>{{pins:"Pair each pin with its piston (A–D)",hardware:"Pair each ring pack with its piston instead of its bore (A–D)",locks:"Pair each lock / button set with its piston (A–D)"}[group]}</label>;
+        })()}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
         {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Check the correct piston or bore before re-entering them. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{rowsByCylinder?"Cylinder":pairedHardware?"Piston":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
@@ -131,7 +137,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       : <p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p>}</div>
     {error&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
     {plan&&<section className="space-y-3 rounded-lg border bg-white p-4" aria-label="Calculated cylinder layout">
-      <div className="flex flex-wrap gap-2 items-center justify-between"><div><h3 className="font-bold">{modeLabel[mode]}</h3><p className="text-sm text-slate-600">{calculation.count.toLocaleString()} allowed layouts compared. All weights in grams.</p></div>
+      <div className="flex flex-wrap gap-2 items-center justify-between"><div><h3 className="font-bold">{modeLabel[mode]}</h3><p className="text-sm text-slate-600">{calculation.count.toLocaleString()} allowed layouts accounted for. All weights in grams.</p></div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>setMode("baseline")}>As-is</Button>
           {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>setMode("planned")}>Piston trim plan</Button>}
@@ -160,6 +166,6 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
       <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
     </section>}
-    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells. Verify part fit and reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
+    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells. Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
   </section>;
 }

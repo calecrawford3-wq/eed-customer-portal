@@ -6,6 +6,7 @@ import {persistShopEdits,BUILD_AUTOSAVE_FIELDS} from '../src/lib/shopRecordAutos
 import {allowlistBuild} from '../base44/shared/portalAllowlists.ts';
 function fixture(){
  const d=readBalanceDraft(null);
+ d.v=3;d.pairedPistonParts=false;
  d.recTarget='.100';d.rotTarget='.200';d.locked=false;
  d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(194+i*.3),limit:'.5'}));
  d.hardware.forEach(h=>Object.assign(h,{rings:'9.93',locks:'1.10'}));
@@ -140,4 +141,54 @@ test('an older saved pin-only layout keeps rings and buttons assigned by bore',(
  assert.equal(r.plan.i[2],0);
  assert.equal(r.data.hardware[2].rings,8000);
  assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(previous)),true);
+});
+
+function currentFixture(){
+ const old=fixture();
+ return readBalanceDraft(JSON.stringify(old));
+}
+test('unrestricted locks and shell pairs can both move while rings stay in their bores',()=>{
+ const d=currentFixture();
+ d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(194+i),allowed:String(i+1),limit:''}));
+ d.pins.forEach((p,i)=>Object.assign(p,{mass:'53',allowed:String(i+1)}));
+ d.rods.forEach((r,i)=>Object.assign(r,{big:String(177+i),allowed:String(i+1)}));
+ d.bearings.forEach((b,i)=>b.mass=String(9+i));
+ d.locks.forEach((l,i)=>l.mass=String(1+i));
+ d.hardware.forEach((h,i)=>h.rings=String(9+i));
+ assert.equal(balanceWeightsReady(d),true);
+ const r=calculateBuildBalance(d);
+ assert.deepEqual(r.baseline.b,[3,2,1,0]);
+ assert.deepEqual(r.baseline.l,[3,2,1,0]);
+ assert.equal(r.baseline.recSpread,3000);
+ assert.equal(r.baseline.rotSpread,0);
+ assert.deepEqual(r.data.hardware.map(h=>h.rings),[9000,10000,11000,12000]);
+ assert.equal(r.count,576);
+ const raw=encodeBuildBalance(d,'baseline');
+ assert.equal(validBalanceRecord('balance_layout_json',raw),true);
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(d)),true);
+ assert.deepEqual(readSavedBuildBalance(raw).plan.l,[3,2,1,0]);
+ d.locks[0].allowed='1';d.bearings[0].allowed='1';
+ const constrained=calculateBuildBalance(d);
+ assert.equal(constrained.baseline.l[0],0);
+ assert.equal(constrained.baseline.b[0],0);
+ assert.ok(constrained.baseline.rotSpread>0);
+});
+test('selective piston pairing does not move rings or pin unless independently selected',()=>{
+ const d=currentFixture();d.pistons[0].allowed='3';d.pins[0].allowed='1';
+ d.pairLocks=true;
+ const result=calculateBuildBalance(d);
+ assert.equal(result.baseline.l[2],0);
+ assert.equal(result.baseline.i[0],0);
+ assert.equal(result.data.pairRings,false);
+ d.locks[0].allowed='1';
+ assert.throws(()=>calculateBuildBalance(d),/No valid/);
+});
+test('changing old draft rules does not silently alter a v3 saved layout',()=>{
+ const d=fixture();
+ assert.equal(readSavedBuildBalance(encodeBuildBalance(d,'baseline')).data.locks,undefined);
+ const upgraded=readBalanceDraft(JSON.stringify(d));
+ assert.equal(upgraded.v,4);
+ assert.equal(upgraded.bearings[0].mass,'9.50');
+ assert.equal(upgraded.locks[0].mass,'1.10');
+ assert.equal(upgraded.locks[0].allowed,'');
 });
