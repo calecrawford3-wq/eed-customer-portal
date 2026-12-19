@@ -13,7 +13,9 @@ export function assistanceInvoiceFields(offer:any,t:any){
     ...(p.stripe_payment_intent?{stripe_payment_intent:p.stripe_payment_intent}:{}),
   }));
   return {
-    line_items:t.line_items,labor_items:t.labor_items,machining_items:t.machining_items,
+    line_items:t.line_items,
+    labor_items:(t.labor_items||[]).map((l:any)=>({...l,name:l.name||l.item_name||'Labor'})),
+    machining_items:(t.machining_items||[]).map((l:any)=>({...l,name:l.name||l.item_name||'Machining'})),
     subtotal:t.subtotal,pricing_allowance_rate:t.pricing_allowance_rate,pricing_allowance_amount:t.pricing_allowance_amount,
     tax_rate:t.tax_rate,tax_amount:t.tax_amount,shipping_cost:t.shipping_cost,
     discount_type:'amount',discount_value:t.assistance_amount,discount_amount:t.assistance_amount,
