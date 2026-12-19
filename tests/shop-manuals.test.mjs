@@ -79,3 +79,22 @@ test('maps shop terms like lash and oil fill to the relevant manual sections',()
   assert.equal(searchManuals(source,'What is valve lash on a 2018 R6?').hits[0].page,1);
   assert.equal(searchManuals(source,'How much oil do I need for a 2018 R6?').hits[0].page,2);
 });
+
+import {nextAutomaticManual, needsManualOcr, preserveManualOcr} from '../src/lib/shop-manual-auto.js';
+
+test('whole-manual queue skips text and completed scans and selects older indexes and unscanned pages',()=>{
+  const text=s=>Boolean(s?.trim());
+  const done={id:'done',indexVersion:2,pages:[{text:'Factory text'},{ocrText:'Recognized by OCR'},{ocrAttempted:true}]};
+  const pending={id:'scan',indexVersion:2,pages:[{text:''}]};
+  const old={...done,id:'old',indexVersion:1};
+  assert.equal(nextAutomaticManual([done,pending,old],new Set(),2,text),pending);
+  assert.equal(nextAutomaticManual([done,pending,old],new Set(['scan']),2,text),old);
+  assert.equal(nextAutomaticManual([done,{...pending,autoOcrPaused:true}],new Set(),2,text),undefined);
+  assert.equal(needsManualOcr({text:' '},text),true);
+  assert.equal(needsManualOcr({ocrText:'recognized'},text),false);
+});
+test('rebuilding a saved manual retains prior OCR text by page without replacing embedded text',()=>{
+  assert.deepEqual(preserveManualOcr([{number:1,text:'embedded'},{number:2,text:''}],
+    [{number:1,ocrText:'prior',ocrConfidence:84},{number:2,ocrAttempted:true}]),
+  [{number:1,text:'embedded',ocrText:'prior',ocrConfidence:84,ocrAttempted:true},{number:2,text:''}]);
+});

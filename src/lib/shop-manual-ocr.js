@@ -1,8 +1,10 @@
 import { createWorker } from 'tesseract.js';
 import { manualAssets, startManualPdf, renderManualCanvas, hasSearchableText, canvasHasMarks } from './shop-manual-pdf';
 
-export async function scanManual(manual, onProgress, signal, onlyPage=0) {
-  const picks = manual.pages.filter(p=>onlyPage ? p.number === onlyPage : !p.ocrAttempted && !hasSearchableText(p.text));
+import { needsManualOcr } from './shop-manual-auto';
+
+export async function scanManual(manual, onProgress, signal, onlyPage=0, checkpoint) {
+  const picks = manual.pages.filter(p=>onlyPage ? p.number === onlyPage : needsManualOcr(p,hasSearchableText));
   if(!picks.length) return manual.pages;
   const pages = manual.pages.slice();
   const segments = new Map(manual.pages.map((p,i)=>[p.number,i]));
@@ -37,6 +39,7 @@ export async function scanManual(manual, onProgress, signal, onlyPage=0) {
         pages[segments.get(prior.number)]=p;
       } catch { failed++; }
       finally { if(image) image.width=image.height=1; page?.cleanup(); }
+      if(checkpoint && (i+1)%12===0 && !signal.aborted) await checkpoint(pages.slice());
     }
     if(failed===picks.length && !recognized) throw Error('Could not read these scanned pages');
     return pages;

@@ -5,6 +5,8 @@ import { ENGINES, MANUAL_SECTIONS, searchManuals, suggestManualMetadata, resolve
 import { loadManuals, removeManual, saveManual } from '@/lib/shop-manual-store';
 import { indexManual, startManualPdf, renderManualCanvas, canvasHasMarks, hasSearchableText, MANUAL_INDEX_VERSION } from '@/lib/shop-manual-pdf';
 
+import { nextAutomaticManual, preserveManualOcr, needsManualOcr } from '@/lib/shop-manual-auto';
+
 const button = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 py-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:opacity-40';
 const quiet = button + ' border border-slate-600 bg-slate-800 hover:bg-slate-700';
 const input = 'min-h-12 w-full rounded-xl border border-slate-500 bg-slate-900 px-3 py-2 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-300';
@@ -51,7 +53,7 @@ function ManualPage({ manual, number }) {
     return ()=>{active=false;job?.cancel();if(sourceUrl)URL.revokeObjectURL(sourceUrl);};
   },[manual.file,number]);
   const nativeUrl=url?.file===manual.file ? url.link+'#page='+number : '';
-  const bodyText=page?.text?.trim();
+  const bodyText=hasSearchableText(page?.text)?page.text.trim():page?.ocrText?.trim()||page?.text?.trim();
   return <div className="min-w-0 rounded-xl border border-slate-700 bg-slate-900 p-3">
     <div className="flex flex-wrap items-center justify-between gap-2 pb-3"><strong>Original manual · PDF page {number} of {manual.pages.length}</strong>{nativeUrl && <div className="flex flex-wrap gap-2"><button type="button" className={quiet} aria-pressed={native} onClick={()=>setNative(!native)}>{native?'Use page preview':'Use browser PDF viewer'}</button><a className={quiet} href={nativeUrl} target="_blank" rel="noreferrer"><ExternalLink size={18}/>Open PDF</a></div>}</div>
     {native && nativeUrl ? <iframe key={nativeUrl} title={'Original PDF page '+number} src={nativeUrl} className="h-[70vh] min-h-80 w-full rounded border border-slate-700 bg-white"/> : <>
@@ -59,7 +61,7 @@ function ManualPage({ manual, number }) {
       {pageResult?.blank && <p role="status" className="p-4 text-amber-200">The app preview is blank for this page. Try <b>Use browser PDF viewer</b> or <b>Open PDF</b> above. Some pages in manuals are intentionally blank.</p>}
       {pageResult?.sourceUrl && <img src={pageResult.sourceUrl} alt={'Original PDF page '+number} className="mx-auto block h-auto max-w-full rounded bg-white"/>}
     </>}
-    {bodyText && <details className="mt-3 rounded border border-slate-700 p-3"><summary className="cursor-pointer font-bold">Text extracted from this page</summary><p className="mt-2 whitespace-pre-wrap break-words">{bodyText}</p></details>}
+    {bodyText && <details className="mt-3 rounded border border-slate-700 p-3"><summary className="cursor-pointer font-bold">{page?.ocrText&&!hasSearchableText(page?.text)?'Text recognized from this page image':'Text extracted from this page'}</summary><p className="mt-2 whitespace-pre-wrap break-words">{bodyText}</p></details>}
   </div>;
 }
 
@@ -83,7 +85,10 @@ export default function ShopManuals() {
   const [removeId, setRemoveId] = useState('');
   const speech = useRef(null);
   const scanController = useRef(null);
-  useEffect(()=>()=>scanController.current?.abort(),[]);
+  const triedAutomatic = useRef(new Set());
+  const currentOwner = useRef(owner);
+  currentOwner.current=owner;
+  useEffect(()=>{ triedAutomatic.current.clear(); return ()=>scanController.current?.abort(); },[owner]);
   const root = useRef(null);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const active = manuals.find(m => m.id === view?.id);
@@ -124,44 +129,60 @@ export default function ShopManuals() {
       await saveManual(manual);
       setShelf(prev => ({owner, manuals:[...prev.manuals,manual]})); setShowImport(false); setFile(null);
       setView({ id: manual.id, page: 1, manualOnly:true });
-      setNotice(index.pages.some(p=>p.text.trim()) ? 'Manual indexed and saved in this browser.' : 'Manual saved. This scan has no searchable text; use its contents or page controls.');
+      setNotice(index.pages.some(p=>needsManualOcr(p,hasSearchableText)) ? 'Manual saved. Text recognition will scan pages that need it automatically.' : 'Manual indexed and saved in this browser.');
     } catch(error) {
       setNotice(error?.name === 'QuotaExceededError' ? 'This browser is out of manual storage. Free some local space and retry.'
         : 'Could not add this PDF. Check that it opens without a password and is under 1,500 pages.');
     } finally { setProgress(''); }
   }
-  async function repairIndex(manual) {
-    if (progress || !manual) return;
-    setNotice(''); setProgress('Reopening saved PDF…');
-    try {
-      const newIndex=await indexManual(manual.file,(page,total)=>setProgress('Rebuilding index · page '+page+' of '+total+'…'));
-      const updated={...manual,...newIndex,pages:newIndex.pages.map(p=>{
-        const old=manual.pages.find(x=>x.number===p.number);
-        return old?.ocrText ? {...p,ocrText:old.ocrText,ocrConfidence:old.ocrConfidence,ocrAttempted:true} : p;
-      })};
-      await saveManual(updated);
-      setShelf(prev=>({...prev,manuals:prev.manuals.map(m=>m.id===manual.id?updated:m)}));
-      const count=updated.pages.filter(p=>hasSearchableText(p.text)||p.ocrText).length;
-      setNotice(count ? 'Index rebuilt: '+count+' of '+updated.pages.length+' pages have searchable text.' : 'The rebuilt index found no embedded text. Use Scan for text to read the page images.');
-    } catch { setNotice('Could not rebuild the index. Your original PDF and old index are unchanged.'); }
-    finally { setProgress(''); }
-  }
-  async function runScan(manual,onlyPage=0) {
-    if(progress||!manual)return;
+  async function runScan(manual,onlyPage=0,{ rebuild=false }={}) {
+    if(progress||scanController.current||!manual)return;
     const stop = new AbortController();
+    const belongs=()=>currentOwner.current===manual.owner;
     scanController.current = stop;
-    setNotice(''); setProgress('Starting local text recognition…');
-    try {
-      const {scanManual}=await import('@/lib/shop-manual-ocr');
-      const pages=await scanManual(manual,setProgress,stop.signal,onlyPage);
-      const updated={...manual,pages};
+    triedAutomatic.current.add(manual.id);
+    setNotice(''); setProgress(rebuild?'Reopening saved PDF…':'Starting local text recognition…');
+    let latest=manual;
+    const report=value=>{if(!stop.signal.aborted && belongs())setProgress(value);};
+    async function persist(updated) {
+      if(!belongs())return;
       await saveManual(updated);
-      setShelf(prev=>({...prev,manuals:prev.manuals.map(m=>m.id===manual.id?updated:m)}));
-      const n=pages.filter(p=>p.ocrText).length;
-      setNotice((stop.signal.aborted?'Scan stopped. ':'Scan finished. ')+(n ? n+' pages have text read from images. Search again and verify numbers against the page.' : 'No additional searchable text was found. Try the browser PDF viewer.'));
-    }catch{setNotice('Could not scan these pages here. Your existing PDF and index were kept.');}
-    finally{if(scanController.current===stop){scanController.current=null;setProgress('');}}
+      latest=updated;
+      if(belongs()) setShelf(prev=>prev.owner!==manual.owner?prev:({...prev,manuals:prev.manuals.map(m=>m.id===manual.id?updated:m)}));
+    }
+    try {
+      if(rebuild) {
+        const index=await indexManual(manual.file,(p,total)=>report('Checking saved PDF · page '+p+' of '+total+'…'));
+        if(!belongs())return;
+        if(!stop.signal.aborted) await persist({...manual,...index,autoOcrPaused:false,pages:preserveManualOcr(index.pages,manual.pages)});
+      }
+      if(!stop.signal.aborted && (onlyPage || latest.pages.some(p=>needsManualOcr(p,hasSearchableText)))) {
+        const {scanManual}=await import('@/lib/shop-manual-ocr');
+        const source=latest;
+        const pages=await scanManual(source,report,stop.signal,onlyPage,
+          batch=>stop.signal.aborted?undefined:persist({...source,pages:batch,autoOcrPaused:false}));
+        if(!belongs())return;
+        latest={...source,pages};
+      }
+      await persist({...latest,autoOcrPaused:stop.signal.aborted || (Boolean(onlyPage) && Boolean(manual.autoOcrPaused))});
+      if(!belongs())return;
+      const n=latest.pages.filter(p=>hasSearchableText(p.text)||hasSearchableText(p.ocrText)).length;
+      const pending=latest.pages.some(p=>needsManualOcr(p,hasSearchableText));
+      setNotice((stop.signal.aborted?'Scan paused. ':pending?'Some pages could not be processed. ':'Index ready. ')+
+       n+' of '+latest.pages.length+' pages have searchable text.'+
+       (stop.signal.aborted||pending?' Use Scan pages missing text to continue.':' Verify any specifications against the original page.'));
+    }catch{
+      if(belongs())setNotice('Text recognition could not finish. Your saved PDF and existing index are safe. Choose Scan pages missing text to try again.');
+    }finally{
+      if(scanController.current===stop){scanController.current=null;setProgress('');}
+    }
   }
+  useEffect(()=>{
+    if(!owner || shelf.owner!==owner || progress || showImport || removeId || scanController.current)return;
+    const manual=nextAutomaticManual(shelf.manuals,triedAutomatic.current,MANUAL_INDEX_VERSION,hasSearchableText);
+    if(!manual)return;
+    void runScan(manual,0,{rebuild:manual.indexVersion!==MANUAL_INDEX_VERSION});
+  },[shelf,owner,progress,showImport,removeId]);
   async function deleteManual() {
     try {
       await removeManual(owner, removeId);
@@ -204,11 +225,11 @@ export default function ShopManuals() {
       <label className="w-32 text-sm">Model year<input className={input+' mt-1'} value={year} onChange={e=>{setYear(e.target.value.replace(/\D/g,'').slice(0,4));setView(null);}} placeholder="All years" inputMode="numeric"/></label>
       <span className="pb-2 text-sm text-slate-300">Mic listens only when pressed. Your browser may use its speech service.</span>
     </div>
-    {progress && !showImport && <div className="mt-3 flex items-center gap-3 text-sky-200" role="status">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Stop scan</button>}</div>}
+    {progress && !showImport && <div className="mt-3 flex items-center gap-3 text-sky-200" role="status">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Pause scan</button>}</div>}
     {notice && <p role="status" className="mt-3 rounded-lg border border-sky-700 bg-sky-950 px-4 py-3">{notice}</p>}
     {showImport && <form onSubmit={add} className="mt-5 rounded-xl border border-slate-600 bg-slate-900 p-4">
       <h2 className="text-xl font-bold">Add a service manual</h2>
-      <p className="my-2 text-slate-300">Choose a PDF and confirm its coverage from the cover or publisher. The file and index stay in this browser, under this portal login.</p>
+      <p className="my-2 text-slate-300">Choose a PDF and confirm its coverage from the cover or publisher. The portal checks the whole PDF and automatically reads pages without searchable text. Keep this tab open while it works. The PDF and index stay in this browser, under this portal login.</p>
       <fieldset disabled={Boolean(progress)} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto] md:items-end">
         <label className="text-sm">PDF file<input className={input+' mt-1'} type="file" accept="application/pdf,.pdf" required onChange={e=>{const next=e.target.files?.[0];setFile(next);setDraft({ ...suggestManualMetadata(next?.name), throughCurrent:false });}}/></label>
         <label className="text-sm">Engine<select required className={input+' mt-1'} value={draft.engine} onChange={e=>setDraft({...draft,engine:e.target.value})}><option value="">Select engine</option>{Object.entries(ENGINES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -221,7 +242,7 @@ export default function ShopManuals() {
         </label>
         <p className="text-sm text-slate-300 md:col-span-full">Only select this if the manual covers {currentYear}. Future years are not added automatically. Leave Last year blank for a single-year manual.</p>
       </fieldset>
-      {progress && <div role="status" className="mt-3 flex items-center gap-3 text-sky-200">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Stop scan</button>}</div>}
+      {progress && <div role="status" className="mt-3 flex items-center gap-3 text-sky-200">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Pause scan</button>}</div>}
     </form>}
     {result?.topicLabel && result.hits.length > 0 && !view?.manualOnly && <p className="mt-4 text-sky-200">Looking up <strong>{result.topicLabel}</strong>{result.engine && result.year ? ' · ' + result.year + ' ' + ENGINES[result.engine] : ''}</p>}
     {result?.error && !view?.manualOnly && <p className="mt-4 rounded-xl border border-amber-600 bg-amber-950 p-3 text-amber-100" role="status">{result.error}</p>}
@@ -232,7 +253,7 @@ export default function ShopManuals() {
           {!shownManuals.length && <p className="mt-2 text-slate-300">{manuals.length?'No manuals match these filters.':'Add an OEM PDF to start searching.'}</p>}
           <ul className="mt-2 space-y-2">{Object.entries(ENGINES).filter(([key])=>shownManuals.some(m=>m.engine===key)).map(([key,label])=><li key={key}>
             <h3 className="mb-1 text-sm font-bold text-sky-200">{label}</h3>
-            {shownManuals.filter(m=>m.engine===key).map(m=><div key={m.id} className="mb-1"><button className="block w-full break-words rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:m.id,page:1,manualOnly:true})}>{m.title} <span className="block text-sm text-slate-300">{yearLabel(m)} · {m.pages.length} pages{m.indexVersion !== MANUAL_INDEX_VERSION ? ' · index update available' : ''}</span></button>{showImport && <button className="mt-1 text-sm text-slate-300 underline" onClick={()=>setRemoveId(m.id)}>Remove from this browser</button>}</div>)}
+            {shownManuals.filter(m=>m.engine===key).map(m=><div key={m.id} className="mb-1"><button className="block w-full break-words rounded-lg bg-slate-800 px-3 py-2 text-left hover:bg-slate-700" onClick={()=>setView({id:m.id,page:1,manualOnly:true})}>{m.title} <span className="block text-sm text-slate-300">{yearLabel(m)} · {m.pages.length} pages{m.indexVersion !== MANUAL_INDEX_VERSION ? ' · index update available' : ''}</span></button>{showImport && <button disabled={Boolean(progress)} className="mt-1 text-sm text-slate-300 underline" onClick={()=>setRemoveId(m.id)}>Remove from this browser</button>}</div>)}
           </li>)}</ul>
           {removeId && <div className="mt-2 rounded-lg border border-amber-700 p-3"><p>Remove this PDF and index from this browser?</p><div className="mt-2 flex gap-2"><button className={quiet} onClick={deleteManual}>Remove</button><button className={quiet} onClick={()=>setRemoveId('')}>Cancel</button></div></div>}
         </section>
@@ -250,7 +271,7 @@ export default function ShopManuals() {
           <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-2xl font-black">{ENGINES[visible.engine]} · {yearLabel(visible)}</h2><p className="break-words text-slate-300">{visible.title}</p></div>
             <div className="flex items-center gap-2"><button className={quiet} onClick={()=>jumpTo(page-1)} disabled={page<=1} aria-label="Previous page"><ChevronLeft size={20}/></button><form className="flex" onSubmit={e=>{e.preventDefault();jumpTo(Number(jump));}}><input className={input+' w-20 text-center'} aria-label="PDF page number" inputMode="numeric" value={jump} onChange={e=>setJump(e.target.value)}/></form><button className={quiet} onClick={()=>jumpTo(page+1)} disabled={page>=visible.pages.length} aria-label="Next page"><ChevronRight size={20}/></button></div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm"><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>repairIndex(visible)}>Rebuild search index</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible,page)}>Scan this page for text</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible)}>Scan pages missing text</button></div>
+          <div className="flex flex-wrap items-center gap-2 text-sm"><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible,0,{rebuild:true})}>Rebuild search index</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible,page)}>Scan this page for text</button><button type="button" className={quiet} disabled={Boolean(progress)} onClick={()=>runScan(visible)}>Scan pages missing text</button></div>
           {hit && page === hit.page && <div className="rounded-xl border border-sky-700 bg-sky-950 p-4"><h3 className="text-lg font-bold text-sky-100">Matching passage · PDF page {hit.page}</h3><p className="mt-2 whitespace-pre-line break-words text-lg leading-relaxed">{hit.excerpt}</p>{hit.continuation && <button type="button" className="mt-3 font-bold text-sky-200 underline" onClick={()=>jumpTo(page-1)}>Open the previous page for the start of the procedure</button>}{hit.fromOcr && <p className="mt-3 font-bold text-amber-200">Text read from an image. Verify every number and unit in the original PDF.</p>}{result.torque && <p className="mt-3 text-sm text-sky-200">Check the original page for the exact fastener, stages, order and angle. The excerpt is a guide to the page, not a standalone instruction.</p>}</div>}
           <ManualPage manual={visible} number={page}/>
         </> : <div className="rounded-xl border border-slate-700 bg-slate-900 p-6 text-slate-300">Choose a manual to browse or type a question. The matching page and passage will appear here.</div>}
