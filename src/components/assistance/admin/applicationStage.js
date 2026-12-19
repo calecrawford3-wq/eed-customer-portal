@@ -32,6 +32,31 @@ export function applicationStage({ application, offer, loan, verification, caseD
     active,
   };
 
+  // The identity and lending stages apply only once an in-house plan exists.
+  // Do not mark a cash promise or an accepted offer as a collected payment.
+  if (!loan && ["approved", "funded"].includes(appStatus) && (sent || accepted)
+    && !["void", "draft"].includes(offer?.status)) {
+    const remaining = offer?.balance_due == null ? null : Number(offer.balance_due);
+    const balanceKnown = remaining != null && Number.isFinite(remaining);
+    const paid = offer?.status === "paid" && balanceKnown && remaining === 0;
+    const linkedJob = !!(offer?.job_id || application?.job_id);
+    const current = paid ? "shop" : "payment";
+    const action = paid
+      ? { level: "info", label: "Paid in full", detail: linkedJob ? "Continue on the existing shop job." : "Open the shop job when the build starts." }
+      : {
+        level: "waiting",
+        label: depositVerified && linkedJob ? "Continue shop job · balance due" : "Waiting on payment",
+        detail: `${balanceKnown && remaining > 0 ? formatMoney(remaining) + " still due. " : ""}For cash or check, use Record offline payment once received.`,
+      };
+    const stages = [
+      { key: "application", label: "Application", done: true },
+      { key: "offer", label: "Offer", done: true },
+      { key: "payment", label: "Payment", done: paid },
+      { key: "shop", label: "Shop job", done: linkedJob },
+    ].map(stage => ({ ...stage, current: stage.key === current }));
+    return { stages, current, action };
+  }
+
   let current = "application";
   if (!done.application) current = "application";
   else if (!done.offer) current = "offer";
