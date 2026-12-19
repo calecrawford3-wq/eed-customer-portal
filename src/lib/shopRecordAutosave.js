@@ -1,6 +1,7 @@
+import { validBalanceRecord } from "./engineBalanceLayout.js";
 const objectFields = new Set(["cam_info", "valve_lash_intake", "valve_lash_exhaust", "internal_measurements"]);
 export const BUILD_AUTOSAVE_FIELDS = new Set([
-  ...objectFields, "assembly_notes", "application", "transmission_type", "max_rpm",
+  ...objectFields, "balance_draft_json", "balance_layout_json", "assembly_notes", "application", "transmission_type", "max_rpm",
   "refresh_interval", "oil_recommendation", "oil_change_interval", "spark_plug_recommendation",
 ]);
 export const BUILD_SAVE_FIELDS = new Set([
@@ -34,6 +35,9 @@ export function mergeShopEdits(latest, edits, allowed) {
     if (!key && field !== "max_rpm" && typeof edit.value !== "string") throw new Error("Enter a valid value.");
     if (field === "max_rpm" && edit.value !== "" && (!Number.isInteger(edit.value) || edit.value < 0)) {
       throw new Error("Enter a nonnegative whole RPM value.");
+    }
+    if (["balance_draft_json","balance_layout_json"].includes(field) && !validBalanceRecord(field,edit.value)) {
+      throw new Error("The balance layout could not be validated.");
     }
     if ((field === "platform_id" || field === "engine_serial_number") && !edit.value.trim()) {
       throw new Error("This build needs a platform and engine serial number.");

@@ -2,6 +2,16 @@
   "name": "EngineBuild",
   "type": "object",
   "properties": {
+    "balance_draft_json": {
+      "type": "string",
+      "maxLength": 8192,
+      "description": "Internal four-cylinder component-matching draft; never exposed in the customer portal."
+    },
+    "balance_layout_json": {
+      "type": "string",
+      "maxLength": 8192,
+      "description": "Versioned internal selected cylinder layout with its original measured weights and constraints."
+    },
     "engine_serial_number": {
       "type": "string",
       "description": "Engine serial number (primary identifier)"
