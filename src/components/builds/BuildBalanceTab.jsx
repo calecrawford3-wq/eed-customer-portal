@@ -108,7 +108,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
         const source=pairedHardware?"pairedHardware":group;
         const rowsByCylinder=group==="bearings"||(group==="hardware"&&!pairedHardware);
         return <section key={group} className="min-w-0 rounded-lg border bg-white p-4">
-        <h3 className="font-bold">{pairedHardware?"Rings and pin locks / buttons by piston":pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{pairedHardware?"Enter the rings and both locks or buttons for each piston A–D. They travel with that piston. Use 0 if not used.":help[group]}</p>
+        <h3 className="font-bold">{pairedHardware?"Rings and pin locks / buttons by piston":pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{pairedHardware?"Enter the rings and both locks or buttons for each piston A–D. They travel with that piston. Bore-based entries are kept separately. Use 0 if not used.":help[group]}</p>
         {group==="pistons"&&<label className="mb-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={draft.pairedPistonParts} onChange={e=>modify({...draft,pairedPistonParts:e.target.checked,locked:false})}/> Keep each piston with its pin, rings, and locks / buttons</label>}
         {group==="pistons"&&!draft.pairedPistonParts&&draft.locked&&<p className="mb-2 text-sm text-slate-600">This older draft still has pin-only pairing. <button className="underline" type="button" onClick={()=>modify({...draft,locked:false})}>Release pin pairing</button></p>}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}

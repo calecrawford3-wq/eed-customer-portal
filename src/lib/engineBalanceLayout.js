@@ -149,7 +149,7 @@ export function validBalanceRecord(field,value) {
   if(typeof value!=='string'||value.length>8192)return false;
   if(value==='')return field==='balance_draft_json';
   if(field==='balance_layout_json')return !!readSavedBuildBalance(value);
-  try {const raw=JSON.parse(value);return JSON.stringify([2,3].includes(raw?.v)?buildDraft(raw):buildLegacyDraft(raw))===value;}catch{return false;}
+  try {const raw=JSON.parse(value);return JSON.stringify([2,3].includes(raw?.v)?buildDraft(raw,raw.v):buildLegacyDraft(raw))===value;}catch{return false;}
 }
 export const balanceGram=x=>(x/1000).toFixed(3).replace(/(\.\d\d)0$/,'$1');
 
