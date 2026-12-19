@@ -1,33 +1,35 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Printer, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   balanceGroups, balanceLetters, balanceRows, balanceGram, readBalanceDraft,
   calculateBuildBalance, encodeBuildBalance, readSavedBuildBalance,
+  DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand,
 } from "@/lib/engineBalanceLayout";
 
 const g=balanceGram;
 const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
-const pickTitle={pistons:"Pistons",pins:"Wrist pins",rods:"Connecting rods",bearings:"Rod bearing shells by cylinder"};
+const pickTitle={pistons:"Pistons",hardware:"Rings and pin locks / buttons by cylinder",pins:"Wrist pins",rods:"Connecting rods",bearings:"Rod bearing shells by cylinder"};
 const inputStyle="w-full min-w-[5.25rem] rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-950 tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600";
 const trimStyle={padding:"8px 5px",borderBottom:"1px solid #cbd5e1",verticalAlign:"top"};
 const help={
-  pistons:"Ring packs and pin locks stay with the piston. Enter 0 for unused locks. Trim cap is the maximum approved removal for that piston, left blank for zero.",
-  pins:"Keep pins paired unless you verified they can be swapped.",
+  pistons:"Lock a used bare piston to its original bore. The lock doesn’t assign its ring pack, locks, buttons, or pin. Leave the trim cap blank to allow no removal.",
+  hardware:"Use the rings and both pin locks or buttons assigned to each bore. Enter 0 if not used. These entries are separate from the piston lock.",
+  pins:"Pins are matched separately. Keep a pin with its piston only if they’re a verified matched pair. Leave cylinder restrictions in place for pins that cannot move.",
   rods:"Rod ends are weighed with the matched cap and bolts, without bearing shells. Whole rod weight is a cross-check.",
   bearings:"Enter the combined weight of both shells. These stay assigned to their cylinder.",
 };
 
 function BalanceTable({data,plan,bench=false}) {
   return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
-    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston, rings & locks","Pin","Rod","Shell pair","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
+    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Bore hardware / shells","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
     <tbody>{balanceRows.map(k=>{
-      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]];
+      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[k]||p;
       return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
-        <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}<br/><small>Rings {g(p.rings)} · Locks {g(p.locks)}</small></td>
+        <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
-        <td style={trimStyle}>{g(data.bearings[k])}</td>
+        <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {g(hw.locks)}<br/>Shells {g(data.bearings[k])}</small></td>
         <td style={trimStyle}>{plan.delta[k] ? <><b>{g(plan.delta[k])}</b><br/><small>Target piston {g(p.mass-plan.delta[k])}</small></> : "None"}</td>
         <td style={trimStyle}>{g(plan.final[k])}</td><td style={trimStyle}>{g(plan.rot[k])}</td></tr>;
     })}</tbody>
@@ -53,6 +55,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
   const [mode,setMode]=useState("baseline");
   const [error,setError]=useState("");
   const printRef=useRef(null);
+  const ready=balanceWeightsReady(draft);
   const calculation=computed?.draftJson===draftJson?computed?.result:null;
   const plan=calculation?.[mode];
   const modify=next=>{editor.setField("balance_draft_json",JSON.stringify(next));setComputed(null);setError("");};
@@ -64,6 +67,13 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       setComputed({draftJson,result});setError("");
     }catch(e){setComputed(null);setError(e.message);}
   };
+  useEffect(()=>{
+    if(!ready)return;
+    const timer=setTimeout(calculate,250);
+    return ()=>clearTimeout(timer);
+  },[ready,draftJson]);
+  const boreLock=(i,value)=>update("pistons",i,"allowed",value);
+  const pistonSetLock=()=>modify({...draft,pistons:draft.pistons.map((p,i)=>({...p,allowed:String(i+1)}))});
   const printLayout=()=>{
     if(!printRef.current)return;
     const win=window.open("","_blank","width=1050,height=760");
@@ -88,24 +98,30 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       <h2 className="font-bold text-lg">Engine balance</h2>
       <p className="mt-1 text-sm text-slate-600">Inline four. Label parts A–D and enter their measured weights in grams. The calculator compares allowed pairings and gives you a cylinder 1–4 map.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        {[["recTarget","Reciprocating spread target (g)"],["rotTarget","Rotating spread target (g)"]].map(([key,label])=><label key={key} className="text-sm font-semibold">{label}<input className={inputStyle+" mt-1"} inputMode="decimal" maxLength={20} placeholder="Optional" value={draft[key]} onChange={e=>modify({...draft,[key]:e.target.value})}/></label>)}
+        {[["recTarget","Reciprocating spread target (g)"],["rotTarget","Rotating spread target (g)"]].map(([key,label])=><label key={key} className="text-sm font-semibold">{label}<input className={inputStyle+" mt-1"} inputMode="decimal" maxLength={20} placeholder={DEFAULT_BALANCE_TARGET_G} value={draft[key]} onChange={e=>modify({...draft,[key]:e.target.value})}/></label>)}
       </div>
-      <p className="mt-2 text-xs text-slate-600">No tolerance is assumed. In Allowed cylinders, blank means any; enter 2 to lock a part to cylinder 2, or 1,3 to allow only those two.</p>
+      <p className="mt-2 text-xs text-slate-600">Default: 0.50 g maximum spread in each group. That’s a shop target, not a Suzuki specification or an RPM guarantee. Only enter tighter targets your scale and fixture can repeat.</p>
     </div>
     <div className="grid gap-3">
       {Object.entries(balanceGroups).map(([group,fields])=><section key={group} className="min-w-0 rounded-lg border bg-white p-4">
         <h3 className="font-bold">{pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{help[group]}</p>
+        {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
+        {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Assign them to their correct bores before recalculating. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
         {group==="pins"&&<label className="flex gap-2 items-center mb-2 text-sm font-medium"><input type="checkbox" checked={draft.locked} onChange={e=>modify({...draft,locked:e.target.checked})}/> Keep pin A with piston A, and so on</label>}
-        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{group==="bearings"?"Cylinder":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
+        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{["bearings","hardware"].includes(group)?"Cylinder":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
           <tbody>{balanceRows.map(i=>{
-            const id=group==="bearings"?i+1:balanceLetters[i];
+            const id=["bearings","hardware"].includes(group)?i+1:balanceLetters[i];
             return <tr key={i} className="border-b last:border-b-0"><th scope="row" className="p-1 w-12">{id}</th>
-              {fields.map(([key,label])=><td key={key} className="p-1"><input className={inputStyle} aria-label={pickTitle[group]+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[group][i][key]} onChange={e=>update(group,i,key,e.target.value)}/></td>)}
+              {fields.map(([key,label])=><td key={key} className="p-1">{group==="pistons"&&key==="allowed"?
+                <select className={inputStyle} aria-label={"Piston "+id+" bore lock"} value={draft[group][i][key]} onChange={e=>boreLock(i,e.target.value)}>
+                  <option value="">Any cylinder</option>{balanceRows.map(c=><option key={c} value={String(c+1)}>Cylinder {c+1}</option>)}
+                  {draft[group][i][key]&&!/^[1-4]$/.test(draft[group][i][key])&&<option value={draft[group][i][key]}>Allowed: {draft[group][i][key]}</option>}
+                </select> : <input className={inputStyle} aria-label={pickTitle[group]+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[group][i][key]} onChange={e=>update(group,i,key,e.target.value)}/>}</td>)}
             </tr>;
           })}</tbody></table></div>
       </section>)}
     </div>
-    <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button>{unlinked
+    <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button><p className="text-sm text-slate-600">{ready?"Layout updates as weights change.":"Enter all weights to calculate automatically."}</p>{unlinked
       ? <><Button type="button" variant="outline" onClick={()=>{if(window.confirm("Clear this bench worksheet?")){onClear();setComputed(null);setError("");}}}>Clear weights</Button><p className="text-sm text-slate-600">Bench worksheet only. Nothing is written to a job or build.</p></>
       : <p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p>}</div>
     {error&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
@@ -121,7 +137,8 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       </div>
       <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
       {plan.recExcess>0&&<p className="text-sm text-amber-800">Reciprocating target not met. Do not exceed the approved trim caps.</p>}
-      {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Piston trimming cannot fix a rotating-weight mismatch.</p>}
+      {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Check rod big-end and shell selection; piston trimming cannot change it. {balanceOverBand(plan.rot,calculation.data.rotTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (rod "+balanceLetters[plan.r[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}.</p>}
+      {plan.recExcess>0&&<p className="text-sm text-amber-800">{balanceOverBand(plan.final,calculation.data.recTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (piston "+balanceLetters[plan.p[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}. This is excess in the assembly, not permission to remove it.</p>}
       <div className="overflow-x-auto"><div className="min-w-[660px]"><BalanceTable data={calculation.data} plan={plan}/></div></div>
     </section>}
     {unlinked&&plan&&<div hidden><div ref={printRef}>

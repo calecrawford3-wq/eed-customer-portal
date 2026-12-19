@@ -66,7 +66,8 @@ function buildDraft(raw) {
   return {
     v:2,
     locked:raw?.locked===true,
-    recTarget:cleanText(raw?.recTarget)||DEFAULT_BALANCE_TARGET_G,rotTarget:cleanText(raw?.rotTarget)||DEFAULT_BALANCE_TARGET_G,
+    recTarget:raw?.v===2?cleanText(raw.recTarget):cleanText(raw?.recTarget)||DEFAULT_BALANCE_TARGET_G,
+    rotTarget:raw?.v===2?cleanText(raw.rotTarget):cleanText(raw?.rotTarget)||DEFAULT_BALANCE_TARGET_G,
     ...Object.fromEntries(Object.entries(balanceGroups).map(([g,fields])=>[g,range.map(i=>Object.fromEntries(fields.map(([f])=>[f,cleanText(raw?.[g]?.[i]?.[f])])))])),
     legacyHardware:range.map(i=>({
       rings:cleanText(previousLayout?raw.pistons?.[i]?.rings:raw?.legacyHardware?.[i]?.rings),
@@ -98,8 +99,8 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
   const d=legacy?buildLegacyDraft(raw):buildDraft(raw);
   const data={
     locked:d.locked,
-    recTarget:milligrams(d.recTarget,'Reciprocating spread target',{optional:true,zero:true,max:100}),
-    rotTarget:milligrams(d.rotTarget,'Rotating spread target',{optional:true,zero:true,max:100}),
+    recTarget:milligrams(legacy?d.recTarget:d.recTarget||DEFAULT_BALANCE_TARGET_G,'Reciprocating spread target',{optional:true,zero:true,max:100}),
+    rotTarget:milligrams(legacy?d.rotTarget:d.rotTarget||DEFAULT_BALANCE_TARGET_G,'Rotating spread target',{optional:true,zero:true,max:100}),
     pistons:d.pistons.map((p,i)=>{
       const label='Piston '+balanceLetters[i], mass=milligrams(p.mass,label);
       const limit=milligrams(p.limit,label+' trim cap',{optional:true,zero:true,fallback:0});

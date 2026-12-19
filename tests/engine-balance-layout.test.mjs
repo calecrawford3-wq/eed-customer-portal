@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord} from '../src/lib/engineBalanceLayout.js';
+import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord,balanceWeightsReady,balanceOverBand} from '../src/lib/engineBalanceLayout.js';
 import {persistShopEdits,BUILD_AUTOSAVE_FIELDS} from '../src/lib/shopRecordAutosave.js';
 import {allowlistBuild} from '../base44/shared/portalAllowlists.ts';
 function fixture(){
  const d=readBalanceDraft(null);
  d.recTarget='.100';d.rotTarget='.200';d.locked=false;
- d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(194+i*.3),rings:'9.93',locks:'1.10',limit:'.5'}));
+ d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(194+i*.3),limit:'.5'}));
+ d.hardware.forEach(h=>Object.assign(h,{rings:'9.93',locks:'1.10'}));
  d.pins.forEach((p,i)=>p.mass=String(53+(i*.25)));
  d.rods.forEach((r,i)=>Object.assign(r,{big:'177.1',small:'84.4',total:'261.5'}));
  d.bearings.forEach(b=>b.mass='9.50');
@@ -31,7 +32,7 @@ test('uses a distinct saved snapshot, enforces trim limit, and keeps rotating sp
  d.pistons[0].mass='200';
  assert.equal(readSavedBuildBalance(raw).plan.recSpread,before);
  assert.equal(validBalanceRecord('balance_layout_json',raw),true);
- assert.equal(readSavedBuildBalance(raw.replace('"v":1','"v":99')),null);
+ assert.equal(readSavedBuildBalance(raw.replace('"v":2','"v":99')),null);
 });
 test('same build is verified and saved with the actual draft and chosen plan; customer allowlist omits both fields',async()=>{
  const d=fixture(),draft=JSON.stringify(d),selected=encodeBuildBalance(d,'baseline');
@@ -66,4 +67,45 @@ test('the Engineering bench route is separate, authenticated, and uses only tab-
  assert.doesNotMatch(page,/base44|\.save\(|\.update\(/);
  assert.match(widget,/unlinked&&plan/);
  assert.match(widget,/Print layout/);
+});
+
+test('the shop defaults use half-gram targets; piston bore locks leave pins eligible and hardware on its own cylinders',()=>{
+ const blank=readBalanceDraft('');
+ assert.equal(blank.recTarget,'0.50');assert.equal(blank.rotTarget,'0.50');assert.equal(blank.locked,false);
+ assert.equal(balanceWeightsReady(blank),false);
+ const d=fixture(); d.recTarget='';d.rotTarget='';
+ d.pistons[0].allowed='1';
+ d.pins[0].allowed='2';
+ d.hardware[0].rings='12.0';d.hardware[1].rings='7.5';
+ const r=calculateBuildBalance(d);
+ assert.equal(balanceWeightsReady(d),true);
+ assert.equal(r.data.recTarget,500);assert.equal(r.data.rotTarget,500);
+ assert.equal(r.count,864);
+ assert.equal(r.baseline.p[0],0);assert.equal(r.baseline.i[1],0);
+ assert.deepEqual(r.data.hardware.map(x=>x.rings),[12000,7500,9930,9930]);
+ const x=r.baseline,i=0;
+ assert.equal(x.rec[i],r.data.pistons[x.p[i]].mass+12000+1100+r.data.pins[x.i[i]].mass+r.data.rods[x.r[i]].small);
+ assert.deepEqual(balanceOverBand([1000,1200,1600,900],500),[0,0,200,0]);
+});
+test('older saved plans still use their original hardware rules; older drafts ask the builder to assign hardware',()=>{
+ const two=fixture();
+ const {v,hardware,legacyHardware,...legacy}=two;
+ legacy.pistons=legacy.pistons.map((p,i)=>({...p,rings:i===0?'9.50':'10.00',locks:'1.25'}));
+ const saved=readSavedBuildBalance(JSON.stringify({v:1,mode:'baseline',draft:legacy}));
+ assert.ok(saved);
+ assert.equal(saved.data.hardware,undefined);
+ assert.equal(saved.data.pistons[0].rings,9500);
+ const revised=readBalanceDraft(JSON.stringify(legacy));
+ assert.equal(revised.hardware[0].rings,'');
+ assert.equal(revised.legacyHardware[0].rings,'9.50');
+ assert.equal(balanceWeightsReady(revised),false);
+});
+test('within target requires no material removal, and blank caps never authorize cuts',()=>{
+ const d=fixture();d.recTarget='1.00';d.rotTarget='1.00';
+ assert.equal(calculateBuildBalance(d).planned.removal,0);
+ d.pistons.forEach((p,i)=>{p.limit='';p.allowed=String(i+1);});
+ d.recTarget='0.10';d.locked=true;
+ const {planned}=calculateBuildBalance(d);
+ assert.equal(planned.removal,0);
+ assert.ok(planned.recExcess>0);
 });
