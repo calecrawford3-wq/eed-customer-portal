@@ -86,9 +86,17 @@ export default function ShopManuals() {
   const speech = useRef(null);
   const scanController = useRef(null);
   const triedAutomatic = useRef(new Set());
+  const mounted = useRef(false);
   const currentOwner = useRef(owner);
   currentOwner.current=owner;
-  useEffect(()=>{ triedAutomatic.current.clear(); return ()=>scanController.current?.abort(); },[owner]);
+  useEffect(()=>{
+    mounted.current=true; triedAutomatic.current.clear();
+    return ()=>{ mounted.current=false; scanController.current?.abort(); };
+  },[owner]);
+  const pauseScan = () => {
+    const scan=scanController.current;
+    if(scan){scan.pauseRequested=true;scan.abort();}
+  };
   const root = useRef(null);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const active = manuals.find(m => m.id === view?.id);
@@ -138,7 +146,7 @@ export default function ShopManuals() {
   async function runScan(manual,onlyPage=0,{ rebuild=false }={}) {
     if(progress||scanController.current||!manual)return;
     const stop = new AbortController();
-    const belongs=()=>currentOwner.current===manual.owner;
+    const belongs=()=>mounted.current && currentOwner.current===manual.owner;
     scanController.current = stop;
     triedAutomatic.current.add(manual.id);
     setNotice(''); setProgress(rebuild?'Reopening saved PDF…':'Starting local text recognition…');
@@ -164,7 +172,7 @@ export default function ShopManuals() {
         if(!belongs())return;
         latest={...source,pages};
       }
-      await persist({...latest,autoOcrPaused:stop.signal.aborted || (Boolean(onlyPage) && Boolean(manual.autoOcrPaused))});
+      await persist({...latest,autoOcrPaused:Boolean(stop.pauseRequested) || (Boolean(onlyPage) && Boolean(manual.autoOcrPaused))});
       if(!belongs())return;
       const n=latest.pages.filter(p=>hasSearchableText(p.text)||hasSearchableText(p.ocrText)).length;
       const pending=latest.pages.some(p=>needsManualOcr(p,hasSearchableText));
@@ -174,7 +182,7 @@ export default function ShopManuals() {
     }catch{
       if(belongs())setNotice('Text recognition could not finish. Your saved PDF and existing index are safe. Choose Scan pages missing text to try again.');
     }finally{
-      if(scanController.current===stop){scanController.current=null;setProgress('');}
+      if(scanController.current===stop){scanController.current=null;if(mounted.current)setProgress('');}
     }
   }
   useEffect(()=>{
@@ -225,7 +233,7 @@ export default function ShopManuals() {
       <label className="w-32 text-sm">Model year<input className={input+' mt-1'} value={year} onChange={e=>{setYear(e.target.value.replace(/\D/g,'').slice(0,4));setView(null);}} placeholder="All years" inputMode="numeric"/></label>
       <span className="pb-2 text-sm text-slate-300">Mic listens only when pressed. Your browser may use its speech service.</span>
     </div>
-    {progress && !showImport && <div className="mt-3 flex items-center gap-3 text-sky-200" role="status">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Pause scan</button>}</div>}
+    {progress && !showImport && <div className="mt-3 flex items-center gap-3 text-sky-200" role="status">{progress}{scanController.current && <button type="button" className={quiet} onClick={pauseScan}>Pause scan</button>}</div>}
     {notice && <p role="status" className="mt-3 rounded-lg border border-sky-700 bg-sky-950 px-4 py-3">{notice}</p>}
     {showImport && <form onSubmit={add} className="mt-5 rounded-xl border border-slate-600 bg-slate-900 p-4">
       <h2 className="text-xl font-bold">Add a service manual</h2>
@@ -242,7 +250,7 @@ export default function ShopManuals() {
         </label>
         <p className="text-sm text-slate-300 md:col-span-full">Only select this if the manual covers {currentYear}. Future years are not added automatically. Leave Last year blank for a single-year manual.</p>
       </fieldset>
-      {progress && <div role="status" className="mt-3 flex items-center gap-3 text-sky-200">{progress}{scanController.current && <button type="button" className={quiet} onClick={()=>scanController.current?.abort()}>Pause scan</button>}</div>}
+      {progress && <div role="status" className="mt-3 flex items-center gap-3 text-sky-200">{progress}{scanController.current && <button type="button" className={quiet} onClick={pauseScan}>Pause scan</button>}</div>}
     </form>}
     {result?.topicLabel && result.hits.length > 0 && !view?.manualOnly && <p className="mt-4 text-sky-200">Looking up <strong>{result.topicLabel}</strong>{result.engine && result.year ? ' · ' + result.year + ' ' + ENGINES[result.engine] : ''}</p>}
     {result?.error && !view?.manualOnly && <p className="mt-4 rounded-xl border border-amber-600 bg-amber-950 p-3 text-amber-100" role="status">{result.error}</p>}
