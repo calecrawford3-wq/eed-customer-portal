@@ -47,8 +47,8 @@ export function depositRemaining(job, estimate, invoices) {
   const required = Number(job.deposit_amount) || 0;
   if (required <= 0) return 0;
   // Payments recorded against the estimate (deposit) or any linked invoice.
-  const estimatePayments = (estimate?.payments || [])
-    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const estimatePayments = Math.max(Number(estimate?.amount_paid)||0,(estimate?.payments || [])
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0));
   const invoicePayments = totalPaid(invoices);
   const paid = Math.max(estimatePayments, invoicePayments);
   return Math.max(0, required - paid);
@@ -58,7 +58,7 @@ export function depositRemaining(job, estimate, invoices) {
 export function approvalStatus(job, estimate) {
   if (job?.approved_at) return { state: "approved", label: "Approved" };
   if (estimate) {
-    if (estimate.status === "approved") return { state: "approved", label: "Approved" };
+    if (estimate.status === "approved") return { state: "approved", label: /^EST-EAF-/.test(estimate.estimate_number||"") ? "EAF approved" : "Approved" };
     if (estimate.status === "sent") return { state: "sent", label: "Sent — awaiting approval" };
     if (estimate.status === "declined") return { state: "declined", label: "Declined" };
     if (estimate.status === "expired" || estimate.archived) return { state: "expired", label: "Estimate expired" };

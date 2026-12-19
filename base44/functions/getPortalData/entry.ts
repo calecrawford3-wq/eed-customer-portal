@@ -1,3 +1,4 @@
+import { isAssistanceEstimate } from '../../shared/assistanceBilling.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import {
   allowlistCustomer, allowlistCustomerSummary, allowlistEstimate, allowlistInvoice,
@@ -119,7 +120,7 @@ export default async function(req) {
     return Response.json({
       data: {
         customer: allowlistCustomer(customerRecord),
-        estimates: owned(estimatesRes).filter((e: any) => ["sent", "approved", "declined", "expired"].includes(e.status)).map(allowlistEstimate),
+        estimates: owned(estimatesRes).filter((e: any) => !isAssistanceEstimate(e) && ["sent", "approved", "declined", "expired"].includes(e.status)).map(allowlistEstimate),
         invoices: owned(invoicesRes).filter((i: any) => ["sent", "partial", "paid", "overdue", "void"].includes(i.status)).map(allowlistInvoice),
         builds: builds.map(allowlistBuild),
         engines: engines.map(allowlistEngine),

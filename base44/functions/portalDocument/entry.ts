@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
 import { portalItems, portalCustomerId, safePortalDocument, portalRevision, portalAmounts, portalExpired } from '../../shared/portalDocument.ts';
 import { allowlistLegalDoc, allowlistEngine } from '../../shared/portalAllowlists.ts';
@@ -20,6 +21,8 @@ export default async function(req: Request) {
     const entity = base44.asServiceRole.entities[type === 'estimate' ? 'Estimate' : type === 'invoice' ? 'Invoice' : 'AdditionalWork'];
     const doc = portalItems(await entity.filter({ id, customer_id: cid }))[0];
     if (!doc || doc.customer_id !== cid) return Response.json({ error: 'Document not found' }, { status: 404 });
+    if(type==='estimate'&&isAssistanceEstimate(doc))return Response.json({error:'Document not found'},{status:404});
+    const linkedAssistanceInvoice=type==='invoice'&&isAssistanceInvoice(doc);
     const visible = type === 'estimate' ? ['sent', 'approved', 'declined', 'expired'].includes(doc.status)
       : type === 'invoice' ? ['sent', 'partial', 'paid', 'overdue', 'void'].includes(doc.status)
       : !!doc.submitted_at;
@@ -44,7 +47,7 @@ export default async function(req: Request) {
         : type === 'invoice' && doc.combined_parent_id ? portalItems(await base44.asServiceRole.entities.Invoice.filter({ customer_id: cid, id: doc.combined_parent_id })).filter(i => ['sent', 'partial', 'paid', 'overdue'].includes(i.status)) : [];
       const pendingPayments = type === 'additional_work' ? [] : portalItems(await base44.asServiceRole.entities.ManualPayment.filter({ customer_id: cid, document_type: type, [type === 'estimate' ? 'estimate_id' : 'invoice_id']: id, status: 'pending' }));
       return Response.json({ document: safePortalDocument(doc, type), revision, amounts, engine, readOnly: admin,
-        portalCheckoutEnabled: portalCheckoutEnabled(),
+        portalCheckoutEnabled: !linkedAssistanceInvoice && portalCheckoutEnabled(),
         legalDocuments: legal.filter(d => ['pending_customer', 'fully_signed'].includes(d.status)).map(allowlistLegalDoc),
         awaitingShopAgreement: !!missingLegal || legal.some(d => d.status === 'pending_admin'),
         requiresSignature: unsigned || !!missingLegal, expired,
@@ -53,6 +56,7 @@ export default async function(req: Request) {
         pendingPayments: pendingPayments.map(p => ({ amount: p.amount, method: p.payment_method, status: 'pending' })),
       });
     }
+    if(linkedAssistanceInvoice)return Response.json({error:assistancePaymentMessage},{status:409});
     if (admin) return Response.json({ error: 'Customer actions are disabled in staff preview' }, { status: 403 });
     if (!['approve', 'respond', 'payment_link', 'options_link', 'manual_intent'].includes(action)) return Response.json({ error: 'Unknown action' }, { status: 400 });
     if (body.revision !== revision) return Response.json({ error: 'This document changed. Reload it and review the latest charges before continuing.' }, { status: 409 });

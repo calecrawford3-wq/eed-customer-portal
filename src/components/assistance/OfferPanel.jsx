@@ -183,6 +183,13 @@ export default function OfferPanel({ application, offer, onAction, busy, loan, d
                 <Button size="sm" variant="outline" onClick={openPayment} disabled={balance <= 0 || offer.status === "void"}>
                   <DollarSign className="h-4 w-4" /> Record offline payment
                 </Button>
+                {offer.status !== "void" && !offer.shop_invoice_id && offer.shop_billing_mode!=="cash" &&
+                    (!loan || ["declined","canceled"].includes(loan.status)) && (
+                  <Button size="sm" variant="outline" disabled={busy} onClick={()=>{
+                    if(window.confirm("Use cash or check for this offer instead of an in-house plan? A verified deposit will create the linked shop invoice. Nothing is charged."))onAction("use_cash_shop_billing",{offer_id:offer.id});
+                  }}>Use Cash Billing</Button>
+                )}
+                {offer.shop_invoice_id && <a className="inline-flex items-center px-2 text-sm font-medium text-red-700 underline" href={'/InvoiceDetail?id='+offer.shop_invoice_id}>Open Job Invoice</a>}
                 {offer.status !== "void" && (
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("check_financing", {})}>
                     <RefreshCw className="h-4 w-4" /> Re-check lenders
