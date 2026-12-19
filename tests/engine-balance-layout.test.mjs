@@ -145,7 +145,10 @@ test('an older saved pin-only layout keeps rings and buttons assigned by bore',(
 
 function currentFixture(){
  const old=fixture();
- return readBalanceDraft(JSON.stringify(old));
+ const d=readBalanceDraft(JSON.stringify(old));
+ d.rods.forEach((r,i)=>Object.assign(r,old.rods[i]));
+ d.bolts.forEach(t=>t.mass='4');
+ return d;
 }
 test('unrestricted locks and shell pairs can both move while rings stay in their bores',()=>{
  const d=currentFixture();
@@ -162,7 +165,7 @@ test('unrestricted locks and shell pairs can both move while rings stay in their
  assert.equal(r.baseline.recSpread,300);
  assert.equal(r.baseline.rotSpread,0);
  assert.deepEqual(r.data.hardware.map(h=>h.rings),[9000,9100,9200,9300]);
- assert.equal(r.count,576);
+ assert.equal(r.count,13824);
  const raw=encodeBuildBalance(d,'baseline');
  assert.equal(validBalanceRecord('balance_layout_json',raw),true);
  assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(d)),true);
@@ -187,8 +190,42 @@ test('changing old draft rules does not silently alter a v3 saved layout',()=>{
  const d=fixture();
  assert.equal(readSavedBuildBalance(encodeBuildBalance(d,'baseline')).data.locks,undefined);
  const upgraded=readBalanceDraft(JSON.stringify(d));
- assert.equal(upgraded.v,4);
+ assert.equal(upgraded.v,5);
  assert.equal(upgraded.bearings[0].mass,'9.50');
  assert.equal(upgraded.locks[0].mass,'1.10');
  assert.equal(upgraded.locks[0].allowed,'');
+});
+
+test('bolt sets rotate independently, have their own cylinder limits, and never affect reciprocating weight',()=>{
+ const d=currentFixture();
+ d.pistons.forEach((p,i)=>p.allowed=String(i+1));
+ d.rods.forEach((r,i)=>Object.assign(r,{big:String(170+i),allowed:String(i+1)}));
+ d.bearings.forEach((b,i)=>Object.assign(b,{mass:'9',allowed:String(i+1)}));
+ d.bolts.forEach((t,i)=>t.mass=String(4+i));
+ const free=calculateBuildBalance(d).baseline;
+ assert.deepEqual(free.t,[3,2,1,0]);
+ assert.equal(free.rotSpread,0);
+ assert.equal(free.rot[0],186000);
+ d.bolts[0].allowed='1';
+ const pinned=calculateBuildBalance(d).baseline;
+ assert.equal(pinned.t[0],0);
+ assert.ok(pinned.rotSpread>0);
+ assert.deepEqual(pinned.rec,free.rec);
+ const saved=encodeBuildBalance(d,'baseline');
+ assert.equal(validBalanceRecord('balance_layout_json',saved),true);
+ assert.deepEqual(readSavedBuildBalance(saved).plan.t,pinned.t);
+});
+test('a v4 saved plan stays readable; its in-progress rod weights require a bolt-free reweigh',()=>{
+ const revised=currentFixture();
+ const old={...revised,v:4};delete old.bolts;delete old.previousRodWeights;
+ old.rods[0].allowed='2';
+ const original=encodeBuildBalance(old,'baseline');
+ const saved=readSavedBuildBalance(original);
+ assert.equal(saved.plan.r[1],0);
+ assert.equal(saved.data.bolts,undefined);
+ const upgraded=readBalanceDraft(JSON.stringify(old));
+ assert.equal(upgraded.rods[0].allowed,'2');
+ assert.equal(upgraded.rods[0].big,'');
+ assert.equal(upgraded.previousRodWeights[0].big,old.rods[0].big);
+ assert.equal(balanceWeightsReady(upgraded),false);
 });
