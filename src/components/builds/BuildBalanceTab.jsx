@@ -1,0 +1,116 @@
+import React, { useMemo, useState } from "react";
+import { Calculator, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  balanceGroups, balanceLetters, balanceRows, balanceGram, readBalanceDraft,
+  calculateBuildBalance, encodeBuildBalance, readSavedBuildBalance,
+} from "@/lib/engineBalanceLayout";
+
+const g=balanceGram;
+const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
+const pickTitle={pistons:"Pistons",pins:"Wrist pins",rods:"Connecting rods",bearings:"Rod bearing shells by cylinder"};
+const inputStyle="w-full min-w-[5.25rem] rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-950 tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600";
+const trimStyle={padding:"8px 5px",borderBottom:"1px solid #cbd5e1",verticalAlign:"top"};
+const help={
+  pistons:"Ring packs and pin locks stay with the piston. Enter 0 for unused locks. Trim cap is the maximum approved removal for that piston, left blank for zero.",
+  pins:"Keep pins paired unless you verified they can be swapped.",
+  rods:"Rod ends are weighed with the matched cap and bolts, without bearing shells. Whole rod weight is a cross-check.",
+  bearings:"Enter the combined weight of both shells. These stay assigned to their cylinder.",
+};
+
+function BalanceTable({data,plan,bench=false}) {
+  return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
+    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston, rings & locks","Pin","Rod","Shell pair","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
+    <tbody>{balanceRows.map(k=>{
+      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]];
+      return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
+        <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}<br/><small>Rings {g(p.rings)} · Locks {g(p.locks)}</small></td>
+        <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
+        <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
+        <td style={trimStyle}>{g(data.bearings[k])}</td>
+        <td style={trimStyle}>{plan.delta[k] ? <><b>{g(plan.delta[k])}</b><br/><small>Target piston {g(p.mass-plan.delta[k])}</small></> : "None"}</td>
+        <td style={trimStyle}>{g(plan.final[k])}</td><td style={trimStyle}>{g(plan.rot[k])}</td></tr>;
+    })}</tbody>
+  </table>;
+}
+
+export function BalancePrintSection({serialized}) {
+  const saved=useMemo(()=>readSavedBuildBalance(serialized),[serialized]);
+  if(!saved)return null;
+  return <section style={{marginTop:18,marginBottom:18,breakInside:"avoid",color:"#0f172a"}}>
+    <h2 style={{fontSize:17,margin:"0 0 6px"}}>Engine balance · {modeLabel[saved.mode]}</h2>
+    <p style={{fontSize:11,margin:"0 0 6px"}}>Selected layout, all weights in grams. Reciprocating spread: {g(saved.plan.recSpread)} g · Rotating spread: {g(saved.plan.rotSpread)} g.</p>
+    <BalanceTable data={saved.data} plan={saved.plan} bench/>
+    <p style={{fontSize:10,margin:"6px 0 0"}}>Reweigh adjusted parts and verify fit and clearances. This is component matching, not a dynamic crankshaft balance.</p>
+  </section>;
+}
+
+export default function BuildBalanceTab({editor, confirmedLayout}) {
+  const draftJson=editor.value("balance_draft_json"), layoutJson=editor.value("balance_layout_json");
+  const draft=useMemo(()=>readBalanceDraft(draftJson),[draftJson]);
+  const saved=useMemo(()=>readSavedBuildBalance(layoutJson),[layoutJson]);
+  const [computed,setComputed]=useState(null);
+  const [mode,setMode]=useState("baseline");
+  const [error,setError]=useState("");
+  const calculation=computed?.draftJson===draftJson?computed?.result:null;
+  const plan=calculation?.[mode];
+  const modify=next=>{editor.setField("balance_draft_json",JSON.stringify(next));setComputed(null);setError("");};
+  const update=(group,i,key,value)=>modify({...draft,[group]:draft[group].map((row,j)=>i===j?{...row,[key]:value}:row)});
+  const calculate=()=>{
+    try{
+      const result=calculateBuildBalance(draft);
+      setMode(result.planned?.removal>0 && result.planned.recExcess<result.baseline.recExcess?"planned":"baseline");
+      setComputed({draftJson,result});setError("");
+    }catch(e){setComputed(null);setError(e.message);}
+  };
+  const saveLayout=()=>{
+    try{
+      editor.setField("balance_layout_json",encodeBuildBalance(draft,mode));
+      void editor.save();
+    }catch(e){setError(e.message);}
+  };
+  return <section className="space-y-4" aria-label="Engine balance calculator">
+    <div className="rounded-lg border bg-white p-4">
+      <h2 className="font-bold text-lg">Engine balance</h2>
+      <p className="mt-1 text-sm text-slate-600">Inline four. Label parts A–D and enter their measured weights in grams. The calculator compares allowed pairings and gives you a cylinder 1–4 map.</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {[["recTarget","Reciprocating spread target (g)"],["rotTarget","Rotating spread target (g)"]].map(([key,label])=><label key={key} className="text-sm font-semibold">{label}<input className={inputStyle+" mt-1"} inputMode="decimal" maxLength={20} placeholder="Optional" value={draft[key]} onChange={e=>modify({...draft,[key]:e.target.value})}/></label>)}
+      </div>
+      <p className="mt-2 text-xs text-slate-600">No tolerance is assumed. In Allowed cylinders, blank means any; enter 2 to lock a part to cylinder 2, or 1,3 to allow only those two.</p>
+    </div>
+    <div className="grid gap-3">
+      {Object.entries(balanceGroups).map(([group,fields])=><section key={group} className="min-w-0 rounded-lg border bg-white p-4">
+        <h3 className="font-bold">{pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{help[group]}</p>
+        {group==="pins"&&<label className="flex gap-2 items-center mb-2 text-sm font-medium"><input type="checkbox" checked={draft.locked} onChange={e=>modify({...draft,locked:e.target.checked})}/> Keep pin A with piston A, and so on</label>}
+        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{group==="bearings"?"Cylinder":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
+          <tbody>{balanceRows.map(i=>{
+            const id=group==="bearings"?i+1:balanceLetters[i];
+            return <tr key={i} className="border-b last:border-b-0"><th scope="row" className="p-1 w-12">{id}</th>
+              {fields.map(([key,label])=><td key={key} className="p-1"><input className={inputStyle} aria-label={pickTitle[group]+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[group][i][key]} onChange={e=>update(group,i,key,e.target.value)}/></td>)}
+            </tr>;
+          })}</tbody></table></div>
+      </section>)}
+    </div>
+    <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button><p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p></div>
+    {error&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
+    {plan&&<section className="space-y-3 rounded-lg border bg-white p-4" aria-label="Calculated cylinder layout">
+      <div className="flex flex-wrap gap-2 items-center justify-between"><div><h3 className="font-bold">{modeLabel[mode]}</h3><p className="text-sm text-slate-600">{calculation.count.toLocaleString()} allowed layouts compared. All weights in grams.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>setMode("baseline")}>As-is</Button>
+          {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>setMode("planned")}>Piston trim plan</Button>}
+          <Button type="button" size="sm" disabled={editor.isSaving} onClick={saveLayout}><Save className="mr-2 h-4 w-4"/>Save layout</Button>
+        </div>
+      </div>
+      <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
+      {plan.recExcess>0&&<p className="text-sm text-amber-800">Reciprocating target not met. Do not exceed the approved trim caps.</p>}
+      {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Piston trimming cannot fix a rotating-weight mismatch.</p>}
+      <div className="overflow-x-auto"><div className="min-w-[660px]"><BalanceTable data={calculation.data} plan={plan}/></div></div>
+    </section>}
+    {saved&&<section className="rounded-lg border bg-slate-50 p-4 overflow-x-auto">
+      <p className="text-sm font-semibold">{layoutJson===confirmedLayout?"Saved to this build":"Selected layout · save pending"}</p>
+      <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
+      <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
+    </section>}
+    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells. Verify part fit and reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
+  </section>;
+}

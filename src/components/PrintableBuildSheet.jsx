@@ -1,3 +1,4 @@
+import { BalancePrintSection } from "@/components/builds/BuildBalanceTab";
 import React from "react";
 import {usePublicCompanyLogo} from "@/hooks/useCompanyLogo";
 
@@ -10,7 +11,7 @@ const SPEC_TYPES = [
   { value: "custom", label: "Custom" },
 ];
 
-export default function PrintableBuildSheet({ build, platform, specSheet }) {
+export default function PrintableBuildSheet({ build, platform, specSheet, internalBalanceLayout }) {
   const getSpecTypeLabel = (type) => SPEC_TYPES.find(t => t.value === type)?.label || type;
 
   const {logoUrl}=usePublicCompanyLogo();
@@ -291,6 +292,8 @@ export default function PrintableBuildSheet({ build, platform, specSheet }) {
           </div>
         </div>
       )}
+
+      {internalBalanceLayout && <BalancePrintSection serialized={internalBalanceLayout}/>}
 
       {/* Footer */}
       <div style={{ 

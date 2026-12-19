@@ -1,3 +1,4 @@
+import BuildBalanceTab from "@/components/builds/BuildBalanceTab";
 import { syncBuildEngineToJob } from "@/lib/syncBuildEngineToJob";
 import React, { useState, useRef } from "react";
 import { useShopRecordAutosave } from "@/hooks/useShopRecordAutosave";
@@ -418,6 +419,7 @@ function BuildDetailEditor({ buildId }) {
           <TabsTrigger value="cam">Cam Info</TabsTrigger>
           <TabsTrigger value="valve_lash">Valve Lash</TabsTrigger>
           <TabsTrigger value="internal">Internal</TabsTrigger>
+          <TabsTrigger value="balance">Engine Balance</TabsTrigger>
           <TabsTrigger value="specs">Specs</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="dyno">Dyno Sheet</TabsTrigger>
@@ -469,6 +471,7 @@ function BuildDetailEditor({ buildId }) {
           />
         </TabsContent>
 
+        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json}/></TabsContent>
         <TabsContent value="specs" className="mt-6">
           <BuildSpecsTab
             specSheet={specSheet}
@@ -528,6 +531,7 @@ function BuildDetailEditor({ buildId }) {
                   ? `${linkedCustomer.first_name} ${linkedCustomer.last_name}`.trim()
                   : build.customer_name,
               }}
+              internalBalanceLayout={build.balance_layout_json}
               platform={platform}
               specSheet={specSheet}
             />
