@@ -17,9 +17,12 @@ function BalanceBench({owner}) {
   const builds=base44.entities.EngineBuild;
   const entities=base44.entities;
   const [draft,setDraft]=useState(()=>{try{return window.sessionStorage.getItem(key)||"";}catch{return "";}});
-  const [preferred,setPreferred]=useState("auto");
-  const [name,setName]=useState("");
-  const [active,setActive]=useState(null);
+  const [restored]=useState(()=>{
+    try{return JSON.parse(window.sessionStorage.getItem(key+":meta")||"{}")||{};}catch{return {};}
+  });
+  const [preferred,setPreferred]=useState(benchMode(restored.preferred));
+  const [name,setName]=useState(typeof restored.name==="string"?restored.name:"");
+  const [active,setActive]=useState(restored.active?.id&&restored.active?.updated_date?restored.active:null);
   const [saved,setSaved]=useState([]);
   const [more,setMore]=useState(false);
   const [listError,setListError]=useState(false);
@@ -41,6 +44,9 @@ function BalanceBench({owner}) {
       else window.sessionStorage.removeItem(key);
     }catch{/* The worksheet still works in memory. */}
   },[key,draft]);
+  useEffect(()=>{
+    try{window.sessionStorage.setItem(key+":meta",JSON.stringify({name,preferred,active}));}catch{/* No effect on named server saves. */}
+  },[key,name,preferred,active]);
   useEffect(()=>{
     let live=true;
     worksheet.list("-updated_date",batch).then(rows=>{
@@ -86,9 +92,9 @@ function BalanceBench({owner}) {
   };
   const openAssign=()=>{
     if(showAssign){setShowAssign(false);return;}
-    setShowAssign(true);
+    setShowAssign(true);setBuildId("");setLookup("");
     void run("builds",async()=>{
-      const rows=await builds.list("-updated_date",30,0,["build_number","eed_id","engine_serial_number","status"]);
+      const rows=await builds.list("-updated_date",30,0,["id","build_number","eed_id","engine_serial_number","status"]);
       setOptions(rows);
     });
   };
@@ -98,13 +104,13 @@ function BalanceBench({owner}) {
     const variants=[...new Set([term,term.toUpperCase()])];
     setBuildId("");
     if(/^job-/i.test(term)){
-      const jobs=await entities.Job.filter({job_number:{$in:variants}},"-updated_date",10,0,["job_number","build_id"]);
+      const jobs=await entities.Job.filter({job_number:{$in:variants}},"-updated_date",10,0,["id","job_number","build_id"]);
       const ids=[...new Set(jobs.map(j=>j.build_id).filter(Boolean))];
       if(!ids.length)throw Error(jobs.length?"That job does not have a build linked yet.":"No job found with that number.");
-      const rows=await builds.filter({id:{$in:ids}},"-updated_date",10,0,["build_number","eed_id","engine_serial_number","status"]);
+      const rows=await builds.filter({id:{$in:ids}},"-updated_date",10,0,["id","build_number","eed_id","engine_serial_number","status"]);
       setOptions(rows);if(rows.length===1)setBuildId(rows[0].id);return;
     }
-    const rows=await builds.filter({$or:["build_number","eed_id","engine_serial_number","id"].map(k=>({[k]:{$in:variants}}))},"-updated_date",50,0,["build_number","eed_id","engine_serial_number","status"]);
+    const rows=await builds.filter({$or:["build_number","eed_id","engine_serial_number","id"].map(k=>({[k]:{$in:variants}}))},"-updated_date",50,0,["id","build_number","eed_id","engine_serial_number","status"]);
     setOptions(rows);if(rows.length===1)setBuildId(rows[0].id);if(!rows.length)throw Error("No exact match. Enter the full build number, EED ID, or engine serial.");
   });
   const assign=()=>run("assign",async()=>{
@@ -122,7 +128,7 @@ function BalanceBench({owner}) {
     value: field=>field==="balance_draft_json"?draft:"",
     setField: (field,value)=>{if(field==="balance_draft_json")setDraft(value);},
   };
-  return <div className="mx-auto max-w-5xl min-w-0 space-y-4 px-4 py-6 md:px-8">
+  return <div aria-busy={!!busy} className="mx-auto max-w-5xl min-w-0 space-y-4 px-4 py-6 md:px-8">
     <div><p className="text-sm font-semibold text-slate-500">Engineering · Bench tools</p><h1 className="text-2xl font-bold text-slate-900 md:text-3xl">Engine Balance Calculator</h1>
       <p className="mt-1 text-sm text-slate-600">Start at the bench, save a named worksheet for later, or copy it into a build.</p></div>
     <section className="space-y-3 rounded-lg border bg-white p-4" aria-label="Manage worksheets">
