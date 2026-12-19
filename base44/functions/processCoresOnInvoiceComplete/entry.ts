@@ -1,3 +1,4 @@
+import { isAssistanceInvoice } from '../../shared/assistanceBilling.ts';
 import { staffOrAutomation } from '../../shared/staffOrAutomation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
@@ -9,6 +10,7 @@ Deno.serve(async (req) => {
 
     // Only process invoice update events where status changed to "paid"
     const { data, changed_fields } = payload;
+    if(isAssistanceInvoice(data))return Response.json({skipped:true,reason:"Assistance shop billing projection"});
 
     if (!changed_fields?.includes("status")) return Response.json({ skipped: true });
     if (data?.status !== "paid") return Response.json({ skipped: true });

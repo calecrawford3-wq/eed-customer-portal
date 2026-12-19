@@ -70,3 +70,28 @@ test('editing the real shop estimate cannot replace offer or financial approval 
  await assert.rejects(()=>lib.saveAssistanceEstimateDraft(wrong.svc,wrong.estimate.id,{}),/not linked/);
 });
 
+test('covered EAF deposit advances the original job and estimate without a second receipt',async()=>{
+ const f=fixture();
+ f.offer.application_id='a1';
+ f.offer.deposit_verified=true;
+ f.offer.deposit_amount=1886.02;
+ f.offer.deposit_verified_at='2026-12-15T15:00:00Z';
+ f.offer.shop_billing_mode='cash';
+ f.job.stage='testing';
+ f.job.secondary_tags=['awaiting_deposit','important'];
+ f.svc.EngineAssistanceApplication={filter:async()=>[{id:'a1',offer_id:'o',customer_id:'c',job_id:'j',status:'approved'}]};
+ const inv=await lib.convertAssistanceEstimate(f.svc,f.estimate,f.offer,totals,'2026-12-18');
+ const sync=await lib.projectAssistanceShopStatus(f.svc,f.offer,totals,f.estimate.id);
+ assert.equal(sync.deposit_met,true);
+ assert.equal(f.estimate.status,'approved');
+ assert.equal(f.estimate.amount_paid,1900);
+ assert.equal(f.estimate.amount_due,1872.04);
+ assert.equal(f.estimate.deposit_paid,true);
+ assert.equal(f.job.deposit_met,true);
+ assert.equal(f.job.stage,'testing');
+ assert.deepEqual(f.job.secondary_tags,['important']);
+ assert.equal(inv.due_on_completion,true);
+ assert.equal(f.offer.payments.length,1);
+ assert.equal(lib.verifiedAssistanceDeposit({...f.offer,deposit_verified:false},totals(f.offer)),false);
+ assert.equal(lib.verifiedAssistanceDeposit(f.offer,{paid_amount:1886.01}),false);
+});

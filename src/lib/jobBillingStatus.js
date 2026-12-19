@@ -47,7 +47,7 @@ export function depositRemaining(job, estimate, invoices) {
   const required = Number(job.deposit_amount) || 0;
   if (required <= 0) return 0;
   // Payments recorded against the estimate (deposit) or any linked invoice.
-  const estimatePayments = Math.max(Number(estimate?.amount_paid)||0,(estimate?.payments || [])
+  const estimatePayments = Math.max(/^EST-EAF-/.test(estimate?.estimate_number||"")?(Number(estimate.amount_paid)||0):0,(estimate?.payments || [])
     .reduce((s, p) => s + (Number(p.amount) || 0), 0));
   const invoicePayments = totalPaid(invoices);
   const paid = Math.max(estimatePayments, invoicePayments);

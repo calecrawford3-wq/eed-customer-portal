@@ -1,3 +1,4 @@
+import { isAssistanceEstimate } from '../../shared/assistanceBilling.ts';
 import { staffOrAutomation } from '../../shared/staffOrAutomation.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 import {
@@ -31,6 +32,7 @@ Deno.serve(async (req) => {
     const { data, old_data, changed_fields } = payload;
     const estimate = data;
     const estimateId = estimate?.id;
+    if(isAssistanceEstimate(estimate))return Response.json({skipped:true,reason:"Assistance shop billing projection"});
 
     if (!estimateId) return Response.json({ skipped: true, reason: "no estimate id" });
 
