@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from './assistanceBilling.ts';
 import { portalAmounts, portalCustomerId, portalExpired, portalItems } from './portalDocument.ts';
 
 export async function ownedGuestDocument(base44: any, user: any, type: string, id: string) {
@@ -18,6 +19,7 @@ export async function guestPaymentState(base44: any, doc: any, type: string) {
   let reason = '';
   if (!guestVisible(doc, type)) reason = 'This document is unavailable.';
   else if (doc.status === 'paid' || amounts.balance <= 0) reason = 'This document has been paid. No payment is needed.';
+  else if (isAssistanceEstimate(doc)||isAssistanceInvoice(doc)) reason=assistancePaymentMessage;
   else if (type === 'estimate' && portalExpired(doc.expiry_date)) reason = 'This estimate has expired. Please ask the customer to contact the shop.';
   else if (type === 'estimate' && !['approved', 'partial'].includes(doc.status)) reason = 'The customer must approve this estimate before payment.';
   else if (type === 'invoice' && doc.combined_parent_id) reason = 'Please ask the customer to share the combined invoice instead.';

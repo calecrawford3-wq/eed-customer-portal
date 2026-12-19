@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import Stripe from 'npm:stripe@13.11.0';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.54';
 import {cents,PORTAL_STRIPE_SOURCE} from '../../shared/stripePayments.ts';
@@ -16,6 +17,7 @@ export default async function(req){
   if(body.customer_authorized!==true)return Response.json({error:'Confirm customer authorization before accepting payment'},{status:400});
   const svc=base44.asServiceRole;
   const doc=portalItems(await svc.entities[type==='invoice'?'Invoice':'Estimate'].filter({id:body.document_id}))[0];
+  if(isAssistanceInvoice(doc)||isAssistanceEstimate(doc))return Response.json({error:assistancePaymentMessage},{status:409});
   if(!doc?.customer_id||doc.status==='void'||doc.combined_parent_id)return Response.json({error:'Document cannot be charged'},{status:409});
   if(type==='estimate'&&doc.status!=='approved')return Response.json({error:'Approve the estimate before charging'},{status:409});
   const due=Math.max(0,cents(doc.total)-cents(doc.amount_paid)-cents(doc.applied_credits));

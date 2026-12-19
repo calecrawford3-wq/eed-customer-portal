@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.31";
 import { activateReferralCreditsForEnginePayment } from "../../shared/referralCredits.ts";
 
@@ -39,6 +40,7 @@ Deno.serve(async (req) => {
     }
 
     const invoice = invoices?.[0];
+    if(isAssistanceInvoice(invoice))return Response.json({error:assistancePaymentMessage},{status:409});
     if (!invoice) {
       console.error(`[recordInvoicePayment] Invoice not found (number=${invoiceNumber}, token=${publicAccessToken})`);
       return Response.json({ error: "Invoice not found" }, { status: 404 });

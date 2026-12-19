@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { publicCapability } from '../../shared/publicCapability.ts';
 import Stripe from "npm:stripe@13.11.0";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
@@ -25,6 +26,7 @@ Deno.serve(async (req) => {
     }
 
     const estimate = estimates[0];
+    if(isAssistanceEstimate(estimate))return Response.json({error:assistancePaymentMessage},{status:409});
 
     // Only allow checkout if estimate is approved or sent
     if (!["sent", "approved"].includes(estimate.status)) {

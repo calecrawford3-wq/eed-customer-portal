@@ -156,7 +156,7 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-xs font-semibold text-slate-400 uppercase flex items-center gap-1"><CreditCard className="w-3 h-3" /> Payment History</p>
-                    {!isRecording && (
+                    {!isEafInvoice(inv) && !isRecording && (
                       <Button size="sm" variant="ghost" className="h-6 text-xs text-[#e20404]" onClick={() => setRecordingFor(inv.id)}>
                         <Plus className="w-3 h-3 mr-0.5" /> Add Payment
                       </Button>
@@ -168,9 +168,9 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
                         <span className="text-slate-600">{p.date || "—"} • <span className="capitalize">{p.method || "—"}</span>{p.note ? ` • ${p.note}` : ""}</span>
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-emerald-600">{formatMoney(p.amount)}</span>
-                          <button onClick={() => deletePayment(inv, i)} className="opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:text-red-600">
+                          {!isEafInvoice(inv) && <button onClick={() => deletePayment(inv, i)} className="opacity-0 group-hover:opacity-100 transition-opacity text-red-400 hover:text-red-600">
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>}
                         </div>
                       </div>
                     ))}
@@ -178,7 +178,8 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
                 </div>
               )}
 
-              {payments.length === 0 && !isRecording && (
+              {isEafInvoice(inv) && inv.balance_due>0 && <Button asChild size="sm" variant="outline"><Link to={'/InvoiceDetail?id='+inv.id}>Record Payment</Link></Button>}
+              {!isEafInvoice(inv) && payments.length === 0 && !isRecording && (
                 <Button size="sm" variant="outline" onClick={() => setRecordingFor(inv.id)}>
                   <Plus className="w-3.5 h-3.5 mr-1" /> Record Payment
                 </Button>

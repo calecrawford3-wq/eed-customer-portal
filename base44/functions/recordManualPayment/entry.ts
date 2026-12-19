@@ -1,3 +1,4 @@
+import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
 Deno.serve(async (req) => {
@@ -49,6 +50,7 @@ Deno.serve(async (req) => {
     if (document_type === "estimate") {
       const estimates = await base44.asServiceRole.entities.Estimate.filter({ public_access_token });
       const estimate = estimates?.[0];
+      if(isAssistanceEstimate(estimate))return Response.json({error:assistancePaymentMessage},{status:409});
       if (estimate) {
         estimateId = estimate.id;
         customerId = estimate.customer_id;
@@ -57,6 +59,7 @@ Deno.serve(async (req) => {
     } else {
       const invoices = await base44.asServiceRole.entities.Invoice.filter({ public_access_token });
       const invoice = invoices?.[0];
+      if(isAssistanceInvoice(invoice))return Response.json({error:assistancePaymentMessage},{status:409});
       if (invoice) {
         invoiceId = invoice.id;
         customerId = invoice.customer_id;

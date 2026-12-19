@@ -48,7 +48,18 @@ export default function Estimates() {
     queryFn: () => base44.entities.Job.list("-created_date", 1000),
   });
   const jobEstimateIds = new Set(jobs.map(j => j.estimate_id).filter(Boolean));
-  const standaloneEstimates = estimates.filter(e => !jobEstimateIds.has(e.id) || isEafEstimate(e));
+  const eafBuilds=[...new Set(estimates.filter(isEafEstimate).map(e=>e.build_id).filter(Boolean))].sort();
+  const {data:eafOffers=[]}=useQuery({
+    queryKey:['eaf-billing-offers','estimate-list',eafBuilds],enabled:eafBuilds.length>0,
+    queryFn:async()=>{const r=await base44.entities.EngineAssistanceOffer.filter({build_id:{$in:eafBuilds}},'-created_date',500);return Array.isArray(r)?r:r?.items||[];},
+  });
+  const standaloneEstimates = estimates.filter(e => !jobEstimateIds.has(e.id) || isEafEstimate(e)).map(e=>{
+    if(!isEafEstimate(e))return e;
+    const offers=eafOffers.filter(o=>o.build_id===e.build_id&&o.customer_id===e.customer_id);
+    if(offers.length!==1)return {...e,eafPaymentUnconfirmed:true};
+    const o=offers[0];
+    return {...e,amount_paid:o.paid_amount,amount_due:o.balance_due,deposit_required:o.deposit_amount>0,deposit_amount:o.deposit_amount,deposit_paid:o.deposit_verified};
+  });
 
   const { data: customers = [] } = useQuery({
     queryKey: ["customers"],
@@ -324,7 +335,7 @@ export default function Estimates() {
                     </td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-900">${(e.total || 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
                     <td className="px-4 py-3 text-right">
-                      <span className="text-emerald-700 font-semibold">${(e.amount_paid || 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</span>
+                      <span className="text-emerald-700 font-semibold">{e.eafPaymentUnconfirmed?"—":"$"+(e.amount_paid || 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</span>
                       {e.deposit_required && e.deposit_amount > 0 && (
                         <div className="text-xs text-slate-500 mt-0.5">
                           {e.deposit_paid ? `✓ Dep: $${e.deposit_amount.toFixed(2)}` : `Dep: $${e.deposit_amount.toFixed(2)}`}
@@ -333,7 +344,7 @@ export default function Estimates() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <span className={`font-semibold ${(e.amount_due || 0) > 0 ? "text-red-600" : "text-emerald-700"}`}>
-                        ${(Math.max(0, (e.total || 0) - (e.amount_paid || 0))).toLocaleString("en-US", {minimumFractionDigits: 2})}
+                        {e.eafPaymentUnconfirmed?"—":"$"+(isEafEstimate(e)?Number(e.amount_due||0):Math.max(0,(e.total||0)-(e.amount_paid||0))).toLocaleString("en-US",{minimumFractionDigits:2})}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center">

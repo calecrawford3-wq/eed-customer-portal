@@ -898,6 +898,11 @@ export default async function (req) {
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
       if(data.invoice_id && (offer.shop_invoice_id!==str(data.invoice_id,60)||!['cash','check','other'].includes(data.method)))
         return Response.json({error:'Only cash, check, or other offline payments can be recorded from the linked invoice.'},{status:409});
+      const requestId=data.invoice_id?str(data.request_id,60):'';
+      if(data.invoice_id&&!/^[0-9a-f-]{36}$/i.test(requestId))return Response.json({error:'Payment request ID required'},{status:400});
+      if(requestId&&(offer.payments||[]).some((p:any)=>p.manual_request_id===requestId)){
+        return Response.json({offer,already_recorded:true});
+      }
       const amount = round2(num(data.amount));
       if (amount <= 0) return Response.json({ error: 'Enter the payment amount' }, { status: 400 });
       const totals = computeOfferTotals(offer);
@@ -915,6 +920,7 @@ export default async function (req) {
       const method = ['cash', 'check', 'card', 'other'].includes(data.method) ? data.method : 'check';
       const now = new Date().toISOString();
       const payments = [...(offer.payments || []), {
+        ...(requestId?{manual_request_id:requestId}:{}),
         amount,
         method,
         provider: 'manual',

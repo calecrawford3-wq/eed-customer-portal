@@ -316,6 +316,7 @@
       "items": {
         "type": "object",
         "properties": {
+          "manual_request_id":{"type":"string","description":"Idempotency key for an offline receipt recorded on the invoice."},
           "amount": {
             "type": "number"
           },
