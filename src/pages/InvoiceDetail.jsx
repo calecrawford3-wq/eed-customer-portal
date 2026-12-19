@@ -1,3 +1,5 @@
+import { AssistanceInvoiceBilling } from '@/components/assistance/AssistanceShopBilling';
+import { isEafInvoice } from '@/lib/assistanceShopBilling';
 import React, { useState, useEffect, useRef } from "react";
 import { useDocumentDraft } from "@/hooks/useDocumentDraft";
 import DocumentDraftStatus from "@/components/DocumentDraftStatus";
@@ -900,6 +902,10 @@ function InvoiceEditor({ search }) {
 
   if (id && invoiceLoading) {
     return <LoadingState />;
+  }
+
+  if (isEafInvoice(invoice?.[0])) {
+    return <AssistanceInvoiceBilling key={id} invoice={invoice[0]} customer={customer} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform} specSheet={selectedSpecSheet}/>;
   }
 
   if (printPartsListMode) {

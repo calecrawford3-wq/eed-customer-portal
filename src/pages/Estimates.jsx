@@ -1,3 +1,4 @@
+import { isEafEstimate,convertEafEstimate } from '@/lib/assistanceShopBilling';
 import React, { useState, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -47,7 +48,7 @@ export default function Estimates() {
     queryFn: () => base44.entities.Job.list("-created_date", 1000),
   });
   const jobEstimateIds = new Set(jobs.map(j => j.estimate_id).filter(Boolean));
-  const standaloneEstimates = estimates.filter(e => !jobEstimateIds.has(e.id));
+  const standaloneEstimates = estimates.filter(e => !jobEstimateIds.has(e.id) || isEafEstimate(e));
 
   const { data: customers = [] } = useQuery({
     queryKey: ["customers"],
@@ -100,6 +101,7 @@ export default function Estimates() {
 
   const convertToInvoice = useMutation({
     mutationFn: /** @param {Record<string, any>} estimate */ async (estimate) => {
+      if (isEafEstimate(estimate)) return convertEafEstimate(estimate);
       const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
       const invoice = await base44.entities.Invoice.create({
         invoice_number: invoiceNumber,
@@ -129,7 +131,7 @@ export default function Estimates() {
       toast.success("Converted to invoice!");
       navigate(`/InvoiceDetail?id=${invoice.id}`);
     },
-    onError: () => toast.error("Failed to convert to invoice"),
+    onError: e => toast.error(e.message || "Failed to convert to invoice"),
   });
 
   const getCustomer = (id) => customers.find(c => c.id === id);
@@ -167,8 +169,8 @@ export default function Estimates() {
     <div className="p-4 md:p-8">
       <div className="flex items-center justify-between mb-6 md:mb-8 gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">Standalone Estimates</h1>
-          <p className="text-slate-500 mt-1">Non-job quotes and standalone work · {filtered.length} estimate{filtered.length === 1 ? "" : "s"}</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">Estimates</h1>
+          <p className="text-slate-500 mt-1">Standalone and Engine Assistance estimates · {filtered.length} estimate{filtered.length === 1 ? "" : "s"}</p>
         </div>
         <Link to="/EstimateDetail?new=1&standalone=1">
           <Button className="bg-[#e20404] hover:bg-[#c00303] text-white">
@@ -352,14 +354,14 @@ export default function Estimates() {
                         <Link to={`/EstimateDetail?id=${e.id}`}><Button size="sm" variant="outline">View</Button></Link>
                         {e.invoice_id ? (
                           <Link to={`/InvoiceDetail?id=${e.invoice_id}`}><Button size="sm" variant="outline" className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">View Invoice</Button></Link>
-                        ) : e.status === "approved" && (
+                        ) : (e.status === "approved" || isEafEstimate(e)) && (
                           <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => convertToInvoice.mutate(e)}>
                             → Invoice
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmState({ open: true, title: "Delete Estimate", message: "Delete this estimate? This cannot be undone.", confirmLabel: "Delete", onConfirm: () => deleteMutation.mutate(e.id) })}>
+                        {!isEafEstimate(e) && <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmState({ open: true, title: "Delete Estimate", message: "Delete this estimate? This cannot be undone.", confirmLabel: "Delete", onConfirm: () => deleteMutation.mutate(e.id) })}>
                           <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
+                        </Button>}
                         {e.archived ? (
                           <Button size="sm" variant="ghost" className="text-blue-500 hover:text-blue-700" title="Unarchive" onClick={() => { archiveMutation.mutate({ id: e.id, archived: false }); toast.success("Estimate restored to active"); }}>
                             <ArchiveRestore className="w-3.5 h-3.5" />

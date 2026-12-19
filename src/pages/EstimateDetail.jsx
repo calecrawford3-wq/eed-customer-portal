@@ -1,3 +1,4 @@
+import { AssistanceEstimateBilling } from '@/components/assistance/AssistanceShopBilling';
 import React, { useState, useEffect, useRef } from "react";
 import { useDocumentDraft } from "@/hooks/useDocumentDraft";
 import DocumentDraftStatus from "@/components/DocumentDraftStatus";
@@ -1669,13 +1670,8 @@ function EstimateEditor({ search }) {
 
   const shopEstimate = estimate?.[0];
   if (id && /^EST-EAF-\d{4}-\d+$/.test(shopEstimate?.estimate_number || "")) {
-    return <div className="mx-auto max-w-5xl p-4 md:p-8">
-      <p className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        Internal Engine Assistance shop estimate. Use the original assistance offer for customer approval and payment.
-      </p>
-      <DocumentPartPlan key={partCoverage.key} document={shopEstimate} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />
-      <PrintableEstimate estimate={shopEstimate} customer={customer || { first_name: "", last_name: "" }} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform} />
-    </div>;
+    return <AssistanceEstimateBilling estimate={shopEstimate} customer={customer || {first_name:"",last_name:""}} settings={settingsData?.[0]} customerEngine={selectedEngine} platform={selectedEnginePlatform}
+      parts={<DocumentPartPlan key={partCoverage.key} document={shopEstimate} lines={documentPartRows(shopEstimate.line_items, shopEstimate.addons)} coverage={partCoverage} />}/>;
   }
 
   if (printMode) {

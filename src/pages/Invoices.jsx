@@ -1,3 +1,4 @@
+import { isEafInvoice } from '@/lib/assistanceShopBilling';
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -194,14 +195,14 @@ export default function Invoices() {
                     <td className="px-4 py-3">
                       <div className="flex gap-2 justify-end">
                         <Link to={`/InvoiceDetail?id=${inv.id}`}><Button size="sm" variant="outline">View</Button></Link>
-                        {["sent","partial","overdue"].includes(inv.status) && (
+                        {!isEafInvoice(inv) && ["sent","partial","overdue"].includes(inv.status) && (
                           <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => markPaid.mutate(inv)}>
                             Mark Paid
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmState({ open: true, title: "Delete Invoice", message: "Delete this invoice? This cannot be undone.", confirmLabel: "Delete", onConfirm: () => deleteMutation.mutate(inv.id) })}>
+                        {!isEafInvoice(inv) && <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-600" onClick={() => setConfirmState({ open: true, title: "Delete Invoice", message: "Delete this invoice? This cannot be undone.", confirmLabel: "Delete", onConfirm: () => deleteMutation.mutate(inv.id) })}>
                           <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
+                        </Button>}
                       </div>
                     </td>
                   </tr>

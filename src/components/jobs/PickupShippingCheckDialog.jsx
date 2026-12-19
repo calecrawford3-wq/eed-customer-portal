@@ -1,3 +1,4 @@
+import { isEafInvoice } from '@/lib/assistanceShopBilling';
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -113,6 +114,7 @@ export default function PickupShippingCheckDialog({ job, open, onClose, onFinali
     try {
       const invoice = invoices[0];
       if (!invoice) { toast.error("No invoice to record payment against."); return; }
+      if(isEafInvoice(invoice)){onClose();navigate("/InvoiceDetail?id="+invoice.id);return;}
       const newPayment = { amount, method: paymentMethod, note: paymentNote || "", date: paymentDate };
       const allPayments = [...(invoice.payments || []), newPayment];
       const paidTotal = allPayments.reduce((s, p) => s + (p.amount || 0), 0);

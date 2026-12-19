@@ -1,3 +1,4 @@
+import { isEafEstimate,isEafInvoice } from '@/lib/assistanceShopBilling';
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
@@ -35,7 +36,7 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
         <Card className="border-0 shadow-sm">
           <CardContent className="py-8 text-center">
             <p className="text-sm text-slate-400 mb-3">No invoices linked to this job yet.</p>
-            {job.job_type === "machining" && estimate && <div className="mb-3"><Link to={"/EstimateDetail?id="+estimate.id+"&job_id="+job.id+"&job_type=machining&return_job=1"}><Button>Convert to Invoice</Button></Link><p className="text-xs text-slate-500 mt-2">Open the estimate to approve or convert it.</p></div>}<Button size="sm" variant="outline" onClick={() => setLinkOpen(true)}>
+            {(job.job_type === "machining" || isEafEstimate(estimate)) && estimate && <div className="mb-3"><Link to={"/EstimateDetail?id="+estimate.id+"&job_id="+job.id+"&job_type=machining&return_job=1"}><Button>Convert to Invoice</Button></Link><p className="text-xs text-slate-500 mt-2">Open the estimate to approve or convert it.</p></div>}<Button size="sm" variant="outline" onClick={() => setLinkOpen(true)}>
               <Link2 className="w-4 h-4 mr-1" /> Link Invoice
             </Button>
           </CardContent>
@@ -46,6 +47,7 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
   }
 
   const recordPayment = async (inv) => {
+    if(isEafInvoice(inv))return;
     const amount = Number(payForm.amount);
     if (!amount || amount <= 0) { toast.error("Enter a valid amount"); return; }
     setSaving(true);
@@ -70,6 +72,7 @@ export default function JobInvoiceTab({ job, invoices, estimate }) {
   };
 
   const deletePayment = async (inv, idx) => {
+    if(isEafInvoice(inv))return;
     const payments = (inv.payments || []).filter((_, i) => i !== idx);
     const totalPaid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
     const credits = Number(inv.applied_credits) || 0;
