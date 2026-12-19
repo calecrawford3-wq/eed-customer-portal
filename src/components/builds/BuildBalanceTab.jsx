@@ -9,7 +9,7 @@ import {
 
 const g=balanceGram;
 const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
-const pickTitle={pistons:"Pistons",hardware:"Ring packs",pins:"Wrist pins",locks:"Pin locks / buttons",rods:"Connecting rods",bearings:"Rod bearing shell pairs"};
+const pickTitle={pistons:"Pistons",hardware:"Ring packs",pins:"Wrist pins",locks:"Pin locks / buttons",rods:"Connecting rods",bolts:"Rod bolts",bearings:"Rod bearing shell pairs"};
 const inputStyle="w-full min-w-[5.25rem] rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-950 tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600";
 const trimStyle={padding:"8px 5px",borderBottom:"1px solid #cbd5e1",verticalAlign:"top"};
 const help={
@@ -17,21 +17,22 @@ const help={
   hardware:"Rings stay in their original bore unless you explicitly pair them with pistons. Enter 0 if not used.",
   pins:"Pins can move unless you restrict a pin or pair pins with their pistons.",
   locks:"Weigh both locks or buttons as one set. Enter 0 if not used. A blank cylinder field lets that set move.",
-  rods:"Rod ends are weighed with the matched cap and bolts, without bearing shells. Whole rod weight is a cross-check.",
+  rods:"Weigh the rod with its own matched cap, without bolts or bearing shells. Whole rod weight, if entered, also excludes bolts and shells.",
+  bolts:"Weigh two compatible rod bolts together as one set. Leave Allowed cylinders blank to let the set move. Use only bolts approved for that rod and permitted for reuse.",
   bearings:"Weigh each matching shell pair together. Leave Allowed cylinders blank to let it move. Only use combinations that fit, and verify oil clearance on the final rod, shells, and journal.",
 };
 
 function BalanceTable({data,plan,bench=false}) {
   return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
-    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Rings, locks / shells","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
+    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Rings, locks, shells / bolts","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
     <tbody>{balanceRows.map(k=>{
       const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[(data.pairRings||data.pairedPistonParts)?plan.p[k]:k]||p;
-      const lock=data.locks?.[plan.l[k]], shell=data.locks?data.bearings[plan.b[k]]:null;
+      const lock=data.locks?.[plan.l[k]], shell=data.locks?data.bearings[plan.b[k]]:null, bolts=data.bolts?.[plan.t[k]];
       return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
         <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
-        <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {lock?balanceLetters[plan.l[k]]+" · ":""}{g(lock?.mass??hw.locks)}<br/>Shells {shell?balanceLetters[plan.b[k]]+" · ":""}{g(shell?.mass??data.bearings[k])}</small></td>
+        <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {lock?balanceLetters[plan.l[k]]+" · ":""}{g(lock?.mass??hw.locks)}<br/>Shells {shell?balanceLetters[plan.b[k]]+" · ":""}{g(shell?.mass??data.bearings[k])}{bolts&&<><br/>Bolts {balanceLetters[plan.t[k]]} · {g(bolts.mass)}</>}</small></td>
         <td style={trimStyle}>{plan.delta[k] ? <><b>{g(plan.delta[k])}</b><br/><small>Target piston {g(p.mass-plan.delta[k])}</small></> : "None"}</td>
         <td style={trimStyle}>{g(plan.final[k])}</td><td style={trimStyle}>{g(plan.rot[k])}</td></tr>;
     })}</tbody>
@@ -119,6 +120,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
         })()}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
         {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Check the correct piston or bore before re-entering them. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
+        {group==="rods"&&draft.previousRodWeights?.some(r=>r.small||r.big||r.total)&&<details className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900"><summary>Earlier rod weights included bolts. Reweigh without bolts to use this draft.</summary><p>Previous small / big / whole weights (g): {draft.previousRodWeights.map((r,i)=>balanceLetters[i]+": "+[r.small,r.big,r.total].map(x=>x||"—").join(" / ")).join(" · ")}.</p></details>}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{rowsByCylinder?"Cylinder":pairedHardware?"Piston":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
           <tbody>{balanceRows.map(i=>{
             const id=rowsByCylinder?i+1:balanceLetters[i];
@@ -148,7 +150,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       </div>
       <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
       {plan.recExcess>0&&<p className="text-sm text-amber-800">Reciprocating target not met. Do not exceed the approved trim caps.</p>}
-      {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Check rod big-end and shell selection; piston trimming cannot change it. {balanceOverBand(plan.rot,calculation.data.rotTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (rod "+balanceLetters[plan.r[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}.</p>}
+      {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Check rod big-end, shell, and bolt selection; piston trimming cannot change it. {balanceOverBand(plan.rot,calculation.data.rotTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (rod "+balanceLetters[plan.r[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}.</p>}
       {plan.recExcess>0&&<p className="text-sm text-amber-800">{balanceOverBand(plan.final,calculation.data.recTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (piston "+balanceLetters[plan.p[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}. This is excess in the assembly, not permission to remove it.</p>}
       <div className="overflow-x-auto"><div className="min-w-[660px]"><BalanceTable data={calculation.data} plan={plan}/></div></div>
     </section>}
@@ -166,6 +168,6 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
       <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
     </section>}
-    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells. Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
+    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells + both rod bolts. Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
   </section>;
 }

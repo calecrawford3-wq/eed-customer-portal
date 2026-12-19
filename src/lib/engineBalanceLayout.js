@@ -8,29 +8,30 @@ const spread=v=>Math.max(...v)-Math.min(...v);
 const add=v=>v.reduce((a,b)=>a+b,0);
 function lower(a,b){if(!b)return true;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false;}
 function matchLayout(data){
- const {pistons,pins,rods,bearings,hardware,pairedPistonParts,pairRings,pairLocks,locks,locked,recTarget,rotTarget}=data;
+ const {pistons,pins,rods,bearings,hardware,pairedPistonParts,pairRings,pairLocks,locks,bolts,locked,recTarget,rotTarget}=data;
  const constrained=(collection)=>orders.filter(order=>order.every((i,c)=>collection[i].allowed.includes(c)));
  const ps=constrained(pistons),is=constrained(pins),rs=constrained(rods);
  const shellOrders=locks?constrained(bearings):[range];
+ const boltOrders=bolts?constrained(bolts):[range];
  const lockOrders=locks?constrained(locks):[range];
  const rotating=rs.map(r=>{
   let best=null;
-  for(const b of shellOrders){
-   const rot=range.map(k=>rods[r[k]].big+(locks?bearings[b[k]].mass:bearings[k]));
+  for(const b of shellOrders)for(const t of boltOrders){
+   const rot=range.map(k=>rods[r[k]].big+(locks?bearings[b[k]].mass:bearings[k])+(bolts?bolts[t[k]].mass:0));
    const width=spread(rot);
-   if(!best||width<best.width)best={b,rot,width};
+   if(!best||width<best.width)best={b,t,rot,width};
   }
   return best;
  });
  const fits=(q,p)=>q.some(other=>other.every((n,k)=>n===p[k]));
  let baseline=null,planned=null,count=0;
- function candidate(p,i,r,b,l,rec,rot,delta){
+ function candidate(p,i,r,b,l,t,rec,rot,delta){
   const final=rec.map((x,k)=>x-delta[k]),recSpread=spread(final),rotSpread=spread(rot);
   const recExcess=recTarget==null?0:Math.max(0,recSpread-recTarget);
   const rotExcess=rotTarget==null?0:Math.max(0,rotSpread-rotTarget);
   const unspecified=(recTarget==null?recSpread:0)+(rotTarget==null?rotSpread:0);
   const removal=add(delta);
-  return {p,i,r,b,l,rec,rot,final,delta,recSpread,rotSpread,recExcess,rotExcess,removal,
+  return {p,i,r,b,l,t,rec,rot,final,delta,recSpread,rotSpread,recExcess,rotExcess,removal,
    score:[recExcess+rotExcess,Math.max(recExcess,rotExcess),removal,unspecified,recSpread+rotSpread]};
  }
  for(const p of ps)
@@ -38,20 +39,20 @@ function matchLayout(data){
  for(let j=0;j<rs.length;j++){
   const r=rs[j], shell=rotating[j];
   if(!shell)continue;
-  const {b,rot}=shell;
+  const {b,t,rot}=shell;
   const partial=range.map(k=>pistons[p[k]].mass+pins[i[k]].mass+rods[r[k]].small+
    (locks?hardware[pairRings?p[k]:k].rings:hardware?hardware[pairedPistonParts?p[k]:k].rings+hardware[pairedPistonParts?p[k]:k].locks:pistons[p[k]].rings+pistons[p[k]].locks));
   for(const l of pairLocks?(fits(lockOrders,p)?[p]:[]):lockOrders){
-  count+=shellOrders.length;
+  count+=shellOrders.length*boltOrders.length;
   const rec=locks?partial.map((v,k)=>v+locks[l[k]].mass):partial;
-  const base=candidate(p,i,r,b,l,rec,rot,[0,0,0,0]);
+  const base=candidate(p,i,r,b,l,t,rec,rot,[0,0,0,0]);
   if(lower(base.score,baseline?.score))baseline=base;
   if(recTarget!=null){
    const low=Math.min(...rec);
    const bestPossible=Math.max(0,Math.max(...rec.map((v,k)=>v-pistons[p[k]].limit))-low);
    const attainable=Math.max(bestPossible,recTarget);
    const delta=rec.map(v=>Math.max(0,v-low-attainable));
-   const plan=candidate(p,i,r,b,l,rec,rot,delta);
+   const plan=candidate(p,i,r,b,l,t,rec,rot,delta);
    if(lower(plan.score,planned?.score))planned=plan;
   }
  }
@@ -107,18 +108,20 @@ export const balanceGroups={
   pins:oldGroups.pins,
   locks:[['mass','Locks / buttons (g)'],['allowed','Allowed cylinders']],
   rods:oldGroups.rods,
+  bolts:[['mass','Two-bolt set (g)'],['allowed','Allowed cylinders']],
   bearings:[...oldGroups.bearings,['allowed','Allowed cylinders']],
 };
-function buildCurrent(raw){
+function buildCurrent(raw,version=5){
   const prior=buildDraft(raw);
-  const current=raw?.v===4;
+  const current=[4,5].includes(raw?.v);
+  const separate=raw?.v===5;
   const paired=prior.pairedPistonParts;
   const parts=(group,oldMass)=>range.map(i=>({
     mass:cleanText(current?raw[group]?.[i]?.mass:oldMass(i)),
     allowed:cleanText(current?raw[group]?.[i]?.allowed:''),
   }));
   return {
-    v:4, locked:current?raw.locked===true:prior.locked||paired,
+    v:version, locked:current?raw.locked===true:prior.locked||paired,
     pairRings:current?raw.pairRings===true:paired,
     pairLocks:current?raw.pairLocks===true:paired,
     recTarget:current?cleanText(raw.recTarget):prior.recTarget,
@@ -128,15 +131,22 @@ function buildCurrent(raw){
     pairedHardware:prior.pairedHardware.map(h=>({rings:h.rings})),
     pins:prior.pins,
     locks:parts('locks',i=>(paired?prior.pairedHardware:prior.hardware)[i].locks),
-    rods:prior.rods,
+    rods:version===5&&!separate?prior.rods.map(r=>({small:'',big:'',total:'',allowed:r.allowed})):prior.rods,
+    ...(version===5?{
+      bolts:parts('bolts',()=> ''),
+      previousRodWeights:range.map(i=>{
+        const row=separate?raw.previousRodWeights?.[i]:prior.rods[i];
+        return {small:cleanText(row?.small),big:cleanText(row?.big),total:cleanText(row?.total)};
+      }),
+    }:{}),
     bearings:parts('bearings',i=>prior.bearings[i].mass),
     legacyHardware:current?range.map(i=>({rings:cleanText(raw.legacyHardware?.[i]?.rings),locks:cleanText(raw.legacyHardware?.[i]?.locks)})):prior.legacyHardware,
   };
 }
 export function balanceWeightsReady(draft) {
-  if(draft.v===4)return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
+  if([4,5].includes(draft.v))return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
     draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
-    draft.locks.every(l=>l.mass.trim())&&(draft.pairRings?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim());
+    (draft.v!==5||draft.bolts.every(t=>t.mass.trim()))&&draft.locks.every(l=>l.mass.trim())&&(draft.pairRings?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim());
   // Don't show missing-field errors while the operator is still weighing.
   return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
     draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
@@ -157,8 +167,8 @@ function cylinders(value,label) {
   return [...new Set(t.split(/[ ,]+/).map(x=>Number(x)-1))];
 }
 export function calculateBuildBalance(raw,{legacy=false}={}) {
-  const modern=raw?.v===4&&!legacy;
-  const d=legacy?buildLegacyDraft(raw):modern?buildCurrent(raw):buildDraft(raw);
+  const modern=[4,5].includes(raw?.v)&&!legacy;
+  const d=legacy?buildLegacyDraft(raw):modern?buildCurrent(raw,raw.v):buildDraft(raw);
   const data={
     locked:d.locked,
     recTarget:milligrams(legacy?d.recTarget:d.recTarget||DEFAULT_BALANCE_TARGET_G,'Reciprocating spread target',{optional:true,zero:true,max:100}),
@@ -187,6 +197,7 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
       const label='Rod '+balanceLetters[i];
       return {small:milligrams(r.small,label+' small end'),big:milligrams(r.big,label+' big end'),total:milligrams(r.total,label+' whole weight',{optional:true}),allowed:cylinders(r.allowed,label)};
     }),
+    ...(d.v===5?{bolts:d.bolts.map((t,i)=>({mass:milligrams(t.mass,'Rod bolt set '+balanceLetters[i]),allowed:cylinders(t.allowed,'Rod bolt set '+balanceLetters[i])}))}:{}),
     bearings:d.bearings.map((b,i)=>modern?{mass:milligrams(b.mass,'Shell pair '+balanceLetters[i]),allowed:cylinders(b.allowed,'Shell pair '+balanceLetters[i])}:milligrams(b.mass,'Cylinder '+(i+1)+' shell pair')),
   };
   const out=matchLayout(data);
@@ -194,15 +205,15 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
   return {data,...out};
 }
 export function encodeBuildBalance(draft,mode) {
-  const normalized=draft?.v===4?buildCurrent(draft):buildDraft(draft), result=calculateBuildBalance(normalized);
+  const normalized=[4,5].includes(draft?.v)?buildCurrent(draft,draft.v):buildDraft(draft), result=calculateBuildBalance(normalized);
   if(!['baseline','planned'].includes(mode)||!result[mode])throw Error('Choose a calculated layout.');
   return JSON.stringify({v:normalized.v,mode,draft:normalized});
 }
 export function readSavedBuildBalance(serialized) {
   try {
     const payload=JSON.parse(serialized||'null');
-    if(![1,2,3,4].includes(payload?.v) || !['baseline','planned'].includes(payload.mode))return null;
-    if(payload.v===4&&payload.draft?.v!==4)return null;
+    if(![1,2,3,4,5].includes(payload?.v) || !['baseline','planned'].includes(payload.mode))return null;
+    if([4,5].includes(payload.v)&&payload.draft?.v!==payload.v)return null;
     const raw=payload.v===2?{...payload.draft,v:2,pairedPistonParts:false}:payload.draft;
     const result=calculateBuildBalance(raw,{legacy:payload.v===1});
     return result[payload.mode] ? {...result,mode:payload.mode,plan:result[payload.mode]} : null;
@@ -212,7 +223,7 @@ export function validBalanceRecord(field,value) {
   if(typeof value!=='string'||value.length>8192)return false;
   if(value==='')return field==='balance_draft_json';
   if(field==='balance_layout_json')return !!readSavedBuildBalance(value);
-  try {const raw=JSON.parse(value);return JSON.stringify(raw?.v===4?buildCurrent(raw):[2,3].includes(raw?.v)?buildDraft(raw,raw.v):buildLegacyDraft(raw))===value;}catch{return false;}
+  try {const raw=JSON.parse(value);return JSON.stringify([4,5].includes(raw?.v)?buildCurrent(raw,raw.v):[2,3].includes(raw?.v)?buildDraft(raw,raw.v):buildLegacyDraft(raw))===value;}catch{return false;}
 }
 export const balanceGram=x=>(x/1000).toFixed(3).replace(/(\.\d\d)0$/,'$1');
 
