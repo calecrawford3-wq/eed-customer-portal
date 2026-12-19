@@ -13,18 +13,18 @@ const pickTitle={pistons:"Pistons",hardware:"Rings and pin locks / buttons by cy
 const inputStyle="w-full min-w-[5.25rem] rounded-md border border-slate-300 bg-white px-2 py-2 text-sm text-slate-950 tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600";
 const trimStyle={padding:"8px 5px",borderBottom:"1px solid #cbd5e1",verticalAlign:"top"};
 const help={
-  pistons:"Lock a used bare piston to its original bore. The lock doesn’t assign its ring pack, locks, buttons, or pin. Leave the trim cap blank to allow no removal.",
+  pistons:"Lock a used piston to its original bore. Its other parts follow only when pairing is on. Leave the trim cap blank to allow no removal.",
   hardware:"Use the rings and both pin locks or buttons assigned to each bore. Enter 0 if not used. These entries are separate from the piston lock.",
-  pins:"Pins are matched separately. Keep a pin with its piston only if they’re a verified matched pair. Leave cylinder restrictions in place for pins that cannot move.",
+  pins:"Pin A follows piston A when pairing is on. With pairing off, pins are matched independently within their allowed cylinders.",
   rods:"Rod ends are weighed with the matched cap and bolts, without bearing shells. Whole rod weight is a cross-check.",
   bearings:"Enter the combined weight of both shells. These stay assigned to their cylinder.",
 };
 
 function BalanceTable({data,plan,bench=false}) {
   return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
-    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Bore hardware / shells","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
+    <thead><tr style={{background:"#f1f5f9",textAlign:"left"}}>{["Cylinder","Piston","Pin","Rod","Rings, locks / shells","Piston trim","Reciprocating","Rotating"].map(s=><th key={s} scope="col" style={trimStyle}>{s}</th>)}</tr></thead>
     <tbody>{balanceRows.map(k=>{
-      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[k]||p;
+      const p=data.pistons[plan.p[k]], pin=data.pins[plan.i[k]], r=data.rods[plan.r[k]], hw=data.hardware?.[data.pairedPistonParts?plan.p[k]:k]||p;
       return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
         <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
@@ -103,23 +103,28 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       <p className="mt-2 text-xs text-slate-600">Default: 0.50 g maximum spread in each group. That’s a shop target, not a Suzuki specification or an RPM guarantee. Only enter tighter targets your scale and fixture can repeat.</p>
     </div>
     <div className="grid gap-3">
-      {Object.entries(balanceGroups).map(([group,fields])=><section key={group} className="min-w-0 rounded-lg border bg-white p-4">
-        <h3 className="font-bold">{pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{help[group]}</p>
+      {Object.entries(balanceGroups).map(([group,fields])=>{
+        const pairedHardware=group==="hardware"&&draft.pairedPistonParts;
+        const source=pairedHardware?"pairedHardware":group;
+        const rowsByCylinder=group==="bearings"||(group==="hardware"&&!pairedHardware);
+        return <section key={group} className="min-w-0 rounded-lg border bg-white p-4">
+        <h3 className="font-bold">{pairedHardware?"Rings and pin locks / buttons by piston":pickTitle[group]}</h3><p className="mb-2 text-sm text-slate-600">{pairedHardware?"Enter the rings and both locks or buttons for each piston A–D. They travel with that piston. Use 0 if not used.":help[group]}</p>
+        {group==="pistons"&&<label className="mb-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={draft.pairedPistonParts} onChange={e=>modify({...draft,pairedPistonParts:e.target.checked,locked:false})}/> Keep each piston with its pin, rings, and locks / buttons</label>}
+        {group==="pistons"&&!draft.pairedPistonParts&&draft.locked&&<p className="mb-2 text-sm text-slate-600">This older draft still has pin-only pairing. <button className="underline" type="button" onClick={()=>modify({...draft,locked:false})}>Release pin pairing</button></p>}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
-        {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Assign them to their correct bores before recalculating. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
-        {group==="pins"&&<label className="flex gap-2 items-center mb-2 text-sm font-medium"><input type="checkbox" checked={draft.locked} onChange={e=>modify({...draft,locked:e.target.checked})}/> Keep pin A with piston A, and so on</label>}
-        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{["bearings","hardware"].includes(group)?"Cylinder":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
+        {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Check the correct piston or bore before re-entering them. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
+        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{rowsByCylinder?"Cylinder":pairedHardware?"Piston":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
           <tbody>{balanceRows.map(i=>{
-            const id=["bearings","hardware"].includes(group)?i+1:balanceLetters[i];
+            const id=rowsByCylinder?i+1:balanceLetters[i];
             return <tr key={i} className="border-b last:border-b-0"><th scope="row" className="p-1 w-12">{id}</th>
               {fields.map(([key,label])=><td key={key} className="p-1">{group==="pistons"&&key==="allowed"?
                 <select className={inputStyle} aria-label={"Piston "+id+" bore lock"} value={draft[group][i][key]} onChange={e=>boreLock(i,e.target.value)}>
                   <option value="">Any cylinder</option>{balanceRows.map(c=><option key={c} value={String(c+1)}>Cylinder {c+1}</option>)}
                   {draft[group][i][key]&&!/^[1-4]$/.test(draft[group][i][key])&&<option value={draft[group][i][key]}>Allowed: {draft[group][i][key]}</option>}
-                </select> : <input className={inputStyle} aria-label={pickTitle[group]+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[group][i][key]} onChange={e=>update(group,i,key,e.target.value)}/>}</td>)}
+                </select> : <input className={inputStyle} aria-label={(pairedHardware?"Piston hardware":pickTitle[group])+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[source][i][key]} onChange={e=>update(source,i,key,e.target.value)}/>}</td>)}
             </tr>;
           })}</tbody></table></div>
-      </section>)}
+      </section>;})}
     </div>
     <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button><p className="text-sm text-slate-600">{ready?"Layout updates as weights change.":"Enter all weights to calculate automatically."}</p>{unlinked
       ? <><Button type="button" variant="outline" onClick={()=>{if(window.confirm("Clear this bench worksheet?")){onClear();setComputed(null);setError("");}}}>Clear weights</Button><p className="text-sm text-slate-600">Bench worksheet only. Nothing is written to a job or build.</p></>

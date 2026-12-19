@@ -32,7 +32,7 @@ test('uses a distinct saved snapshot, enforces trim limit, and keeps rotating sp
  d.pistons[0].mass='200';
  assert.equal(readSavedBuildBalance(raw).plan.recSpread,before);
  assert.equal(validBalanceRecord('balance_layout_json',raw),true);
- assert.equal(readSavedBuildBalance(raw.replace('"v":2','"v":99')),null);
+ assert.equal(readSavedBuildBalance(raw.replace('"v":3','"v":99')),null);
 });
 test('same build is verified and saved with the actual draft and chosen plan; customer allowlist omits both fields',async()=>{
  const d=fixture(),draft=JSON.stringify(d),selected=encodeBuildBalance(d,'baseline');
@@ -108,4 +108,36 @@ test('within target requires no material removal, and blank caps never authorize
  const {planned}=calculateBuildBalance(d);
  assert.equal(planned.removal,0);
  assert.ok(planned.recExcess>0);
+});
+
+test('pairing carries pin, rings, and buttons with a piston moved to another bore; rods and bearings are separate',()=>{
+ const d=fixture();d.pistons[0].allowed='3';d.rods[0].allowed='1';
+ d.pairedHardware.forEach((h,k)=>Object.assign(h,{rings:String(14+k),locks:String(2+k)}));
+ d.hardware[2]={rings:'8',locks:'1'};
+ const independent=calculateBuildBalance(d);
+ assert.equal(independent.baseline.p[2],0);
+ assert.equal(independent.data.hardware[2].rings,8000);
+ d.pairedPistonParts=true;
+ assert.equal(balanceWeightsReady(d),true);
+ const r=calculateBuildBalance(d),p=r.baseline;
+ assert.equal(p.p[2],0);assert.equal(p.i[2],0);assert.equal(p.r[0],0);
+ assert.equal(p.rec[2],r.data.pistons[0].mass+r.data.pins[0].mass+r.data.rods[p.r[2]].small+16000);
+ assert.equal(p.rot[2],r.data.rods[p.r[2]].big+r.data.bearings[2]);
+ const persisted=encodeBuildBalance(d,'baseline');
+ assert.equal(readSavedBuildBalance(persisted).data.pairedPistonParts,true);
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(readBalanceDraft(JSON.stringify(d)))),true);
+ d.pins[0].allowed='1';
+ assert.throws(()=>calculateBuildBalance(d),/No valid/);
+});
+test('an older saved pin-only layout keeps rings and buttons assigned by bore',()=>{
+ const latest=fixture();latest.locked=true;latest.pistons[0].allowed='3';latest.hardware[2].rings='8';
+ const {pairedPistonParts,pairedHardware,...previous}=latest;previous.v=2;
+ const persisted=JSON.stringify({v:2,mode:'baseline',draft:previous});
+ const r=readSavedBuildBalance(persisted);
+ assert.ok(r);
+ assert.equal(r.data.pairedPistonParts,false);
+ assert.equal(r.plan.p[2],0);
+ assert.equal(r.plan.i[2],0);
+ assert.equal(r.data.hardware[2].rings,8000);
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(previous)),true);
 });
