@@ -413,7 +413,7 @@ function BuildDetailEditor({ buildId }) {
         />
       )}
 
-      <Tabs defaultValue="details">
+      <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab")==="balance"?"balance":"details"}>
         <TabsList className="flex flex-wrap h-auto">
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger value="cam">Cam Info</TabsTrigger>

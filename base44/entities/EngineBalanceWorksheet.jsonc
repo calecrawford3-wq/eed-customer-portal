@@ -1,0 +1,16 @@
+{
+  "name": "EngineBalanceWorksheet",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "draft_json": { "type": "string", "maxLength": 8192 },
+    "preferred_mode": { "type": "string", "enum": ["auto", "baseline", "planned"], "default": "auto" }
+  },
+  "required": ["name", "draft_json"],
+  "rls": {
+    "create": { "user_condition": { "role": "admin" } },
+    "read": { "$and": [{ "created_by_id": "{{user.id}}" }, { "user_condition": { "role": "admin" } }] },
+    "update": { "$and": [{ "created_by_id": "{{user.id}}" }, { "user_condition": { "role": "admin" } }] },
+    "delete": { "$and": [{ "created_by_id": "{{user.id}}" }, { "user_condition": { "role": "admin" } }] }
+  }
+}

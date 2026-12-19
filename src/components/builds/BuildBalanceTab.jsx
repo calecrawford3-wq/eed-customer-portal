@@ -7,6 +7,8 @@ import {
   DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand,
 } from "@/lib/engineBalanceLayout";
 
+import { chooseBenchMode } from "@/lib/balanceBench";
+
 const g=balanceGram;
 const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
 const pickTitle={pistons:"Pistons",hardware:"Ring packs",pins:"Wrist pins",locks:"Pin locks / buttons",rods:"Connecting rods",bolts:"Rod bolts",bearings:"Rod bearing shell pairs"};
@@ -52,7 +54,7 @@ export function BalancePrintSection({serialized}) {
   </section>;
 }
 
-export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false, onClear}) {
+export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false, onClear, preferredMode, onModeSelect}) {
   const draftJson=editor.value("balance_draft_json"), layoutJson=editor.value("balance_layout_json");
   const draft=useMemo(()=>readBalanceDraft(draftJson),[draftJson]);
   const saved=useMemo(()=>readSavedBuildBalance(layoutJson),[layoutJson]);
@@ -68,7 +70,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
   const calculate=()=>{
     try{
       const result=calculateBuildBalance(draft);
-      setMode(result.planned?.removal>0 && result.planned.recExcess<result.baseline.recExcess?"planned":"baseline");
+      setMode(chooseBenchMode(result,preferredMode));
       setComputed({draftJson,result});setError("");
     }catch(e){setComputed(null);setError(e.message);}
   };
@@ -76,7 +78,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
     if(!ready)return;
     const timer=setTimeout(calculate,250);
     return ()=>clearTimeout(timer);
-  },[ready,draftJson]);
+  },[ready,draftJson,preferredMode]);
   const boreLock=(i,value)=>update("pistons",i,"allowed",value);
   const pistonSetLock=()=>modify({...draft,pistons:draft.pistons.map((p,i)=>({...p,allowed:String(i+1)}))});
   const printLayout=()=>{
@@ -134,14 +136,14 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       </section>;})}
     </div>
     <div className="flex flex-wrap items-center gap-3"><Button type="button" onClick={calculate}><Calculator className="mr-2 h-4 w-4"/>Calculate layouts</Button><p className="text-sm text-slate-600">{ready?"Layout updates as weights change.":"Enter all weights to calculate automatically."}</p>{unlinked
-      ? <><Button type="button" variant="outline" onClick={()=>{if(window.confirm("Clear this bench worksheet?")){onClear();setComputed(null);setError("");}}}>Clear weights</Button><p className="text-sm text-slate-600">Bench worksheet only. Nothing is written to a job or build.</p></>
+      ? <><Button type="button" variant="outline" onClick={()=>{if(window.confirm("Clear this bench worksheet?")){onClear();setComputed(null);setError("");}}}>Clear weights</Button><p className="text-sm text-slate-600">Bench changes won’t update a build unless you choose Assign to build.</p></>
       : <p className="text-sm text-slate-600">Weights autosave to this build. Changes do not replace your saved cylinder layout until you select Save layout.</p>}</div>
     {error&&<p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
     {plan&&<section className="space-y-3 rounded-lg border bg-white p-4" aria-label="Calculated cylinder layout">
       <div className="flex flex-wrap gap-2 items-center justify-between"><div><h3 className="font-bold">{modeLabel[mode]}</h3><p className="text-sm text-slate-600">{calculation.count.toLocaleString()} allowed layouts accounted for. All weights in grams.</p></div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>setMode("baseline")}>As-is</Button>
-          {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>setMode("planned")}>Piston trim plan</Button>}
+          <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>{setMode("baseline");onModeSelect?.("baseline");}}>As-is</Button>
+          {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>{setMode("planned");onModeSelect?.("planned");}}>Piston trim plan</Button>}
           {unlinked
             ? <Button type="button" size="sm" onClick={printLayout}><Printer className="mr-2 h-4 w-4"/>Print layout</Button>
             : <Button type="button" size="sm" disabled={editor.isSaving} onClick={saveLayout}><Save className="mr-2 h-4 w-4"/>Save layout</Button>}
