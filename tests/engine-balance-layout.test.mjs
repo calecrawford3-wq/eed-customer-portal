@@ -13,7 +13,7 @@ function fixture(){
  d.pins.forEach((p,i)=>p.mass=String(53+(i*.25)));
  d.rods.forEach((r,i)=>Object.assign(r,{big:'177.1',small:'84.4',total:'261.5'}));
  d.bearings.forEach(b=>b.mass='9.50');
- return d;
+ return JSON.parse(encodeBuildBalance(d,'baseline')).draft;
 }
 test('enumerates all unrestricted placements and obeys cylinder pins',()=>{
  const d=fixture();assert.equal(calculateBuildBalance(d).count,13824);
@@ -154,14 +154,14 @@ test('unrestricted locks and shell pairs can both move while rings stay in their
  d.rods.forEach((r,i)=>Object.assign(r,{big:String(177+i),allowed:String(i+1)}));
  d.bearings.forEach((b,i)=>b.mass=String(9+i));
  d.locks.forEach((l,i)=>l.mass=String(1+i));
- d.hardware.forEach((h,i)=>h.rings=String(9+i));
+ d.hardware.forEach((h,i)=>h.rings=(9+i/10).toFixed(1));
  assert.equal(balanceWeightsReady(d),true);
  const r=calculateBuildBalance(d);
  assert.deepEqual(r.baseline.b,[3,2,1,0]);
  assert.deepEqual(r.baseline.l,[3,2,1,0]);
- assert.equal(r.baseline.recSpread,3000);
+ assert.equal(r.baseline.recSpread,300);
  assert.equal(r.baseline.rotSpread,0);
- assert.deepEqual(r.data.hardware.map(h=>h.rings),[9000,10000,11000,12000]);
+ assert.deepEqual(r.data.hardware.map(h=>h.rings),[9000,9100,9200,9300]);
  assert.equal(r.count,576);
  const raw=encodeBuildBalance(d,'baseline');
  assert.equal(validBalanceRecord('balance_layout_json',raw),true);
