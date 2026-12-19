@@ -822,6 +822,7 @@ export default async function (req) {
     if (action === 'revoke_offer') {
       const offer = await loadOffer(str(data.offer_id, 60));
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
+      if(offer.shop_invoice_id)return Response.json({error:'This offer shares a shop invoice. Review the linked billing before revoking it.'},{status:409});
       const updated = await offers.update(offer.id, {
         status: 'void',
         share_token: newToken(),
@@ -896,7 +897,7 @@ export default async function (req) {
     if (action === 'record_manual_payment') {
       const offer = await loadOffer(str(data.offer_id, 60));
       if (!offer) return Response.json({ error: 'Offer not found' }, { status: 404 });
-      if(data.invoice_id && (offer.shop_invoice_id!==str(data.invoice_id,60)||!['cash','check','other'].includes(data.method)))
+      if(data.invoice_id && (offer.shop_invoice_id!==str(data.invoice_id,60)||!['cash','check','other'].includes(data.method)||['void','expired','draft','declined'].includes(offer.status)))
         return Response.json({error:'Only cash, check, or other offline payments can be recorded from the linked invoice.'},{status:409});
       const requestId=data.invoice_id?str(data.request_id,60):'';
       if(data.invoice_id&&!/^[0-9a-f-]{36}$/i.test(requestId))return Response.json({error:'Payment request ID required'},{status:400});
