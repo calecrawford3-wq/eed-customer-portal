@@ -8,33 +8,53 @@ const spread=v=>Math.max(...v)-Math.min(...v);
 const add=v=>v.reduce((a,b)=>a+b,0);
 function lower(a,b){if(!b)return true;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false;}
 function matchLayout(data){
- const {pistons,pins,rods,bearings,hardware,pairedPistonParts,locked,recTarget,rotTarget}=data;
+ const {pistons,pins,rods,bearings,hardware,pairedPistonParts,pairRings,pairLocks,locks,locked,recTarget,rotTarget}=data;
  const constrained=(collection)=>orders.filter(order=>order.every((i,c)=>collection[i].allowed.includes(c)));
  const ps=constrained(pistons),is=constrained(pins),rs=constrained(rods);
+ const shellOrders=locks?constrained(bearings):[range];
+ const lockOrders=locks?constrained(locks):[range];
+ const rotating=rs.map(r=>{
+  let best=null;
+  for(const b of shellOrders){
+   const rot=range.map(k=>rods[r[k]].big+(locks?bearings[b[k]].mass:bearings[k]));
+   const width=spread(rot);
+   if(!best||width<best.width)best={b,rot,width};
+  }
+  return best;
+ });
+ const fits=(q,p)=>q.some(other=>other.every((n,k)=>n===p[k]));
  let baseline=null,planned=null,count=0;
- function candidate(p,i,r,rec,rot,delta){
+ function candidate(p,i,r,b,l,rec,rot,delta){
   const final=rec.map((x,k)=>x-delta[k]),recSpread=spread(final),rotSpread=spread(rot);
   const recExcess=recTarget==null?0:Math.max(0,recSpread-recTarget);
   const rotExcess=rotTarget==null?0:Math.max(0,rotSpread-rotTarget);
   const unspecified=(recTarget==null?recSpread:0)+(rotTarget==null?rotSpread:0);
   const removal=add(delta);
-  return {p,i,r,rec,rot,final,delta,recSpread,rotSpread,recExcess,rotExcess,removal,
+  return {p,i,r,b,l,rec,rot,final,delta,recSpread,rotSpread,recExcess,rotExcess,removal,
    score:[recExcess+rotExcess,Math.max(recExcess,rotExcess),removal,unspecified,recSpread+rotSpread]};
  }
- for(const p of ps)for(const i of (locked||pairedPistonParts)?(is.some(other=>other.every((n,k)=>n===p[k]))?[p]:[]):is)for(const r of rs){
-  count++;
-  const rec=range.map(k=>pistons[p[k]].mass+(hardware?hardware[pairedPistonParts?p[k]:k].rings+hardware[pairedPistonParts?p[k]:k].locks:pistons[p[k]].rings+pistons[p[k]].locks)+pins[i[k]].mass+rods[r[k]].small);
-  const rot=range.map(k=>rods[r[k]].big+bearings[k]);
-  const base=candidate(p,i,r,rec,rot,[0,0,0,0]);
+ for(const p of ps)
+ for(const i of (locked||pairedPistonParts)?(fits(is,p)?[p]:[]):is)
+ for(let j=0;j<rs.length;j++){
+  const r=rs[j], shell=rotating[j];
+  if(!shell)continue;
+  const {b,rot}=shell;
+  const partial=range.map(k=>pistons[p[k]].mass+pins[i[k]].mass+rods[r[k]].small+
+   (locks?hardware[pairRings?p[k]:k].rings:hardware?hardware[pairedPistonParts?p[k]:k].rings+hardware[pairedPistonParts?p[k]:k].locks:pistons[p[k]].rings+pistons[p[k]].locks));
+  for(const l of pairLocks?(fits(lockOrders,p)?[p]:[]):lockOrders){
+  count+=shellOrders.length;
+  const rec=locks?partial.map((v,k)=>v+locks[l[k]].mass):partial;
+  const base=candidate(p,i,r,b,l,rec,rot,[0,0,0,0]);
   if(lower(base.score,baseline?.score))baseline=base;
   if(recTarget!=null){
    const low=Math.min(...rec);
    const bestPossible=Math.max(0,Math.max(...rec.map((v,k)=>v-pistons[p[k]].limit))-low);
    const attainable=Math.max(bestPossible,recTarget);
    const delta=rec.map(v=>Math.max(0,v-low-attainable));
-   const plan=candidate(p,i,r,rec,rot,delta);
+   const plan=candidate(p,i,r,b,l,rec,rot,delta);
    if(lower(plan.score,planned?.score))planned=plan;
   }
+ }
  }
  return {baseline,planned,count};
 }
@@ -42,7 +62,7 @@ export {matchLayout};
 
 export const DEFAULT_BALANCE_TARGET_G='0.50';
 const oldPistonFields=[['mass','Bare piston (g)'],['rings','Ring pack (g)'],['locks','Locks / buttons (g)'],['limit','Trim cap (g)'],['allowed','Allowed cylinders']];
-export const balanceGroups={
+const oldGroups={
   pistons:[['mass','Bare piston (g)'],['limit','Approved trim cap (g)'],['allowed','Piston bore lock']],
   hardware:[['rings','Ring pack (g)'],['locks','Locks / buttons (g)']],
   pins:[['mass','Pin weight (g)'],['allowed','Allowed cylinders']],
@@ -53,8 +73,8 @@ export const balanceLetters='ABCD';
 export const balanceRows=range;
 const cleanText=v=>typeof v==='string'?v.slice(0,20):'';
 const fieldsFor=legacy=>legacy
- ? {pistons:oldPistonFields,pins:balanceGroups.pins,rods:balanceGroups.rods,bearings:balanceGroups.bearings}
- : balanceGroups;
+ ? {pistons:oldPistonFields,pins:oldGroups.pins,rods:oldGroups.rods,bearings:oldGroups.bearings}
+ : oldGroups;
 function buildLegacyDraft(raw) {
   return {
     locked:raw?.locked!==false,recTarget:cleanText(raw?.recTarget),rotTarget:cleanText(raw?.rotTarget),
@@ -68,7 +88,7 @@ function buildDraft(raw,version=3) {
     locked:raw?.locked===true,
     recTarget:[2,3].includes(raw?.v)?cleanText(raw.recTarget):cleanText(raw?.recTarget)||DEFAULT_BALANCE_TARGET_G,
     rotTarget:[2,3].includes(raw?.v)?cleanText(raw.rotTarget):cleanText(raw?.rotTarget)||DEFAULT_BALANCE_TARGET_G,
-    ...Object.fromEntries(Object.entries(balanceGroups).map(([g,fields])=>[g,range.map(i=>Object.fromEntries(fields.map(([f])=>[f,cleanText(raw?.[g]?.[i]?.[f])])))])),
+    ...Object.fromEntries(Object.entries(oldGroups).map(([g,fields])=>[g,range.map(i=>Object.fromEntries(fields.map(([f])=>[f,cleanText(raw?.[g]?.[i]?.[f])])))])),
     legacyHardware:range.map(i=>({
       rings:cleanText(previousLayout?raw.pistons?.[i]?.rings:raw?.legacyHardware?.[i]?.rings),
       locks:cleanText(previousLayout?raw.pistons?.[i]?.locks:raw?.legacyHardware?.[i]?.locks),
@@ -81,14 +101,49 @@ function buildDraft(raw,version=3) {
     }:{}),
   };
 }
+export const balanceGroups={
+  pistons:oldGroups.pistons,
+  hardware:[['rings','Ring pack (g)']],
+  pins:oldGroups.pins,
+  locks:[['mass','Locks / buttons (g)'],['allowed','Allowed cylinders']],
+  rods:oldGroups.rods,
+  bearings:[...oldGroups.bearings,['allowed','Allowed cylinders']],
+};
+function buildCurrent(raw){
+  const prior=buildDraft(raw);
+  const current=raw?.v===4;
+  const paired=prior.pairedPistonParts;
+  const parts=(group,oldMass)=>range.map(i=>({
+    mass:cleanText(current?raw[group]?.[i]?.mass:oldMass(i)),
+    allowed:cleanText(current?raw[group]?.[i]?.allowed:''),
+  }));
+  return {
+    v:4, locked:current?raw.locked===true:prior.locked||paired,
+    pairRings:current?raw.pairRings===true:paired,
+    pairLocks:current?raw.pairLocks===true:paired,
+    recTarget:current?cleanText(raw.recTarget):prior.recTarget,
+    rotTarget:current?cleanText(raw.rotTarget):prior.rotTarget,
+    pistons:prior.pistons,
+    hardware:prior.hardware.map(h=>({rings:h.rings})),
+    pairedHardware:prior.pairedHardware.map(h=>({rings:h.rings})),
+    pins:prior.pins,
+    locks:parts('locks',i=>(paired?prior.pairedHardware:prior.hardware)[i].locks),
+    rods:prior.rods,
+    bearings:parts('bearings',i=>prior.bearings[i].mass),
+    legacyHardware:current?range.map(i=>({rings:cleanText(raw.legacyHardware?.[i]?.rings),locks:cleanText(raw.legacyHardware?.[i]?.locks)})):prior.legacyHardware,
+  };
+}
 export function balanceWeightsReady(draft) {
+  if(draft.v===4)return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
+    draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
+    draft.locks.every(l=>l.mass.trim())&&(draft.pairRings?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim());
   // Don't show missing-field errors while the operator is still weighing.
   return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
     draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
     (draft.pairedPistonParts?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim()&&h.locks.trim());
 }
 export function readBalanceDraft(serialized) {
-  try{return buildDraft(JSON.parse(serialized||'null'));}catch{return buildDraft(null);}
+  try{return buildCurrent(JSON.parse(serialized||'null'));}catch{return buildCurrent(null);}
 }
 function milligrams(value,label,{optional=false,zero=false,fallback=null,max=4000}={}) {
   const t=value.trim();
@@ -102,7 +157,8 @@ function cylinders(value,label) {
   return [...new Set(t.split(/[ ,]+/).map(x=>Number(x)-1))];
 }
 export function calculateBuildBalance(raw,{legacy=false}={}) {
-  const d=legacy?buildLegacyDraft(raw):buildDraft(raw);
+  const modern=raw?.v===4&&!legacy;
+  const d=legacy?buildLegacyDraft(raw):modern?buildCurrent(raw):buildDraft(raw);
   const data={
     locked:d.locked,
     recTarget:milligrams(legacy?d.recTarget:d.recTarget||DEFAULT_BALANCE_TARGET_G,'Reciprocating spread target',{optional:true,zero:true,max:100}),
@@ -113,7 +169,13 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
       if(limit>=mass)throw Error(label+' trim cap must be less than the piston weight.');
       return {mass,limit,...(legacy?{rings:milligrams(p.rings,label+' rings',{zero:true}),locks:milligrams(p.locks,label+' locks',{zero:true})}:{}),allowed:cylinders(p.allowed,label)};
     }),
-    ...(legacy?{}:{
+    ...(legacy?{}:modern?{
+      pairRings:d.pairRings,pairLocks:d.pairLocks,
+      hardware:(d.pairRings?d.pairedHardware:d.hardware).map((h,i)=>({
+        rings:milligrams(h.rings,(d.pairRings?'Piston '+balanceLetters[i]:'Cylinder '+(i+1))+' ring pack',{zero:true}),
+      })),
+      locks:d.locks.map((l,i)=>({mass:milligrams(l.mass,'Lock set '+balanceLetters[i],{zero:true}),allowed:cylinders(l.allowed,'Lock set '+balanceLetters[i])})),
+    }:{
       pairedPistonParts:d.pairedPistonParts,
       hardware:(d.pairedPistonParts?d.pairedHardware:d.hardware).map((h,i)=>{
         const label=d.pairedPistonParts?'Piston '+balanceLetters[i]:'Cylinder '+(i+1);
@@ -125,21 +187,22 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
       const label='Rod '+balanceLetters[i];
       return {small:milligrams(r.small,label+' small end'),big:milligrams(r.big,label+' big end'),total:milligrams(r.total,label+' whole weight',{optional:true}),allowed:cylinders(r.allowed,label)};
     }),
-    bearings:d.bearings.map((b,i)=>milligrams(b.mass,'Cylinder '+(i+1)+' shell pair')),
+    bearings:d.bearings.map((b,i)=>modern?{mass:milligrams(b.mass,'Shell pair '+balanceLetters[i]),allowed:cylinders(b.allowed,'Shell pair '+balanceLetters[i])}:milligrams(b.mass,'Cylinder '+(i+1)+' shell pair')),
   };
   const out=matchLayout(data);
-  if(!out.baseline)throw Error('No valid one-to-one layout. Check cylinder restrictions and locked pin pairings.');
+  if(!out.baseline)throw Error('No valid one-to-one layout. Check cylinder restrictions and piston pairings.');
   return {data,...out};
 }
 export function encodeBuildBalance(draft,mode) {
-  const normalized=buildDraft(draft), result=calculateBuildBalance(normalized);
+  const normalized=draft?.v===4?buildCurrent(draft):buildDraft(draft), result=calculateBuildBalance(normalized);
   if(!['baseline','planned'].includes(mode)||!result[mode])throw Error('Choose a calculated layout.');
-  return JSON.stringify({v:3,mode,draft:normalized});
+  return JSON.stringify({v:normalized.v,mode,draft:normalized});
 }
 export function readSavedBuildBalance(serialized) {
   try {
     const payload=JSON.parse(serialized||'null');
-    if(![1,2,3].includes(payload?.v) || !['baseline','planned'].includes(payload.mode))return null;
+    if(![1,2,3,4].includes(payload?.v) || !['baseline','planned'].includes(payload.mode))return null;
+    if(payload.v===4&&payload.draft?.v!==4)return null;
     const raw=payload.v===2?{...payload.draft,v:2,pairedPistonParts:false}:payload.draft;
     const result=calculateBuildBalance(raw,{legacy:payload.v===1});
     return result[payload.mode] ? {...result,mode:payload.mode,plan:result[payload.mode]} : null;
@@ -149,7 +212,7 @@ export function validBalanceRecord(field,value) {
   if(typeof value!=='string'||value.length>8192)return false;
   if(value==='')return field==='balance_draft_json';
   if(field==='balance_layout_json')return !!readSavedBuildBalance(value);
-  try {const raw=JSON.parse(value);return JSON.stringify([2,3].includes(raw?.v)?buildDraft(raw,raw.v):buildLegacyDraft(raw))===value;}catch{return false;}
+  try {const raw=JSON.parse(value);return JSON.stringify(raw?.v===4?buildCurrent(raw):[2,3].includes(raw?.v)?buildDraft(raw,raw.v):buildLegacyDraft(raw))===value;}catch{return false;}
 }
 export const balanceGram=x=>(x/1000).toFixed(3).replace(/(\.\d\d)0$/,'$1');
 
