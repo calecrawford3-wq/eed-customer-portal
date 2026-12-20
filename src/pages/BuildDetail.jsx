@@ -471,7 +471,7 @@ function BuildDetailEditor({ buildId }) {
           />
         </TabsContent>
 
-        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json}/></TabsContent>
+        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
         <TabsContent value="specs" className="mt-6">
           <BuildSpecsTab
             specSheet={specSheet}

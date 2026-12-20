@@ -306,7 +306,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
             priorBuild={priorBuild}
           />
         </TabsContent>
-        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json}/></TabsContent>
+        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
         <TabsContent value="specs" className="mt-4">
           <BuildSpecsTab specSheet={specSheet} getSpecTypeLabel={getSpecTypeLabel} />
         </TabsContent>

@@ -67,7 +67,7 @@ test('the Engineering bench route is separate and has tab-local working state wi
  assert.match(page,/<BuildBalanceTab[^\n]+editor=\{sessionEditor\} unlinked/);
  assert.match(page,/EngineBalanceWorksheet/);assert.match(page,/assignBenchWorksheet/);
  assert.match(widget,/unlinked&&plan/);
- assert.match(widget,/Print layout/);
+ assert.match(widget,/Print shop worksheet/);
 });
 
 test('the shop defaults use half-gram targets; piston bore locks leave pins eligible and hardware on its own cylinders',()=>{

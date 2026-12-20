@@ -8,6 +8,8 @@ import {
 } from "@/lib/engineBalanceLayout";
 
 import { chooseBenchMode } from "@/lib/balanceBench";
+import { usePublicCompanyLogo } from "@/hooks/useCompanyLogo";
+import CustomerBalanceReport, { customerBalancePrintStyle } from "./CustomerBalanceReport";
 
 const g=balanceGram;
 const modeLabel={baseline:"As-is layout",planned:"Piston trim layout"};
@@ -54,14 +56,16 @@ export function BalancePrintSection({serialized}) {
   </section>;
 }
 
-export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false, onClear, preferredMode, onModeSelect}) {
+export default function BuildBalanceTab({editor, confirmedLayout, reportReference, unlinked=false, onClear, preferredMode, onModeSelect}) {
   const draftJson=editor.value("balance_draft_json"), layoutJson=editor.value("balance_layout_json");
   const draft=useMemo(()=>readBalanceDraft(draftJson),[draftJson]);
   const saved=useMemo(()=>readSavedBuildBalance(layoutJson),[layoutJson]);
   const [computed,setComputed]=useState(null);
   const [mode,setMode]=useState("baseline");
   const [error,setError]=useState("");
-  const printRef=useRef(null);
+  const printRef=useRef(null), customerPrintRef=useRef(null);
+  const {logoUrl}=usePublicCompanyLogo();
+  const printed=useMemo(()=>new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric"}).format(new Date()),[]);
   const ready=balanceWeightsReady(draft);
   const calculation=computed?.draftJson===draftJson?computed?.result:null;
   const plan=calculation?.[mode];
@@ -81,18 +85,23 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
   },[ready,draftJson,preferredMode]);
   const boreLock=(i,value)=>update("pistons",i,"allowed",value);
   const pistonSetLock=()=>modify({...draft,pistons:draft.pistons.map((p,i)=>({...p,allowed:String(i+1)}))});
-  const printLayout=()=>{
-    if(!printRef.current)return;
+  const customerPlan=unlinked?plan:(layoutJson===confirmedLayout?saved?.plan:null);
+  const printDocument=(source,customer=false)=>{
+    if(!source.current)return;
     const win=window.open("","_blank","width=1050,height=760");
-    if(!win){setError("Allow pop-ups for the portal, then try Print layout again.");return;}
+    if(!win){setError("Allow pop-ups for the portal, then try printing again.");return;}
     win.opener=null;
     const doc=win.document;
-    doc.title="Elite Engine Balance - Bench Layout";
+    doc.title=customer?"Elite Engine Development - Engine Balance Report":"Elite Engine Balance - Bench Layout";
     const css=doc.createElement("style");
-    css.textContent="@page{size:letter landscape;margin:0.45in}body{font:13px Arial,sans-serif;color:#111}h1{font-size:20px}tr{break-inside:avoid}";
+    css.textContent=customer?customerBalancePrintStyle:"@page{size:letter landscape;margin:0.45in}body{font:13px Arial,sans-serif;color:#111}h1{font-size:20px}tr{break-inside:avoid}";
     doc.head.append(css);
-    doc.body.append(doc.importNode(printRef.current,true));
-    win.focus();win.print();
+    doc.body.append(doc.importNode(source.current,true));
+    const images=Array.from(doc.images).filter(img=>!img.complete);
+    const ready=Promise.all(images.map(img=>new Promise(resolve=>{
+      img.addEventListener("load",resolve,{once:true});img.addEventListener("error",resolve,{once:true});
+    })));
+    void Promise.race([ready,new Promise(resolve=>setTimeout(resolve,2000))]).then(()=>{if(!win.closed){win.focus();win.print();}});
   };
   const saveLayout=()=>{
     try{
@@ -145,8 +154,9 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
           <Button type="button" size="sm" variant={mode==="baseline"?"default":"outline"} aria-pressed={mode==="baseline"} onClick={()=>{setMode("baseline");onModeSelect?.("baseline");}}>As-is</Button>
           {calculation.planned&&<Button type="button" size="sm" variant={mode==="planned"?"default":"outline"} aria-pressed={mode==="planned"} onClick={()=>{setMode("planned");onModeSelect?.("planned");}}>Piston trim plan</Button>}
           {unlinked
-            ? <Button type="button" size="sm" onClick={printLayout}><Printer className="mr-2 h-4 w-4"/>Print layout</Button>
+            ? <Button type="button" size="sm" onClick={()=>printDocument(printRef)}><Printer className="mr-2 h-4 w-4"/>Print shop worksheet</Button>
             : <Button type="button" size="sm" disabled={editor.isSaving} onClick={saveLayout}><Save className="mr-2 h-4 w-4"/>Save layout</Button>}
+          {unlinked&&customerPlan&&<Button type="button" size="sm" variant="outline" onClick={()=>printDocument(customerPrintRef,true)}><Printer className="mr-2 h-4 w-4"/>Print customer report</Button>}
         </div>
       </div>
       <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
@@ -164,8 +174,12 @@ export default function BuildBalanceTab({editor, confirmedLayout, unlinked=false
       <BalanceTable data={calculation.data} plan={plan} bench/>
       <p>Reweigh adjusted parts and verify fit and clearances. This worksheet does not replace dynamic crankshaft balancing.</p>
     </div></div>}
+    {customerPlan&&<div hidden><div ref={customerPrintRef}><CustomerBalanceReport plan={customerPlan} logoUrl={logoUrl} reference={unlinked?null:reportReference} printed={printed}/></div></div>}
     {!unlinked&&saved&&<section className="rounded-lg border bg-slate-50 p-4 overflow-x-auto">
-      <p className="text-sm font-semibold">{layoutJson===confirmedLayout?"Saved to this build":"Selected layout · save pending"}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">{layoutJson===confirmedLayout?"Saved to this build":"Selected layout · save pending"}</p>
+        <Button type="button" size="sm" variant="outline" disabled={!customerPlan} onClick={()=>printDocument(customerPrintRef,true)}><Printer className="mr-2 h-4 w-4"/>Print customer report</Button>
+      </div>
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
       <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
     </section>}
