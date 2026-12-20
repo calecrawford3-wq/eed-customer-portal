@@ -7,8 +7,22 @@ const orders=permutations(range);
 const spread=v=>Math.max(...v)-Math.min(...v);
 const add=v=>v.reduce((a,b)=>a+b,0);
 function lower(a,b){if(!b)return true;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false;}
+// Conventional 180° inline-four, equally spaced throws. These are mass
+// residuals for comparing layouts, not force or vibration at a given RPM.
+const inline4Force=w=>w[0]-w[1]-w[2]+w[3];
+const inline4Moment2=w=>-3*w[0]+w[1]-w[2]+3*w[3];
+export function inline4Residual(w){
+ return {pairGap:Math.abs(inline4Force(w)),rocking:Math.abs(inline4Moment2(w))/2};
+}
+function inline4Score(w){
+ // Normalize the rocking proxy by the outermost throw distance, so it has
+ // the same mass units as the force proxy. Weight the two proxies equally.
+ const f=inline4Force(w)*3,c=inline4Moment2(w);
+ return f*f+c*c;
+}
 function matchLayout(data){
- const {pistons,pins,rods,bearings,hardware,pairedPistonParts,pairRings,pairLocks,locks,bolts,locked,recTarget,rotTarget}=data;
+ const {pistons,pins,rods,bearings,hardware,pairedPistonParts,pairRings,pairLocks,locks,bolts,locked,recTarget,rotTarget,phaseMode}=data;
+ const phased=phaseMode==='inline180';
  const constrained=(collection)=>orders.filter(order=>order.every((i,c)=>collection[i].allowed.includes(c)));
  const ps=constrained(pistons),is=constrained(pins),rs=constrained(rods);
  const shellOrders=locks?constrained(bearings):[range];
@@ -19,40 +33,42 @@ function matchLayout(data){
   for(const b of shellOrders)for(const t of boltOrders){
    const rot=range.map(k=>rods[r[k]].big+(locks?bearings[b[k]].mass:bearings[k])+(bolts?bolts[t[k]].mass:0));
    const width=spread(rot);
-   if(!best||width<best.width)best={b,t,rot,width};
+   const phaseScore=phased?inline4Score(rot):0;
+   const score=phased?[Math.max(0,width-rotTarget),phaseScore,width]:[width];
+   if(lower(score,best?.score))best={b,t,rot,phaseScore,score};
   }
   return best;
  });
  const fits=(q,p)=>q.some(other=>other.every((n,k)=>n===p[k]));
  let baseline=null,planned=null,count=0;
- function candidate(p,i,r,b,l,t,rec,rot,delta){
+ function candidate(p,i,r,b,l,t,rec,rot,rotPhase,delta){
   const final=rec.map((x,k)=>x-delta[k]),recSpread=spread(final),rotSpread=spread(rot);
   const recExcess=recTarget==null?0:Math.max(0,recSpread-recTarget);
   const rotExcess=rotTarget==null?0:Math.max(0,rotSpread-rotTarget);
   const unspecified=(recTarget==null?recSpread:0)+(rotTarget==null?rotSpread:0);
   const removal=add(delta);
   return {p,i,r,b,l,t,rec,rot,final,delta,recSpread,rotSpread,recExcess,rotExcess,removal,
-   score:[recExcess+rotExcess,Math.max(recExcess,rotExcess),removal,unspecified,recSpread+rotSpread]};
+   score:[recExcess+rotExcess,Math.max(recExcess,rotExcess),removal,unspecified,...(phased?[inline4Score(final)+rotPhase]:[]),recSpread+rotSpread]};
  }
  for(const p of ps)
  for(const i of (locked||pairedPistonParts)?(fits(is,p)?[p]:[]):is)
  for(let j=0;j<rs.length;j++){
   const r=rs[j], shell=rotating[j];
   if(!shell)continue;
-  const {b,t,rot}=shell;
+  const {b,t,rot,phaseScore}=shell;
   const partial=range.map(k=>pistons[p[k]].mass+pins[i[k]].mass+rods[r[k]].small+
    (locks?hardware[pairRings?p[k]:k].rings:hardware?hardware[pairedPistonParts?p[k]:k].rings+hardware[pairedPistonParts?p[k]:k].locks:pistons[p[k]].rings+pistons[p[k]].locks));
   for(const l of pairLocks?(fits(lockOrders,p)?[p]:[]):lockOrders){
   count+=shellOrders.length*boltOrders.length;
   const rec=locks?partial.map((v,k)=>v+locks[l[k]].mass):partial;
-  const base=candidate(p,i,r,b,l,t,rec,rot,[0,0,0,0]);
+  const base=candidate(p,i,r,b,l,t,rec,rot,phaseScore,[0,0,0,0]);
   if(lower(base.score,baseline?.score))baseline=base;
   if(recTarget!=null){
    const low=Math.min(...rec);
    const bestPossible=Math.max(0,Math.max(...rec.map((v,k)=>v-pistons[p[k]].limit))-low);
    const attainable=Math.max(bestPossible,recTarget);
    const delta=rec.map(v=>Math.max(0,v-low-attainable));
-   const plan=candidate(p,i,r,b,l,t,rec,rot,delta);
+   const plan=candidate(p,i,r,b,l,t,rec,rot,phaseScore,delta);
    if(lower(plan.score,planned?.score))planned=plan;
   }
  }
@@ -111,7 +127,7 @@ export const balanceGroups={
   bolts:[['mass','Two-bolt set (g)'],['allowed','Allowed cylinders']],
   bearings:[...oldGroups.bearings,['allowed','Allowed cylinders']],
 };
-function buildCurrent(raw,version=5,{restoreRodWeights=false}={}){
+function buildCurrent(raw,version=5,{restoreRodWeights=false,defaultPhase=false}={}){
   const prior=buildDraft(raw);
   const current=[4,5].includes(raw?.v);
   const separate=raw?.v===5;
@@ -121,7 +137,9 @@ function buildCurrent(raw,version=5,{restoreRodWeights=false}={}){
     allowed:cleanText(current?raw[group]?.[i]?.allowed:''),
   }));
   return {
-    v:version, locked:current?raw.locked===true:prior.locked||paired,
+    v:version,
+    ...(version===5&&(raw?.phaseMode!==undefined||defaultPhase)?{phaseMode:raw?.phaseMode==='spread'?'spread':'inline180'}:{}),
+    locked:current?raw.locked===true:prior.locked||paired,
     pairRings:current?raw.pairRings===true:paired,
     pairLocks:current?raw.pairLocks===true:paired,
     recTarget:current?cleanText(raw.recTarget):prior.recTarget,
@@ -156,7 +174,7 @@ export function balanceWeightsReady(draft) {
     (draft.pairedPistonParts?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim()&&h.locks.trim());
 }
 export function readBalanceDraft(serialized) {
-  try{return buildCurrent(JSON.parse(serialized||'null'),5,{restoreRodWeights:true});}catch{return buildCurrent(null);}
+  try{return buildCurrent(JSON.parse(serialized||'null'),5,{restoreRodWeights:true,defaultPhase:true});}catch{return buildCurrent(null,5,{defaultPhase:true});}
 }
 function milligrams(value,label,{optional=false,zero=false,fallback=null,max=4000}={}) {
   const t=value.trim();
@@ -174,6 +192,7 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
   const d=legacy?buildLegacyDraft(raw):modern?buildCurrent(raw,raw.v):buildDraft(raw);
   const data={
     locked:d.locked,
+    phaseMode:d.phaseMode,
     recTarget:milligrams(legacy?d.recTarget:d.recTarget||DEFAULT_BALANCE_TARGET_G,'Reciprocating spread target',{optional:true,zero:true,max:100}),
     rotTarget:milligrams(legacy?d.rotTarget:d.rotTarget||DEFAULT_BALANCE_TARGET_G,'Rotating spread target',{optional:true,zero:true,max:100}),
     pistons:d.pistons.map((p,i)=>{

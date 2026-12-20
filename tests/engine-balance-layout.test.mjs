@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord,balanceWeightsReady,balanceOverBand} from '../src/lib/engineBalanceLayout.js';
+import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord,balanceWeightsReady,balanceOverBand,inline4Residual} from '../src/lib/engineBalanceLayout.js';
 import {persistShopEdits,BUILD_AUTOSAVE_FIELDS} from '../src/lib/shopRecordAutosave.js';
 import {allowlistBuild} from '../base44/shared/portalAllowlists.ts';
 function fixture(){
@@ -72,6 +72,7 @@ test('the Engineering bench route is separate and has tab-local working state wi
 
 test('the shop defaults use half-gram targets; piston bore locks leave pins eligible and hardware on its own cylinders',()=>{
  const blank=readBalanceDraft('');
+ assert.equal(blank.phaseMode,'inline180');
  assert.equal(blank.recTarget,'0.50');assert.equal(blank.rotTarget,'0.50');assert.equal(blank.locked,false);
  assert.equal(balanceWeightsReady(blank),false);
  const d=fixture(); d.recTarget='';d.rotTarget='';
@@ -145,7 +146,7 @@ test('an older saved pin-only layout keeps rings and buttons assigned by bore',(
 
 function currentFixture(){
  const old=fixture();
- const d=readBalanceDraft(JSON.stringify(old));
+ const d=readBalanceDraft(JSON.stringify(old));delete d.phaseMode;
  d.rods.forEach((r,i)=>Object.assign(r,old.rods[i]));
  d.bolts.forEach(t=>t.mass='4');
  return d;
@@ -247,4 +248,33 @@ test('recover archived bolt-free weights without overwriting new entries or chan
  previous.rods[0].small='85.1';
  const snapshot=encodeBuildBalance(previous,'baseline');
  assert.equal(readSavedBuildBalance(snapshot).data.rods[0].small,85100);
+});
+
+test('180° crank phasing reduces primary pair and rocking residual without adding trim or exceeding targets',()=>{
+ const d=currentFixture();d.recTarget='.50';d.rotTarget='.50';
+ d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(194+i/10),limit:'.5'}));
+ d.pins.forEach(p=>p.mass='53');d.locked=true;
+ d.rods.forEach(r=>Object.assign(r,{small:'84',big:'177'}));
+ d.bearings.forEach((b,i)=>b.mass=String(10+i/10));
+ const legacy=calculateBuildBalance(d).baseline;
+ const oldSnapshot=encodeBuildBalance(d,'baseline');
+ d.phaseMode='inline180';
+ const {baseline,planned}=calculateBuildBalance(d);
+ const score=w=>{const p=inline4Residual(w);return p.pairGap**2+(p.rocking/1.5)**2;};
+ assert.ok(score(baseline.final)<score(legacy.final));
+ assert.ok(score(baseline.rot)<score(legacy.rot));
+ assert.equal(baseline.recSpread,legacy.recSpread);
+ assert.equal(baseline.rotSpread,legacy.rotSpread);
+ assert.equal(planned.removal,0);
+ assert.deepEqual(readSavedBuildBalance(oldSnapshot).plan.p,legacy.p);
+ assert.deepEqual(readSavedBuildBalance(oldSnapshot).plan.b,legacy.b);
+ assert.deepEqual(readSavedBuildBalance(encodeBuildBalance(d,'baseline')).plan.p,baseline.p);
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(readBalanceDraft(JSON.stringify(d)))),true);
+});
+test('180° model treats cylinders 1 and 4 as a group and keeps fitment locks',()=>{
+ assert.deepEqual(inline4Residual([300100,300000,300000,300100]),{pairGap:200,rocking:0});
+ assert.deepEqual(inline4Residual([300100,300000,300200,300100]),{pairGap:0,rocking:100});
+ const d=currentFixture();d.phaseMode='inline180';d.pairLocks=true;d.pistons[0].allowed='3';d.bearings[1].allowed='2';
+ const result=calculateBuildBalance(d).baseline;
+ assert.equal(result.p[2],0);assert.equal(result.l[2],0);assert.equal(result.b[1],1);
 });

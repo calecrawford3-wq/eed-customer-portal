@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
   balanceGroups, balanceLetters, balanceRows, balanceGram, readBalanceDraft,
   calculateBuildBalance, encodeBuildBalance, readSavedBuildBalance,
-  DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand,
+  DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand, inline4Residual,
 } from "@/lib/engineBalanceLayout";
 
 import { chooseBenchMode } from "@/lib/balanceBench";
@@ -25,6 +25,12 @@ const help={
   bolts:"Weigh two compatible rod bolts together as one set. Leave Allowed cylinders blank to let the set move. Use only bolts approved for that rod and permitted for reuse.",
   bearings:"Weigh each matching shell pair together. Leave Allowed cylinders blank to let it move. Only use combinations that fit, and verify oil clearance on the final rod, shells, and journal.",
 };
+
+function PhaseSummary({data,plan}) {
+  if(data.phaseMode!=="inline180")return null;
+  const rec=inline4Residual(plan.final),rot=inline4Residual(plan.rot);
+  return <p className="text-sm">180° crank · 1 + 4 oppose 2 + 3. Primary pair difference: <b>{g(rec.pairGap)} g</b> reciprocating, <b>{g(rot.pairGap)} g</b> rotating. Rocking proxy: {g(rec.rocking)} reciprocating, {g(rot.rocking)} rotating (g × cylinder spacing).</p>;
+}
 
 function BalanceTable({data,plan,bench=false}) {
   return <table style={{width:"100%",borderCollapse:"collapse",fontSize:bench?11:13,color:"#0f172a"}}>
@@ -51,6 +57,7 @@ export function BalancePrintSection({serialized}) {
     <p style={{fontSize:11,margin:"0 0 6px"}}>Selected layout, all weights in grams. Reciprocating spread: {g(saved.plan.recSpread)} g · Rotating spread: {g(saved.plan.rotSpread)} g.</p>
     {saved.plan.recExcess>0&&<p>Reciprocating target not met.</p>}
     {saved.plan.rotExcess>0&&<p>Rotating target not met.</p>}
+    <PhaseSummary data={saved.data} plan={saved.plan}/>
     <BalanceTable data={saved.data} plan={saved.plan} bench/>
     <p style={{fontSize:10,margin:"6px 0 0"}}>Reweigh adjusted parts and verify fit and clearances. This is component matching, not a dynamic crankshaft balance.</p>
   </section>;
@@ -116,6 +123,8 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {[["recTarget","Reciprocating spread target (g)"],["rotTarget","Rotating spread target (g)"]].map(([key,label])=><label key={key} className="text-sm font-semibold">{label}<input className={inputStyle+" mt-1"} inputMode="decimal" maxLength={20} placeholder={DEFAULT_BALANCE_TARGET_G} value={draft[key]} onChange={e=>modify({...draft,[key]:e.target.value})}/></label>)}
       </div>
+      <label className="mt-3 block text-sm font-semibold">Crank layout<select className={inputStyle+" mt-1"} value={draft.phaseMode} onChange={e=>modify({...draft,phaseMode:e.target.value})}><option value="inline180">Conventional inline-four (1 &amp; 4 opposite 2 &amp; 3)</option><option value="spread">Weight spread only (no crank phasing)</option></select></label>
+      <p className="mt-2 text-xs text-slate-600">Crank-aware matching respects the spread targets and avoids extra trimming. It compares primary cancellation and end-to-end rocking, not secondary vibration or actual crankshaft balance. Use spread only for a crossplane or other crank arrangement.</p>
       <p className="mt-2 text-xs text-slate-600">Default: 0.50 g maximum spread in each group. That’s a shop target, not a Suzuki specification or an RPM guarantee. Only enter tighter targets your scale and fixture can repeat.</p>
     </div>
     <div className="grid gap-3">
@@ -160,6 +169,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
         </div>
       </div>
       <p className="text-sm"><b>Reciprocating spread:</b> {g(plan.recSpread)} g · <b>Rotating spread:</b> {g(plan.rotSpread)} g · <b>Total piston trim:</b> {g(plan.removal)} g</p>
+      <PhaseSummary data={calculation.data} plan={plan}/>
       {plan.recExcess>0&&<p className="text-sm text-amber-800">Reciprocating target not met. Do not exceed the approved trim caps.</p>}
       {plan.rotExcess>0&&<p className="text-sm text-amber-800">Rotating target not met. Check rod big-end, shell, and bolt selection; piston trimming cannot change it. {balanceOverBand(plan.rot,calculation.data.rotTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (rod "+balanceLetters[plan.r[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}.</p>}
       {plan.recExcess>0&&<p className="text-sm text-amber-800">{balanceOverBand(plan.final,calculation.data.recTarget).flatMap((n,k)=>n>0?["Cyl "+(k+1)+" (piston "+balanceLetters[plan.p[k]]+"): "+g(n)+" g over"]:[]).join(" · ")}. This is excess in the assembly, not permission to remove it.</p>}
@@ -171,6 +181,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       <p>Reciprocating spread: {g(plan.recSpread)} g · Rotating spread: {g(plan.rotSpread)} g · Total piston trim: {g(plan.removal)} g</p>
       {plan.recExcess>0&&<p>Reciprocating target not met. Do not exceed the approved trim caps.</p>}
       {plan.rotExcess>0&&<p>Rotating target not met. Piston trimming cannot correct it.</p>}
+      <PhaseSummary data={calculation.data} plan={plan}/>
       <BalanceTable data={calculation.data} plan={plan} bench/>
       <p>Reweigh adjusted parts and verify fit and clearances. This worksheet does not replace dynamic crankshaft balancing.</p>
     </div></div>}
