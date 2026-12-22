@@ -1,0 +1,40 @@
+{
+  "name": "CamDegreeMeasurement",
+  "type": "object",
+  "properties": {
+    "build_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "measurement_json": {
+      "type": "string",
+      "maxLength": 4000
+    }
+  },
+  "required": [
+    "build_id",
+    "measurement_json"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

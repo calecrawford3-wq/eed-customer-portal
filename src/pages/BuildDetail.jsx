@@ -443,6 +443,7 @@ function BuildDetailEditor({ buildId }) {
 
         <TabsContent value="cam" className="mt-6">
           <BuildCamTab
+            buildId={buildId}
             specSheet={specSheet}
             stockIntakeCenterline={stockIntakeCenterline}
             stockExhaustCenterline={stockExhaustCenterline}

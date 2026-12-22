@@ -1,4 +1,5 @@
 import React from "react";
+import BuildCamMeasurements from './BuildCamMeasurements';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
@@ -12,11 +13,13 @@ export default function BuildCamTab({
   calculateLSA,
   calculateCenterlineSeparation,
   priorBuild,
+  buildId,
 }) {
   const priorCam = priorBuild?.cam_info;
   const hasPriorCam = priorCam && (priorCam.intake_direction || priorCam.exhaust_direction);
   return (
     <div className="grid gap-6 md:grid-cols-2">
+      <BuildCamMeasurements buildId={buildId}/>
       {/* Stock Centerline Reference */}
       {(stockIntakeCenterline !== null || stockExhaustCenterline !== null) && (
         <Card className="border-0 shadow-sm md:col-span-2 bg-slate-50">

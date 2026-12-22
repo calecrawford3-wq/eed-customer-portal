@@ -281,6 +281,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
         </TabsContent>
         <TabsContent value="cam" className="mt-4">
           <BuildCamTab
+            buildId={build?.id}
             specSheet={specSheet}
             stockIntakeCenterline={stockIntakeCenterline}
             stockExhaustCenterline={stockExhaustCenterline}
