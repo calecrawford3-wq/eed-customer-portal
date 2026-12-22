@@ -116,6 +116,7 @@ import FormerEmployeeTaxPortal from './pages/FormerEmployeeTaxPortal';
 import {canStaffVisit,STAFF_SAFE_WORKSPACE_PAGES} from '@/lib/staff-page-permissions';
 
 const EngineBalance = React.lazy(() => import('./pages/EngineBalance'));
+const CamTiming = React.lazy(() => import('./pages/CamTiming'));
 const ShopManuals = React.lazy(() => import('./pages/ShopManuals'));
 
 const { Pages, mainPage } = pagesConfig;
@@ -128,7 +129,7 @@ const EXPLICIT_PAGE_NAMES = [
   "DevelopmentData", "ModelAccuracy", "DynoComparison", "PredictionRules",
   "SimilarBuilds", "ControlledChanges", "RnDEngineDeveloper", "BuildWorkflow",
   "CannedJobs", "Addons", "VoipPhonebookSettings", "VoipPhonebookSyncHistory",
-  "Jobs", "JobCard", "ReplacementRules", "ExceptionDashboard", "MachiningStation", "ShopManuals", "EngineBalance",
+  "Jobs", "JobCard", "ReplacementRules", "ExceptionDashboard", "MachiningStation", "ShopManuals", "EngineBalance", "CamTiming",
 ];
 const ALL_PAGE_NAMES = [...new Set([...Object.keys(Pages), ...EXPLICIT_PAGE_NAMES])];
 
@@ -348,6 +349,7 @@ const routes = createRoutesFromElements(
       <Route path="ExceptionDashboard" element={<ExceptionDashboard />} />
       <Route path="MachiningStation" element={<MachiningStation />} />
       <Route path="EngineBalance" element={<React.Suspense fallback={<main className="p-8">Opening engine balance…</main>}><EngineBalance /></React.Suspense>} />
+      <Route path="CamTiming" element={<React.Suspense fallback={<main className="p-8">Opening cam timing…</main>}><CamTiming /></React.Suspense>} />
       <Route path="ShopManuals" element={<React.Suspense fallback={<main className="p-8">Opening shop manuals…</main>}><ShopManuals /></React.Suspense>} />
       <Route path="*" element={<PageNotFound />} />
     </Route>
