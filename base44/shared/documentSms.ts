@@ -5,7 +5,12 @@ const SHOP='Elite Engine Development';
 export const validDocId=(x:any)=>typeof x==='string'&&/^[a-f0-9]{24}$/i.test(x);
 const tokenOK=(x:any)=>typeof x==='string'&&/^[a-zA-Z0-9_-]{16,160}$/.test(x);
 const trim=(x:any,len:number)=>String(x||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,len);
-const phone=(x:any)=>{const d=String(x||'').replace(/\D/g,'');return d.length===10&&/^[2-9]/.test(d)?'1'+d:(/^1[2-9]\d{9}$/.test(d)?d:'');};
+const phone=(x:any)=>{
+ const raw=String(x||'').trim(),d=raw.replace(/\D/g,'');
+ if(raw.startsWith('+')&&!d.startsWith('1'))return '';
+ if(/^00/.test(raw))return '';
+ return /^[2-9]\d{2}[2-9]\d{6}$/.test(d)?'1'+d:(/^1[2-9]\d{2}[2-9]\d{6}$/.test(d)?d:'');
+};
 const fmtUsd=(n:number)=>'$'+n.toFixed(2);
 const failure=(status:number,error:string)=>({status,data:{error}});
 const ok=(data:any)=>({status:200,data});
@@ -69,37 +74,38 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  }
  let customer=await one(svc.entities.Customer,doc.customer_id);
  if(!customer)return failure(404,'Linked customer not found.');
- const eligible=smsEligibility(customer,cfg.pref,true);
  const placeholder='LINK_PREVIEW_ONLY';
  if(doc.public_access_token&&!tokenOK(doc.public_access_token))return failure(409,'The saved customer link needs review.');
- const to=phone(customer.phone);
- // Unsupported numbers can use a manual share, never the SMS transport.
- if(!to&&['preview','prepare_copy'].includes(action)){
-  if(customer.sms_opt_out===true||customer[cfg.pref]===false)return failure(409,'This customer has opted out of these texts. Send by email instead.');
+ let to=phone(customer.phone);
+ const manual=action==='preview'||action==='prepare_copy';
+ if(manual&&(customer.sms_opt_out===true||customer[cfg.pref]===false))
+  return failure(409,'This customer has opted out of these texts. Send by email instead.');
+ if(action==='prepare_copy'){
   const needsPublish=doc.status==='draft';
-  const draftText=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
-  if(!draftText)return failure(409,'Save a valid document number and total before copying.');
-  if(action==='prepare_copy'){
-   if(needsPublish&&body.confirmPublish!==true)return failure(409,'Confirm making the draft available to the customer first.');
-   const token=doc.public_access_token||crypto.randomUUID().replace(/-/g,'');
+  if(needsPublish&&body.confirmPublish!==true)return failure(409,'Confirm making the draft available to the customer first.');
+  if(!docCopy(kind,doc,customer,doc.public_access_token||placeholder))return failure(409,'Save a valid document number and total before copying.');
+  const token=doc.public_access_token||crypto.randomUUID().replace(/-/g,'');
+  if(needsPublish||!doc.public_access_token){
    await entity.updateMany({id:doc.id,$and:[unchanged('public_access_token',doc.public_access_token),{customer_id:customer.id},{status:doc.status}]},{$set:{public_access_token:token,...(needsPublish?{status:'sent'}:{})}});
    const fresh=await one(entity,doc.id),recipient=await one(svc.entities.Customer,customer.id);
-   if(!fresh||!recipient||fresh.customer_id!==customer.id||fresh.archived===true||fresh.status!==(needsPublish?'sent':doc.status)||!tokenOK(fresh.public_access_token)||phone(recipient.phone)||recipient.sms_opt_out===true||recipient[cfg.pref]===false)
+   if(!fresh||!recipient||fresh.customer_id!==customer.id||fresh.archived===true||fresh.status!==(needsPublish?'sent':doc.status)||!tokenOK(fresh.public_access_token)||phone(recipient.phone)!==to||recipient.sms_opt_out===true||recipient[cfg.pref]===false)
     return failure(409,'The document or recipient changed. Reopen the preview.');
-   doc=fresh;customer=recipient;
+   doc=fresh;customer=recipient;to=phone(customer.phone);
   }
-  const needsPreparation=!tokenOK(doc.public_access_token)||doc.status==='draft';
-  const copyBody=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
-  if(!copyBody)return failure(409,'Save a valid document number and total before copying.');
-  return ok({copyOnly:true,needsPreparation,needsPublish:doc.status==='draft',recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:needsPreparation?copyBody.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+(doc.public_access_token||placeholder),'[Customer link added when prepared]'):copyBody});
  }
- if(action==='prepare_copy')return failure(409,'Use the shop number for this customer.');
- if(eligible)return failure(409,eligible);
+ const eligible=smsEligibility(customer,cfg.pref,true);
  const needsPermission=customer.sms_consent!==true;
  const reviewed=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
  if(!reviewed)return failure(409,'Save a valid document number and total before texting.');
  const review=await digest(JSON.stringify([kind,doc.id,customer.id,to,doc.status,reviewed,needsPermission]));
- if(action==='preview')return ok({review,needsPermission,to:'+'+to,recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:reviewed.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+placeholder,'[Secure customer link added when sent]'),number:doc[cfg.number]});
+ if(manual){
+  const needsPreparation=!tokenOK(doc.public_access_token)||doc.status==='draft';
+  const previewBody=needsPreparation?reviewed.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+(doc.public_access_token||placeholder),'[Customer link added when prepared]'):reviewed;
+  const info={copyReady:!needsPreparation,needsPreparation,needsPublish:doc.status==='draft',recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:previewBody,number:doc[cfg.number]};
+  if(eligible)return ok({...info,copyOnly:true,copyReason:eligible});
+  return ok({...info,review,needsPermission,to:'+'+to});
+ }
+ if(eligible)return failure(409,eligible);
  if(needsPermission&&body.confirmedPermission!==true)return failure(409,'Confirm the customer agreed to this text before sending.');
  if(body.review!==review)return failure(409,'The document or phone number changed. Reopen the preview before sending.');
  if(typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(body.requestId))return failure(400,'A send request ID is required.');

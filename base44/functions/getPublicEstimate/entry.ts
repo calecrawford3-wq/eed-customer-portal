@@ -66,6 +66,8 @@ Deno.serve(async (req) => {
       subtotal: est.subtotal,
       tax_rate: est.tax_rate,
       tax_amount: est.tax_amount,
+      discount_amount: Number(est.discount_amount) || 0,
+      shipping_cost: Number(est.shipping_cost) || 0,
       total: est.total,
       deposit_required: est.deposit_required,
       deposit_amount: est.deposit_amount,

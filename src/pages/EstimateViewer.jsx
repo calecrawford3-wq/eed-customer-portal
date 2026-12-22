@@ -7,7 +7,7 @@ import {withAllowancePricing} from "@/lib/pricingAllowance";
 
 const formatMoney = (value) => {
   if (value === null || value === undefined || isNaN(value)) return "$0.00";
-  return `$${parseFloat(value).toFixed(2)}`;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(value));
 };
 
 const calculateSubtotal = (lineItems = [], laborItems = [], machiningItems = []) => {
@@ -116,15 +116,10 @@ export default function EstimateViewer({ buildVersion }) {
         selectedUids: selectedOptionalUids,
       });
       if (response?.data?.success) {
-        setData(prev => ({
-          ...prev,
-          estimate: {
-            ...prev.estimate,
-            total: response.data.estimate.total,
-            subtotal: response.data.estimate.subtotal,
-            addons: response.data.estimate.addons,
-          },
-        }));
+        const refreshed = await base44Public.functions.invoke("getPublicEstimate", { publicAccessToken: token });
+        if (!refreshed?.data?.estimate) throw new Error("Addons were updated, but the refreshed total could not be loaded. Reload the estimate.");
+        setData(refreshed.data);
+        setSelectedOptionalUids((refreshed.data.estimate.addons || []).filter(a => a.selection_state === 'customer_selected').map(a => a.uid));
       } else {
         setAddonError(response?.data?.error || "Failed to update addons");
       }
@@ -487,12 +482,24 @@ export default function EstimateViewer({ buildVersion }) {
               <div className="space-y-2 mb-6 pb-6 border-b border-slate-200">
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-600">Subtotal</span>
-                  <span className="text-slate-900 font-semibold">{formatMoney(data.estimate?.subtotal || calculateSubtotal(data.estimate?.line_items, data.estimate?.labor_items, data.estimate?.machining_items))}</span>
+                  <span className="text-slate-900 font-semibold">{formatMoney(data.estimate?.subtotal ?? calculateSubtotal(data.estimate?.line_items, data.estimate?.labor_items, data.estimate?.machining_items))}</span>
                 </div>
                 {(data.estimate?.tax_amount || 0) > 0 && (
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-600">Tax {data.estimate?.tax_rate ? `(${data.estimate.tax_rate}%)` : ""}</span>
                     <span className="text-slate-900 font-semibold">{formatMoney(data.estimate.tax_amount)}</span>
+                  </div>
+                )}
+                {Number(data.estimate?.discount_amount) > 0 && (
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-slate-600">Discount</span>
+                    <span className="font-semibold text-emerald-700">-{formatMoney(data.estimate.discount_amount)}</span>
+                  </div>
+                )}
+                {Number(data.estimate?.shipping_cost) > 0 && (
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="text-slate-600">Shipping</span>
+                    <span className="text-slate-900 font-semibold">{formatMoney(data.estimate.shipping_cost)}</span>
                   </div>
                 )}
                 {(data.estimate?.deposit_amount || 0) > 0 && (
@@ -504,7 +511,7 @@ export default function EstimateViewer({ buildVersion }) {
               </div>
               <div className="flex justify-between items-center mb-6">
                 <span className="text-lg font-semibold text-slate-900">Total</span>
-                <span className="text-2xl font-bold text-slate-900">{formatMoney(data.estimate?.total || (calculateSubtotal(data.estimate?.line_items, data.estimate?.labor_items, data.estimate?.machining_items) + (data.estimate?.tax_amount || 0)))}</span>
+                <span className="text-2xl font-bold text-slate-900">{formatMoney(data.estimate?.total ?? (Number(data.estimate?.subtotal ?? calculateSubtotal(data.estimate?.line_items, data.estimate?.labor_items, data.estimate?.machining_items)) + Number(data.estimate?.tax_amount || 0) - Number(data.estimate?.discount_amount || 0) + Number(data.estimate?.shipping_cost || 0)))}</span>
               </div>
               {Number(data.estimate?.applied_credits) > 0 && (
                 <>
