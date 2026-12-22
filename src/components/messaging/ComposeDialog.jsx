@@ -1,4 +1,5 @@
 import React, { useRef, useMemo } from "react";
+import {requiresMms} from '../../../base44/shared/smsEncoding.js';
 import { Paperclip, Send } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -166,7 +167,7 @@ export default function ComposeDialog({
             />
             <div className="text-xs text-slate-400 text-right mt-1">
               {composeMessage.length} characters
-              {(composeMessage.length > 160 || composeAttachments.length > 0) && " · Sends as MMS"}
+              {(requiresMms(composeMessage, composeAttachments.length)) && " · Sends as MMS"}
             </div>
           </div>
 

@@ -1,4 +1,5 @@
 import {smsRows,smsStaffSender} from './smsInboxAccess.ts';
+import {requiresMms} from './smsEncoding.js';
 
 const PORTAL='https://portal.eedpower.com';
 const SHOP='Elite Engine Development';
@@ -130,7 +131,7 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  const outcome=['sent','failed','unknown'].includes(result?.status)?result.status:'unknown';
  let logged=true;
  try{
-  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,document_sms_permission:needsPermission?"confirmed_for_this_text":"on_file",media_urls:[],channel:message.length>160?'mms':'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
+  await svc.entities.Message.create({customer_id:customer.id,customer_name:trim([fresh.first_name,fresh.last_name].filter(Boolean).join(' '),100),direction:'outbound',phone_number:to,from_number:transport.from,to_number:to,body:message,document_sms_permission:needsPermission?"confirmed_for_this_text":"on_file",media_urls:[],channel:result?.channel==='mms'||requiresMms(message)?'mms':'sms',status:outcome,message_id:result?.providerId||null,staff_sender_name:smsStaffSender(user),is_read:true,sent_at:sentAt});
  }catch{logged=false;}
  let status=current.status;
  if(outcome==='sent'&&current.status==='draft'&&kind!=='additional_work'){

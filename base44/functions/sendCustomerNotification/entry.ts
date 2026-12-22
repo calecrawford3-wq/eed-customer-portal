@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.54";
 import { voipMsCall, VoipMsError } from "../../shared/voipMsApi.ts";
+import { requiresMms, isLengthRejection, sendWithLengthFallback } from "../../shared/smsEncoding.js";
 
 import {notificationSmsCopy,smsEligibility} from '../../shared/documentSms.ts';
 import {hasSmsInboxAccess,isSmsOwner,smsStaffSender} from '../../shared/smsInboxAccess.ts';
@@ -194,8 +195,8 @@ export default async function (req) {
         const apiTo = canonicalTo.slice(1);
         const apiFrom = canonicalFrom.slice(1);
         const message = String(sms_body || subject || "").trim();
-        const isMms = message.length > 160;
-        const method = isMms ? "sendMMS" : "sendSMS";
+        let isMms = requiresMms(message);
+        let method = isMms ? "sendMMS" : "sendSMS";
 
         const voipParams = {
           did: apiFrom,
@@ -210,7 +211,10 @@ export default async function (req) {
 
         for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
           try {
-            data = await voipMsCall(method, voipParams);
+            const response = await sendWithLengthFallback(voipMsCall, method, voipParams);
+        data = response.data;
+        method = response.method;
+        isMms = method === "sendMMS";
             if (data && data.status === "success") {
               confirmationId = String(
                 data.sms || data.sms_id || data.message_id || data.id || ""
@@ -224,9 +228,10 @@ export default async function (req) {
               `VoIP.ms ${method} returned status: ${data?.status || "unknown"}`;
             break;
           } catch (bridgeError) {
+        if (bridgeError?.smsMethod) { method = bridgeError.smsMethod; isMms = method === "sendMMS"; }
             const isHardError =
               bridgeError instanceof VoipMsError &&
-              (bridgeError.permanent ||
+              (bridgeError.permanent || isLengthRejection(bridgeError) ||
                 bridgeError.voipmsStatus === "invalid_phonebook");
 
             if (isHardError) {

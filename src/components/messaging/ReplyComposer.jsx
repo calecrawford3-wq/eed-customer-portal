@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import {requiresMms} from '../../../base44/shared/smsEncoding.js';
 import { Paperclip, Send } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -89,7 +90,7 @@ export default function ReplyComposer({
         <span>{`${attachments.length}/${MAX_ATTACHMENTS} files`}</span>
         <span>
           {draft.length} characters
-          {(draft.length > 160 || attachments.length > 0) && " · Sends as MMS"}
+          {(requiresMms(draft, attachments.length)) && " · Sends as MMS"}
         </span>
       </div>
     </div>

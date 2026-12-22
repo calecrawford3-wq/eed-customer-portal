@@ -1,4 +1,5 @@
 import {smsInbox} from '@/lib/smsInbox';
+import {requiresMms} from '../../base44/shared/smsEncoding.js';
 import React, { useState, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -270,7 +271,7 @@ function MessagingInbox({canSend,canDelete}) {
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const previewUrls = attachments.map((a) => a.previewUrl);
-    const isMms = draft.trim().length > 160 || attachments.length > 0;
+    const isMms = requiresMms(draft, attachments.length);
     const capturedAttachments = attachments;
     const capturedDraft = draft.trim();
 
@@ -323,7 +324,7 @@ function MessagingInbox({canSend,canDelete}) {
     const party = resolveConversationParty(customers, customerContacts, composePhone, []);
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const previewUrls = composeAttachments.map((a) => a.previewUrl);
-    const isMms = composeMessage.trim().length > 160 || composeAttachments.length > 0;
+    const isMms = requiresMms(composeMessage, composeAttachments.length);
     const phone = normalizePhone(composePhone.trim());
     const capturedAttachments = composeAttachments;
     const capturedMessage = composeMessage.trim();

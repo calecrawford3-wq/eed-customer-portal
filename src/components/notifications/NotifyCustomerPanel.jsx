@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import {requiresMms} from '../../../base44/shared/smsEncoding.js';
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -242,7 +243,7 @@ export default function NotifyCustomerPanel({
         {sendSms && hasSms && (
           <div className="space-y-1 py-1">
             <Label className="text-xs text-slate-500">
-              Text Message ({smsBody.length} chars{smsBody.length > 160 ? " — MMS" : ""})
+              Text Message ({smsBody.length} chars{requiresMms(smsBody) ? " — MMS" : ""})
             </Label>
             <Textarea
               value={smsBody}

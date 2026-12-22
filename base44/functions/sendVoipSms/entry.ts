@@ -1,5 +1,6 @@
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.40";
 import { voipMsCall, VoipMsError } from "../../shared/voipMsApi.ts";
+import { requiresMms, isLengthRejection, sendWithLengthFallback } from "../../shared/smsEncoding.js";
 import { sendPushToAllSubscriptions } from "../../shared/sendPush.ts";
 
 const MAX_MESSAGE_LENGTH = 2048;
@@ -397,11 +398,9 @@ Deno.serve(async (req) => {
      * Any media attachment forces MMS.
      * Text over 160 characters also forces MMS.
      */
-    const isMms =
-      mediaUrls.length > 0 ||
-      message.length > 160;
+    let isMms = requiresMms(message, mediaUrls.length);
 
-    const method = isMms
+    let method = isMms
       ? "sendMMS"
       : "sendSMS";
 
@@ -431,7 +430,10 @@ Deno.serve(async (req) => {
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
-        data = await voipMsCall(method, voipParams);
+        const response = await sendWithLengthFallback(voipMsCall, method, voipParams);
+        data = response.data;
+        method = response.method;
+        isMms = method === "sendMMS";
 
         if (data && data.status === "success") {
           // VoIP.ms sendSMS returns the ID in the "sms" field;
@@ -460,6 +462,7 @@ Deno.serve(async (req) => {
           `VoIP.ms ${method} returned status: ${data?.status || "unknown"}`;
         break;
       } catch (bridgeError) {
+        if (bridgeError?.smsMethod) { method = bridgeError.smsMethod; isMms = method === "sendMMS"; }
         console.error(
         `${method} API call failed (attempt ${attempt + 1}/${MAX_ATTEMPTS})`,
         JSON.stringify({
@@ -474,7 +477,7 @@ Deno.serve(async (req) => {
 
         const isHardError =
         bridgeError instanceof VoipMsError &&
-        (bridgeError.permanent ||
+        (bridgeError.permanent || isLengthRejection(bridgeError) ||
           bridgeError.voipmsStatus === "invalid_phonebook");
 
         if (isHardError) {
