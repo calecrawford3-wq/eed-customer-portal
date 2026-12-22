@@ -57,7 +57,7 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
  if(user.role!=='admin')return failure(403,'An admin account is required.');
  const {action,kind,documentId}=body||{};
  const cfg=Object.hasOwn(docs,kind)?docs[kind]:null;
- if(!cfg||!validDocId(documentId)||!['preview','send'].includes(action))return failure(400,'Choose a saved estimate, invoice, or work approval.');
+ if(!cfg||!validDocId(documentId)||!['preview','send','prepare_copy'].includes(action))return failure(400,'Choose a saved estimate, invoice, or work approval.');
  const entity=svc.entities[cfg.table];
  let doc=await one(entity,documentId);
  if(!doc||!validDocId(doc.customer_id))return failure(404,'Document or linked customer not found.');
@@ -67,12 +67,34 @@ export async function documentSmsAction(svc:any,user:any,body:any,transport:any)
   const today=['year','month','day'].map(t=>parts.find(p=>p.type===t)?.value).join('-');
   if(doc.expiry_date<today)return failure(409,'This estimate has expired. Update it before texting.');
  }
- const customer=await one(svc.entities.Customer,doc.customer_id);
+ let customer=await one(svc.entities.Customer,doc.customer_id);
+ if(!customer)return failure(404,'Linked customer not found.');
  const eligible=smsEligibility(customer,cfg.pref,true);
- if(eligible)return failure(409,eligible);
  const placeholder='LINK_PREVIEW_ONLY';
  if(doc.public_access_token&&!tokenOK(doc.public_access_token))return failure(409,'The saved customer link needs review.');
  const to=phone(customer.phone);
+ // Unsupported numbers can use a manual share, never the SMS transport.
+ if(!to&&['preview','prepare_copy'].includes(action)){
+  if(customer.sms_opt_out===true||customer[cfg.pref]===false)return failure(409,'This customer has opted out of these texts. Send by email instead.');
+  const needsPublish=doc.status==='draft';
+  const draftText=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
+  if(!draftText)return failure(409,'Save a valid document number and total before copying.');
+  if(action==='prepare_copy'){
+   if(needsPublish&&body.confirmPublish!==true)return failure(409,'Confirm making the draft available to the customer first.');
+   const token=doc.public_access_token||crypto.randomUUID().replace(/-/g,'');
+   await entity.updateMany({id:doc.id,$and:[unchanged('public_access_token',doc.public_access_token),{customer_id:customer.id},{status:doc.status}]},{$set:{public_access_token:token,...(needsPublish?{status:'sent'}:{})}});
+   const fresh=await one(entity,doc.id),recipient=await one(svc.entities.Customer,customer.id);
+   if(!fresh||!recipient||fresh.customer_id!==customer.id||fresh.archived===true||fresh.status!==(needsPublish?'sent':doc.status)||!tokenOK(fresh.public_access_token)||phone(recipient.phone)||recipient.sms_opt_out===true||recipient[cfg.pref]===false)
+    return failure(409,'The document or recipient changed. Reopen the preview.');
+   doc=fresh;customer=recipient;
+  }
+  const needsPreparation=!tokenOK(doc.public_access_token)||doc.status==='draft';
+  const copyBody=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
+  if(!copyBody)return failure(409,'Save a valid document number and total before copying.');
+  return ok({copyOnly:true,needsPreparation,needsPublish:doc.status==='draft',recipient:trim([customer.first_name,customer.last_name].filter(Boolean).join(' '),100),body:needsPreparation?copyBody.replace(PORTAL+'/'+(kind==='additional_work'?'additional-work':kind)+'/'+(doc.public_access_token||placeholder),'[Customer link added when prepared]'):copyBody});
+ }
+ if(action==='prepare_copy')return failure(409,'Use the shop number for this customer.');
+ if(eligible)return failure(409,eligible);
  const needsPermission=customer.sms_consent!==true;
  const reviewed=docCopy(kind,doc,customer,doc.public_access_token||placeholder);
  if(!reviewed)return failure(409,'Save a valid document number and total before texting.');
