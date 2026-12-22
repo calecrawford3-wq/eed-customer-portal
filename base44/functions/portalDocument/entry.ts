@@ -5,6 +5,7 @@ import { allowlistLegalDoc, allowlistEngine } from '../../shared/portalAllowlist
 import { applyApprovedAdditionalWork } from '../../shared/applyAdditionalWork.ts';
 
 import { portalCheckoutEnabled } from '../../shared/portalCheckout.ts';
+import { estimateActionOpen, estimateActionMatch } from '../../shared/estimatePublicGuard.js';
 
 export default async function(req: Request) {
   try {
@@ -35,7 +36,7 @@ export default async function(req: Request) {
     const unsigned = legal.some(d => d.status !== 'fully_signed');
     const missingLegal = (doc.contains_illegal_parts && !legal.some(d => d.document_type === 'illegal_parts')) ||
       (doc.contains_contract_engine && !legal.some(d => d.document_type === 'contract_engine' || d.document_type === 'contract'));
-    const expired = type === 'estimate' && portalExpired(doc.expiry_date);
+    const expired = type === 'estimate' && (doc.archived === true || portalExpired(doc.expiry_date));
 
     if (action === 'read') {
       let engine = null;
@@ -52,7 +53,7 @@ export default async function(req: Request) {
         awaitingShopAgreement: !!missingLegal || legal.some(d => d.status === 'pending_admin'),
         requiresSignature: unsigned || !!missingLegal, expired,
         relatedInvoices: relatedInvoices.map(i => ({ id: i.id, invoice_number: i.invoice_number, status: i.status })),
-        canApprove: !admin && type === 'estimate' && doc.status === 'sent' && !expired,
+        canApprove: !admin && type === 'estimate' && estimateActionOpen(doc),
         pendingPayments: pendingPayments.map(p => ({ amount: p.amount, method: p.payment_method, status: 'pending' })),
       });
     }
@@ -69,7 +70,8 @@ export default async function(req: Request) {
       if (type !== 'estimate' || doc.status !== 'sent' || expired) return Response.json({ error: 'This estimate is no longer awaiting approval' }, { status: 409 });
       // Optional items need explicit selection in the existing options flow.
       if ((doc.addons || []).some(a => a.selection_state === 'optional')) return Response.json({ error: 'Review optional items using Review Options before approving.' }, { status: 409 });
-      await entity.update(id, { status: 'approved' });
+      const updated = await entity.updateMany({ ...estimateActionMatch(doc), customer_id: cid }, { $set: { status: 'approved' } });
+      if (updated?.updated !== 1) return Response.json({ error: 'Estimate changed. Reload and review the latest charges.' }, { status: 409 });
       // Existing status-change workflows remain responsible for job creation.
       try {
         await base44.asServiceRole.entities.ActivityLog.create({ entity_type: 'estimate', document_id: id, document_number: doc.estimate_number,

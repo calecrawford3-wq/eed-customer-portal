@@ -66,6 +66,7 @@ import { useNavigationGuard } from "@/hooks/useNavigationGuard";
 import NavigationGuardDialog from "@/components/NavigationGuardDialog";
 import { normalizePart, normalizeKit, normalizeCoreSale, normalizeCoreCredit } from "@/lib/normalizeLineItem";
 import {resolveCompanyLogo} from "@/lib/companyLogo";
+import { estimateTotals } from '../../base44/shared/estimatePricing.js';
 
 const COMPARISON_VIEWER_BASE = "https://portal.eedpower.com/comparison";
 
@@ -449,27 +450,8 @@ function EstimateEditor({ search }) {
     finally{duplicateInFlight.current=false;setDuplicatingEstimate(false);}
   };
 
-  const recalc = (lineItems, laborItems, machiningItems, taxRate, discountType = "none", discountValue = 0, shippingCost, addons = form.addons || []) => {
-    const partTotal = lineItems.reduce((s, l) => s + (l.total || 0), 0);
-    const laborTotal = laborItems.reduce((s, l) => s + (Number(l.price) || 0), 0);
-    const machiningTotal = machiningItems.reduce((s, m) => s + (Number(m.price) || 0) * (Number(m.quantity) || 1), 0);
-    const selectedAddonTotal = (addons || []).filter(a => a.selection_state === 'preselected' || a.selection_state === 'customer_selected').reduce((s, a) => s + (Number(a.price) || 0), 0);
-    const baseSubtotal = partTotal + laborTotal + machiningTotal + selectedAddonTotal;
-    const hasEmbeddedAllowance = lineItems.some(l => l.pricing_allowance_embedded === true);
-    const pricing_allowance_amount = hasEmbeddedAllowance
-      ? Math.round(lineItems.reduce((sum,l) => sum + (l.pricing_allowance_embedded ? Math.max(0, (Number(l.unit_price)||0) - (Number(l.allowance_base_price)||0)) * (Number(l.quantity)||0) : 0), 0) * 100) / 100
-      : Math.round(Math.max(0, baseSubtotal) * (Number(form.pricing_allowance_rate) || 0)) / 100;
-    const subtotal = baseSubtotal + (hasEmbeddedAllowance ? 0 : pricing_allowance_amount);
-    const tax_amount = partTotal * (hasEmbeddedAllowance ? 1 : 1 + (Number(form.pricing_allowance_rate) || 0) / 100) * (Number(taxRate) / 100);
-    let discount_amount = 0;
-    if (discountType === "amount") {
-      discount_amount = Math.min(Number(discountValue) || 0, subtotal);
-    } else if (discountType === "percentage") {
-      discount_amount = subtotal * ((Number(discountValue) || 0) / 100);
-    }
-    const shipping = shippingCost !== undefined ? (Number(shippingCost) || 0) : (Number(form.shipping_cost) || 0);
-    return { subtotal, pricing_allowance_amount, tax_amount, discount_amount, total: subtotal + tax_amount - discount_amount + shipping };
-  };
+  const recalc = (lineItems, laborItems, machiningItems, taxRate, discountType = "none", discountValue = 0, shippingCost, addons = form.addons || []) =>
+    estimateTotals({ ...form, line_items: lineItems, labor_items: laborItems, machining_items: machiningItems, tax_rate: taxRate, discount_type: discountType, discount_value: discountValue, shipping_cost: shippingCost ?? form.shipping_cost, addons });
 
   const handleCustomerChange = (v) => {
     const cust = customers.find(c => c.id === v);

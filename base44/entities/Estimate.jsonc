@@ -126,6 +126,8 @@
       "type": "boolean",
       "default": false
     },
+    "deposit_type": {"type":"string","enum":["amount","percent"],"description":"Fixed or percentage deposit mode for estimate pricing."},
+    "deposit_percent": {"type":"number","description":"Percentage used when deposit_type is percent."},
     "deposit_amount": {
       "type": "number",
       "default": 0
@@ -165,6 +167,8 @@
           "total": {
             "type": "number"
           },
+          "pricing_allowance_embedded": {"type":"boolean","description":"True when price already includes the shop pricing allowance."},
+          "allowance_base_price": {"type":"number","description":"Base selling price before the embedded allowance."},
           "is_kit": {
             "type": "boolean",
             "default": false,

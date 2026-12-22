@@ -80,6 +80,7 @@ export default function EstimateViewer({ buildVersion }) {
       console.log("Attempting to approve estimate with token:", token);
       const response = await base44Public.functions.invoke("approvePublicEstimate", {
         publicAccessToken: token,
+        revision: data?.estimate?.revision,
       });
       console.log("Approve response:", response);
       
@@ -114,6 +115,7 @@ export default function EstimateViewer({ buildVersion }) {
       const response = await base44Public.functions.invoke("selectPublicEstimateAddons", {
         publicAccessToken: token,
         selectedUids: selectedOptionalUids,
+        revision: data?.estimate?.revision,
       });
       if (response?.data?.success) {
         const refreshed = await base44Public.functions.invoke("getPublicEstimate", { publicAccessToken: token });
@@ -428,8 +430,8 @@ export default function EstimateViewer({ buildVersion }) {
                   {displayEstimate.addons.map((addon, idx) => {
                     const isPreselected = addon.selection_state === 'preselected';
                     const isCustomerSelected = addon.selection_state === 'customer_selected';
-                    const checked = isPreselected || isCustomerSelected || selectedOptionalUids.includes(addon.uid);
-                    const disabled = isPreselected;
+                    const checked = isPreselected || selectedOptionalUids.includes(addon.uid);
+                    const disabled = isPreselected || !data.estimate?.canApprove || updatingAddons || approving;
                     return (
                       <div key={addon.uid || idx} className={`p-3 rounded-lg border ${checked ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}`}>
                         <div className="flex items-start gap-3">
@@ -465,12 +467,12 @@ export default function EstimateViewer({ buildVersion }) {
                       {addonError && <p className="text-red-600 text-sm mb-2">{addonError}</p>}
                       <button
                         onClick={handleUpdateAddons}
-                        disabled={updatingAddons || data.estimate?.status !== 'sent'}
+                        disabled={updatingAddons || approving || !data.estimate?.canApprove}
                         className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-semibold py-2 px-4 rounded-lg transition"
                       >
                         {updatingAddons ? "Updating..." : "Update Addons & Total"}
                       </button>
-                      {data.estimate?.status !== 'sent' && <p className="text-xs text-slate-400 text-center mt-2">Addons can only be updated before approval.</p>}
+                      {!data.estimate?.canApprove && <p className="text-xs text-slate-400 text-center mt-2">Addons can only be updated before approval.</p>}
                     </div>
                   );
                 })()}
@@ -549,18 +551,19 @@ export default function EstimateViewer({ buildVersion }) {
 
               {/* Required legal agreements are now served from this portal. */}
               {data.legal_document?.public_access_token && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 mb-3 text-sm"><p className="font-semibold">Required agreement</p><p className="mt-1">{data.legal_document.status === 'fully_signed' ? 'Signed' : 'Please review and sign before payment.'}</p><a className="mt-2 inline-block font-semibold text-red-700 underline" href={'/legal/'+encodeURIComponent(data.legal_document.public_access_token)}>View agreement</a></div>}
+              {data.estimate?.expired && data.estimate?.status === 'sent' && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This estimate has expired. Contact the shop for an updated estimate.</p>}
               {/* One primary action at a time: approve first, then pay. */}
               <div className="flex flex-col gap-3">
-                {data.estimate?.status === "sent" && (
+                {data.estimate?.canApprove && data.estimate?.status === "sent" && (
                   <button
                     onClick={handleApproveEstimate}
-                    disabled={approving}
+                    disabled={approving || updatingAddons || (data.estimate?.addons || []).some(a => a.selection_state !== 'preselected' && (a.selection_state === 'customer_selected') !== selectedOptionalUids.includes(a.uid))}
                     className="w-full rounded-lg bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 px-5 transition"
                   >
                     {approving ? "Approving..." : "Approve & Pay"}
                   </button>
                 )}
-                {['approved','partial'].includes(data.estimate?.status) && Number(data.estimate?.payment_amounts?.balance || 0) > 0 && (
+                {!data.estimate?.expired && ['approved','partial'].includes(data.estimate?.status) && Number(data.estimate?.payment_amounts?.balance || 0) > 0 && (
                   <button
                     onClick={handlePayNow}
                     className="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-5 transition"
@@ -568,7 +571,7 @@ export default function EstimateViewer({ buildVersion }) {
                     Pay Now
                   </button>
                 )}
-                {["sent","approved","partial"].includes(data.estimate?.status) && <PublicGuestPaymentShare documentType="estimate" publicAccessToken={token} />}
+                {!data.estimate?.expired && ["sent","approved","partial"].includes(data.estimate?.status) && <PublicGuestPaymentShare documentType="estimate" publicAccessToken={token} />}
               </div>
             </div>
 

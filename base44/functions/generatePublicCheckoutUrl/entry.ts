@@ -1,5 +1,6 @@
 import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { publicCapability } from '../../shared/publicCapability.ts';
+import { portalExpired } from '../../shared/portalDocument.ts';
 import Stripe from "npm:stripe@13.11.0";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
@@ -28,6 +29,7 @@ Deno.serve(async (req) => {
     const estimate = estimates[0];
     if(isAssistanceEstimate(estimate))return Response.json({error:assistancePaymentMessage},{status:409});
 
+    if (estimate.archived === true || portalExpired(estimate.expiry_date)) return Response.json({ error: 'Estimate unavailable' }, { status: 409 });
     // Only allow checkout if estimate is approved or sent
     if (!["sent", "approved"].includes(estimate.status)) {
       return Response.json({ error: `Checkout not available for status "${estimate.status}"` }, { status: 400 });

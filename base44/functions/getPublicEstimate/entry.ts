@@ -1,5 +1,6 @@
 import { guestEstimateLineItems, guestLaborItems, guestMachiningItems } from '../../shared/guestFields.ts';
-import { portalAmounts } from '../../shared/portalDocument.ts';
+import { portalAmounts, portalRevision, portalExpired } from '../../shared/portalDocument.ts';
+import { publicEstimateVisible, estimateActionOpen } from '../../shared/estimatePublicGuard.js';
 import { publicCapability } from '../../shared/publicCapability.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
@@ -15,7 +16,7 @@ Deno.serve(async (req) => {
     // Fetch estimate by public access token (service role—no user auth needed)
     const estimates = await base44.asServiceRole.entities.Estimate.filter({ public_access_token: publicAccessToken });
     
-    if (!estimates || estimates.length === 0 || !['sent', 'approved', 'declined', 'expired', 'paid', 'partial'].includes(estimates[0].status)) {
+    if (!estimates || estimates.length === 0 || !publicEstimateVisible(estimates[0])) {
       return Response.json({ error: 'Estimate not found' }, { status: 404 });
     }
 
@@ -57,6 +58,9 @@ Deno.serve(async (req) => {
       id: est.id,
       estimate_number: est.estimate_number,
       status: est.status,
+      canApprove: estimateActionOpen(est),
+      expired: portalExpired(est.expiry_date),
+      revision: await portalRevision(est, 'estimate'),
       issue_date: est.issue_date,
       expiry_date: est.expiry_date,
       line_items: guestEstimateLineItems(est.line_items),

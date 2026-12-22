@@ -1,10 +1,12 @@
 import { publicCapability } from '../../shared/publicCapability.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { publicEstimateVisible, estimateActionOpen, estimateActionMatch } from '../../shared/estimatePublicGuard.js';
+import { portalRevision } from '../../shared/portalDocument.ts';
 
 Deno.serve(async (req) => {
     try {
         const base44 = createClientFromRequest(req);
-        const { publicAccessToken } = await req.json();
+        const { publicAccessToken, revision } = await req.json();
 
         if (!publicCapability(publicAccessToken)) {
             return Response.json({ error: 'publicAccessToken is required' }, { status: 400 });
@@ -22,15 +24,12 @@ Deno.serve(async (req) => {
             return Response.json({ error: "This is an internal shop estimate. Use the Engine Assistance offer." }, { status: 409 });
         }
 
-        // Only allow approval if status is "sent"
-        if (estimate.status !== "sent") {
-            return Response.json({ error: `Estimate cannot be approved from status "${estimate.status}"` }, { status: 400 });
-        }
-
-        // Update status to approved only
-        const updatedEstimate = await base44.asServiceRole.entities.Estimate.update(estimate.id, {
-            status: "approved"
-        });
+        if (!publicEstimateVisible(estimate)) return Response.json({ error: 'Estimate unavailable' }, { status: 404 });
+        if (!estimateActionOpen(estimate)) return Response.json({ error: 'This estimate is no longer open for approval. Please contact the shop.' }, { status: 409 });
+        if (revision && revision !== await portalRevision(estimate, 'estimate')) return Response.json({ error: 'Estimate changed. Reload and review the latest charges.' }, { status: 409 });
+        const updated = await base44.asServiceRole.entities.Estimate.updateMany(estimateActionMatch(estimate), { $set: { status: 'approved' } });
+        if (updated?.updated !== 1) return Response.json({ error: 'Estimate changed. Reload it before approving.' }, { status: 409 });
+        const updatedEstimate = { ...estimate, status: 'approved' };
 
         // Notify admin
         try {
@@ -55,6 +54,6 @@ Deno.serve(async (req) => {
         return Response.json({ success: true, estimate: safeEstimate });
     } catch (error) {
         console.error("Error approving public estimate:", error);
-        return Response.json({ error: error.message }, { status: 500 });
+        return Response.json({ error: 'Unable to approve estimate' }, { status: 500 });
     }
 });

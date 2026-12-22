@@ -11,7 +11,7 @@ export async function ownedGuestDocument(base44: any, user: any, type: string, i
   return { doc, entity };
 }
 export function guestVisible(doc: any, type: string) {
-  return !!doc.customer_id && (type === 'estimate' ? ['sent', 'approved', 'partial', 'paid'].includes(doc.status) : ['sent', 'partial', 'paid', 'overdue'].includes(doc.status));
+  return !!doc.customer_id && (type === 'estimate' ? doc.archived !== true && ['sent', 'approved', 'partial', 'paid'].includes(doc.status) : ['sent', 'partial', 'paid', 'overdue'].includes(doc.status));
 }
 // Shared preview/checkout gate. Payers cannot approve work or sign agreements.
 export async function guestPaymentState(base44: any, doc: any, type: string) {

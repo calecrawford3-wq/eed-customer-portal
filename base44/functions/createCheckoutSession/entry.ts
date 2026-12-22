@@ -1,5 +1,6 @@
 import { isAssistanceEstimate,isAssistanceInvoice,assistancePaymentMessage } from '../../shared/assistanceBilling.ts';
 import { publicCapability } from '../../shared/publicCapability.ts';
+import { portalExpired } from '../../shared/portalDocument.ts';
 import Stripe from "npm:stripe@13.11.0";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.25";
 
@@ -45,6 +46,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: "Document or customer not found" }, { status: 404 });
     }
 
+    if(type === 'estimate' && (document.archived === true || portalExpired(document.expiry_date))) return Response.json({error:'Estimate unavailable'},{status:409});
     if(isAssistanceInvoice(document)||isAssistanceEstimate(document))return Response.json({error:assistancePaymentMessage},{status:409});
     const appId = Deno.env.get("BASE44_APP_ID");
     const PUBLIC_VIEWER_URL = "https://billing.eedpower.com";
