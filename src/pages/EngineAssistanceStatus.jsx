@@ -13,10 +13,10 @@ import StatusBadge from "@/components/assistance/StatusBadge";
 import IncomeVerificationStep from "@/components/assistance/IncomeVerificationStep";
 
 const COPY = {
-  pending_payment: "Your application answers are saved. Complete income verification and pay the required $20 submission deposit to submit.",
+  pending_payment: "Your application is saved. New submissions are closed. Contact Elite about your existing record.",
   submitted: "Your application is in the review queue. We look at every application by hand — no decision has been made yet.",
   under_review: "A person at Elite is reviewing your application. We may reach out with a question.",
-  info_requested: "We need a little more information before we can decide. Reply below and your application goes back into review.",
+  info_requested: "Your previous application remains on file. Contact Elite with questions about your existing record.",
   approved: "Congratulations — assistance has been approved. Elite will send your offer with the build pricing and your remaining balance.",
   denied: "This application was not approved for this round. You are welcome to apply again in a future season.",
   funded: "Your assistance offer has been funded. Elite will be in touch about your build.",
@@ -103,31 +103,11 @@ export default function EngineAssistanceStatus() {
           )}
         </CardContent></Card>
 
-        {["pending_payment", "info_requested"].includes(data.status) && <IncomeVerificationStep
-          statusToken={token}
-          showSubmit={data.status === "pending_payment"}
-          onSubmitted={() => refetch()}
-          onStateChange={setIncomeState}
-        />}
+        
 
-        {data.status === "info_requested" && (
-          <Card><CardContent className="p-4 sm:p-6 space-y-3">
-            <div className="flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 text-purple-600 mt-0.5 flex-none" />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Elite asked for more information</p>
-                <p className="text-sm text-slate-700 whitespace-pre-wrap mt-1">{data.info_request_note}</p>
-              </div>
-            </div>
-            <Textarea className="min-h-28" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Type your answer here" />
-            {data.income_request_pending && !incomeState?.can_submit && <p className="text-xs text-amber-800">Attach available statement PDFs above before sending your reply.</p>}
-            <Button disabled={sending || !message.trim() || (data.income_request_pending && !incomeState?.can_submit)} onClick={reply}>
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Send reply
-            </Button>
-          </CardContent></Card>
-        )}
+        
 
-        {data.info_response && data.status !== "info_requested" && (
+        {data.info_response && (
           <Card><CardContent className="p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Your reply</p>
             <p className="text-sm text-slate-700 whitespace-pre-wrap mt-1">{data.info_response}</p>

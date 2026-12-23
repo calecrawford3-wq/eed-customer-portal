@@ -195,10 +195,8 @@ export default function EngineAssistance() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => setEmailPanelOpen(v => !v)} disabled={!applyUrl}><Mail className="h-4 w-4" /> Email application link</Button>
-          <Button variant="outline" size="sm" onClick={copyLink} disabled={!applyUrl}>
-            <Copy className="h-4 w-4" /> Application link
-          </Button>
+          
+          
           <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
             <Settings2 className="h-4 w-4" /> Settings
           </Button>
@@ -284,7 +282,7 @@ export default function EngineAssistance() {
             {applications.length ? "No applications match this filter." : "No applications yet."}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            Share the public application link so racers can apply online. Nothing here is public without that link.
+            New applications are closed. Historical customer and financial records remain available here.
           </p>
           {applyUrl && <Button size="sm" variant="outline" className="mt-3" onClick={copyLink}><Copy className="h-4 w-4" /> Copy application link</Button>}
         </div>

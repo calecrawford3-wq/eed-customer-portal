@@ -175,8 +175,8 @@ test('legacy open links are expired; a legacy paid unrecorded session blocks new
  if(!paid)assert.equal(h.state.sessions.cs_test_legacy.status,'expired');
  }
 });
-test('in-house request cannot be made before deposit; pending loan blocks external payment',async()=>{
- const h=assistance();assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'request_internal'})).status,409);
+test('retired fund rejects new in-house requests; existing pending loan blocks duplicate payment',async()=>{
+ const h=assistance();assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'request_internal'})).status,410);
  h.deposit();h.state.rows.EngineAssistanceInternalLoan=[{id:'loan',offer_id:'offerA',status:'pending_approval',principal:500}];
  assert.equal((await h.checkout('remainder_affirm')).status,409);
  assert.equal((await h.checkout('pay_in_full')).status,409);
@@ -240,21 +240,19 @@ test('deposit webhook then Affirm remainder settle exact total once with provide
  assert.ok(h.state.rows.EngineAssistanceFinancingAttempt.every(a=>a.provider_decision==='not_reported'&&a.selected_method==='affirm'&&a.verified_amount===500));
  assert.equal((await h.checkout('deposit_card')).status,409);
 });
-test('in-house application after outright deposit finances only remainder, duplicates do not create another loan',async()=>{
+test('retired fund blocks new in-house applications even after deposit and lender review',async()=>{
  const h=assistance();h.deposit();
  const application={legal_name:'Test Customer',address_line1:'123 Main St',city:'Tulsa',state:'OK',postal_code:'74101',date_of_birth:'1990-01-01',employment_status:'employed_full_time',monthly_income:3000,consent:true};
  const request=()=>h.call('engineAssistanceFinancing',{token:h.token,action:'request_internal',application,requested_term_months:3});
- assert.equal((await request()).status,409);
+ assert.equal((await request()).status,410);
  assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'save_lender_review',amount_cents:50000,entries:[{lender:'affirm',outcome:'reviewed_not_applied'}]})).status,200);
- assert.equal((await request()).status,409);
  const lender=await h.checkout('remainder_affirm');assert.equal(lender.status,200);
  assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'close_checkout'})).status,200);
  assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'report_lender_outcome',lender:'affirm',outcome:'declined'})).status,200);
- const r=await request();assert.equal(r.status,200,JSON.stringify(r.body));
- assert.equal(h.state.rows.EngineAssistanceInternalLoan[0].principal,500);
- assert.equal((await request()).status,200);assert.equal(h.state.rows.EngineAssistanceInternalLoan.length,1);
- assert.equal((await h.checkout('pay_in_full')).status,409);
- assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'cancel_request'})).status,200);
+ assert.equal((await request()).status,410);
+ assert.equal((await request()).status,410);
+ assert.equal((h.state.rows.EngineAssistanceInternalLoan||[]).length,0);
+ assert.equal((await h.call('engineAssistanceFinancing',{token:h.token,action:'change_plan'})).status,410);
  assert.equal((await h.checkout('remainder_affirm')).status,200);
 });
 test('approved signed exact remainder activates only once after verified identity',async()=>{

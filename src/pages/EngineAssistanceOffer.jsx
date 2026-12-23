@@ -255,6 +255,7 @@ export default function EngineAssistanceOffer() {
       subtitle={[asText(offer.fund_name), asText(offer.offer_number) ? `Offer ${asText(offer.offer_number)}` : ""].filter(Boolean).join(" · ")}
     >
       <div className="space-y-4">
+        {offer.new_internal_financing_closed && !paid && !loanActive && <p className="rounded-lg border bg-slate-50 p-3 text-sm">New Elite in-house financing and plan changes are no longer available. Financing through trusted third-party partners remains available. Existing issued agreements are subject to their terms.</p>}
         {banner === "success" && !paid && !loanActive && (
           <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 flex items-start gap-2">
             <Clock className="h-4 w-4 mt-0.5 flex-none" />
@@ -345,7 +346,7 @@ export default function EngineAssistanceOffer() {
               <p className="text-sm text-slate-600 mt-1">Contact Elite Engine Development and we will confirm whether the award can be extended.</p>
             </div>
           </CardContent></Card>
-        ) : !["pending_approval", "approved"].includes(loan?.status) && (!requestRemainder || !offer.internal_financing_unlocked) ? (
+        ) : offer.new_internal_financing_closed && loan?.status === "pending_approval" && !loan?.signed_at ? (<div className="rounded-lg border p-4 space-y-3"><p>This pending request cannot be approved under the retired program. Withdraw the request to explore available partner financing or contact Elite.</p><Button variant="outline" onClick={() => runFinancing("cancel_request", {}, "Request withdrawn")}>Withdraw request</Button></div>) : !["pending_approval", "approved"].includes(loan?.status) && (!requestRemainder || !offer.internal_financing_unlocked) ? (
           <OfferPaymentStages offer={offer} paying={paying} onCheckout={checkout}
             onRequest={async () => {
               if (!offer.internal_financing_unlocked) return;
