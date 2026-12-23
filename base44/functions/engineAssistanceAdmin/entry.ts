@@ -156,7 +156,7 @@ export default async function (req) {
         settings: { ...settings, ...patch },
         template,
         identity_settings: await ensureIdentitySettings(base44),
-        apply_url: '', program_retired: true}`,
+        apply_url: '', program_retired: true,
       });
     }
 
