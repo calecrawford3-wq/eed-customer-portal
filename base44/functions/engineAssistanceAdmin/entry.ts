@@ -115,6 +115,10 @@ export default async function (req) {
     const body = await req.json().catch(() => ({}));
     const action = str(body.action, 60);
     const data = body.data && typeof body.data === 'object' ? body.data : {};
+    if (['email_application_link','rotate_apply_token','approve_internal_loan','issue_agreement','request_info'].includes(action) || (action === 'decide' && data.decision === 'approved')) {
+      return Response.json({ error: 'The Affordable Engine Fund is retired. New applications, awards and in-house financing are closed.' }, { status: 410 });
+    }
+
     const apps = base44.asServiceRole.entities.EngineAssistanceApplication;
     const offers = base44.asServiceRole.entities.EngineAssistanceOffer;
     const ledger = base44.asServiceRole.entities.EngineAssistanceLedgerEntry;
@@ -152,7 +156,7 @@ export default async function (req) {
         settings: { ...settings, ...patch },
         template,
         identity_settings: await ensureIdentitySettings(base44),
-        apply_url: `/engine-assistance/apply/${template.apply_token}`,
+        apply_url: '', program_retired: true}`,
       });
     }
 

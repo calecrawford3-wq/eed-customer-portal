@@ -108,6 +108,8 @@ import PublicStageComparison from './pages/PublicStageComparison';
 import PublicLegalViewer from './pages/PublicLegalViewer';
 import SiteLegal from './pages/publicsite/SiteLegal';
 import SiteAEFPrivacyPolicy from './pages/publicsite/SiteAEFPrivacyPolicy';
+import SiteFinancingNotice from "@/pages/publicsite/SiteFinancingNotice";
+
 import JobCardErrorBoundary from '@/components/jobs/JobCardErrorBoundary';
 import SplashScreen from '@/components/SplashScreen';
 import Layout from './Layout.jsx';
@@ -273,6 +275,10 @@ const routes = createRoutesFromElements(
       <Route path="cart/success" element={<SiteOrderSuccess />} />
       <Route path="legal" element={<SiteLegal />} />
       <Route path="aef-privacy-policy" element={<SiteAEFPrivacyPolicy />} />
+          <Route path="financing" element={<SiteFinancingNotice />} />
+          <Route path="financing/index.html" element={<SiteFinancingNotice />} />
+          <Route path="engine-assistance" element={<SiteFinancingNotice />} />
+          <Route path="affordable-engine-fund" element={<SiteFinancingNotice />} />
     </Route>
     <Route path="/debug-sw" element={<DebugServiceWorker />} />
     <Route path="/PortalAccess" element={isPublicWebsiteDomain ? <Navigate to="/site" replace /> : <PortalAccess />} />

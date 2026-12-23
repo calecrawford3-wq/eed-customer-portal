@@ -4,7 +4,7 @@ import {Briefcase,Users,Package,ShoppingCart,Receipt,MessageSquare,Calendar,Char
 
 export const APP_AREAS=[
  {name:'Jobs',icon:Briefcase,tone:'bg-red-50 text-red-700',description:'Every engine visit and its progress',pages:[['Jobs','All Jobs'],['Builds','Build History']]},
- {name:'Customers',icon:Users,tone:'bg-blue-50 text-blue-700',description:'Customer records and requests',pages:[['Customers','Customers'],['Credits','Customer Credits'],['CustomerSuccess','Follow-ups'],['RefreshRequests','Refresh Requests'],['EngineAssistance','Engine Assistance']]},
+ {name:'Customers',icon:Users,tone:'bg-blue-50 text-blue-700',description:'Customer records and requests',pages:[['Customers','Customers'],['Credits','Customer Credits'],['CustomerSuccess','Follow-ups'],['RefreshRequests','Refresh Requests'],['EngineAssistance','Engine Assistance Archive']]},
  {name:'Quotes & Invoices',icon:ClipboardList,tone:'bg-fuchsia-50 text-fuchsia-700',description:'Estimates and customer invoices',pages:[['Estimates','Estimates'],['Invoices','Invoices']]},
  {name:'Accounting',icon:Receipt,tone:'bg-emerald-50 text-emerald-700',description:'Accounts, payments and expenses',pages:[['Accounting','Overview & Accounts'],['Payments','Payments'],['Expenses','Expenses'],['CheckPrinting','Check Printing']]},
  {name:'Inventory',icon:Package,tone:'bg-amber-50 text-amber-700',description:'Parts and stock levels',pages:[['Inventory','Parts Inventory']]},

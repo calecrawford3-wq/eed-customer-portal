@@ -139,12 +139,12 @@ export default function EngineAssistanceApply() {
 
   if (isError) {
     return (
-      <PublicAssistanceShell title="Application link not valid">
+      <PublicAssistanceShell title="Engine Assistance Fund closed"><p className="mb-4"><a className="underline text-red-600" href="https://eliteenginedevelopment.com/site/financing/index.html">View financing options</a></p>
         <Card><CardContent className="p-6 flex items-start gap-3">
           <AlertTriangle className="h-5 w-5 text-amber-600 flex-none mt-0.5" />
           <div>
             <p className="font-medium text-slate-900">This link is no longer active.</p>
-            <p className="text-sm text-slate-600 mt-1">Ask Elite Engine Development for a current application link, or call the shop and we will send one.</p>
+            <p className="text-sm text-slate-600 mt-1">New applications are closed. If you already applied, use your private status link or contact Elite.</p>
           </div>
         </CardContent></Card>
       </PublicAssistanceShell>

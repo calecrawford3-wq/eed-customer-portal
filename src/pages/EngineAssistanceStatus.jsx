@@ -69,7 +69,7 @@ export default function EngineAssistanceStatus() {
   };
 
   if (isLoading) {
-    return <PublicAssistanceShell title="Your application"><div className="flex items-center gap-2 text-sm text-slate-500 py-12"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div></PublicAssistanceShell>;
+    return <PublicAssistanceShell title="Your application"><p className="mb-4 rounded border p-3 text-sm">New Engine Assistance Fund applications are closed. Existing records and commitments remain on file. <a className="underline" href="https://eliteenginedevelopment.com/site/financing/index.html">View financing options</a>.</p><div className="flex items-center gap-2 text-sm text-slate-500 py-12"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div></PublicAssistanceShell>;
   }
 
   if (isError || !data) {

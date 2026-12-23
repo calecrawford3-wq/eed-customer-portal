@@ -38,6 +38,9 @@ export default async function (req) {
     const token = body.token;
     if (!publicCapability(token)) return Response.json({ error: 'A valid offer link is required' }, { status: 400 });
     const action = str(body.action, 40);
+    if (['request_internal','change_plan'].includes(action)) {
+      return Response.json({ error: 'New Elite in-house financing and plan changes are no longer available. Contact Elite for third-party financing options.' }, { status: 410 });
+    }
 
     const offers = base44.asServiceRole.entities.EngineAssistanceOffer;
     const loans = base44.asServiceRole.entities.EngineAssistanceInternalLoan;
@@ -426,10 +429,7 @@ export default async function (req) {
       // belongs to an older version of the loan, issue the current one now.
       let agreement = await latestAgreement(base44, offer.id);
       if (!agreement || agreement.status !== 'issued' || agreement.loan_id !== existing.id) {
-        agreement = await issueAgreement(base44, {
-          offer, loan: existing, settings, totals: plan.totals, plan, actor: 'Admin',
-          note: 'Issued when the customer accepted the agreement',
-        });
+        return Response.json({ error: 'The fund is retired; no new in-house agreements can be issued.' }, { status: 410 });
       }
       const forwarded = String(req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 60);
       const userAgent = String(req.headers.get('user-agent') || '').slice(0, 300);

@@ -38,6 +38,10 @@ export default async function (req) {
     const action = String(body.action || 'template');
     requestedAction = action;
     const token = body.token;
+    // Historical status and payment confirmations remain accessible; no new origination.
+    if (!['status', 'confirm_fee'].includes(action)) {
+      return Response.json({ error: 'The Affordable Engine Fund has been discontinued. New applications are closed. Contact Elite to discuss financing through our partners.', closed: true }, { status: 410, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+    }
 
     // Customer-authorized Stripe Financial Connections for AEF income review.
     // Verify Stripe customer/session ownership; detailed data is held separately
