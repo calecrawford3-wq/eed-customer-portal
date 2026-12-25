@@ -18,7 +18,7 @@ const pages={'financing':['Engine Assistance Fund Update & Financing | Elite Eng
  builder:['Configure a Micro Sprint Racing Engine | Elite','Configure your Suzuki GSX-R600 or Yamaha YZF-R6 micro sprint engine program with Elite Engine Development.'],
  machining:['Performance Valve Jobs & Cylinder Head Machining | Elite','Performance 5-angle and radius valve jobs, GSX-R600 and Yamaha R6 cylinder head machining, valve seats, head milling, case decking and isotropic superfinishing.'],
  injection:['Elite FDS Fuel Delivery System | Elite Engine Development','Elite FDS bolt-on fuel delivery and FuelTech engine management, exclusively for Elite engine customers.'],
- results:['Elite Racing Results & Team Elite | Elite Engine Development','See racing results and highlights from Elite-powered 600cc micro sprint engines.'],
+ results:['Micro Sprint Racing Results & Team Elite | Tulsa, Oklahoma','See Elite racing highlights, including a documented NOW600 National Series non-wing victory at Port City Raceway in Tulsa, and reported 2025 race results.'],
  about:['About Elite Engine Development | Racing Engine Specialists','Tulsa, Oklahoma-based 600cc micro sprint racing engine specialists. Dyno development and real track testing in our own cars.'],
  development:['Dyno & Track Engine Testing | Elite Engine Development','Engine development combines dyno testing with real-world track testing in our own micro sprint race cars.'],
  showcase:['Micro Sprint Engine Build Showcase | Elite','Explore Elite Suzuki GSX-R600 and Yamaha YZF-R6 race engine builds and completed-engine photography.'],
