@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord,balanceWeightsReady,balanceOverBand,inline4Residual} from '../src/lib/engineBalanceLayout.js';
+import {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance,validBalanceRecord,balanceWeightsReady,balanceOverBand,inline4Residual,derivedSmallEnd} from '../src/lib/engineBalanceLayout.js';
 import {persistShopEdits,BUILD_AUTOSAVE_FIELDS} from '../src/lib/shopRecordAutosave.js';
 import {allowlistBuild} from '../base44/shared/portalAllowlists.ts';
 function fixture(){
@@ -277,4 +277,58 @@ test('180° model treats cylinders 1 and 4 as a group and keeps fitment locks',(
  const d=currentFixture();d.phaseMode='inline180';d.pairLocks=true;d.pistons[0].allowed='3';d.bearings[1].allowed='2';
  const result=calculateBuildBalance(d).baseline;
  assert.equal(result.p[2],0);assert.equal(result.l[2],0);assert.equal(result.b[1],1);
+});
+
+
+test('new worksheets default to deriving the small end and separately weighing bolts',()=>{
+ const d=readBalanceDraft(null);
+ assert.equal(d.rodWeightMode,'derived');
+ assert.notEqual(d.rodBoltsIncluded,true);
+ d.pistons.forEach((p,i)=>Object.assign(p,{mass:'194',allowed:String(i+1)}));
+ d.hardware.forEach(h=>h.rings='10');
+ d.pins.forEach(p=>p.mass='53');
+ d.rods.forEach((r,i)=>Object.assign(r,{total:'260.125',big:'177.123',small:'99',allowed:String(i+1)}));
+ d.locks.forEach(l=>l.mass='1');
+ d.bearings.forEach(b=>b.mass='9');
+ d.bolts.forEach(t=>t.mass='4');
+ assert.equal(derivedSmallEnd(d.rods[0]),'83.002');
+ assert.equal(balanceWeightsReady(d),true);
+ let r=calculateBuildBalance(d);
+ assert.equal(r.data.rods[0].small,83002);
+ assert.equal(r.baseline.rot[0],190123);
+ assert.equal(r.baseline.rec[0],341002);
+ const separate=encodeBuildBalance(d,'baseline');
+ assert.equal(validBalanceRecord('balance_layout_json',separate),true);
+ assert.equal(readSavedBuildBalance(separate).data.rods[0].small,83002);
+ d.rodBoltsIncluded=true;
+ d.rods.forEach(r=>{r.total='264.125';r.big='181.123';});
+ d.bolts.forEach(t=>t.mass='');
+ assert.equal(balanceWeightsReady(d),true);
+ r=calculateBuildBalance(d);
+ assert.equal(r.data.bolts,undefined);
+ assert.equal(r.data.rods[0].small,83002);
+ assert.equal(r.baseline.rot[0],190123);
+ assert.equal(r.baseline.rec[0],341002);
+ const included=encodeBuildBalance(d,'baseline');
+ assert.equal(validBalanceRecord('balance_layout_json',included),true);
+ assert.equal(readSavedBuildBalance(included).data.rodBoltsIncluded,true);
+ assert.equal(validBalanceRecord('balance_draft_json',JSON.stringify(readBalanceDraft(JSON.stringify(d)))),true);
+ assert.equal(readSavedBuildBalance(separate).data.bolts[0].mass,4000);
+ d.rods[0].total='181.123';
+ assert.equal(derivedSmallEnd(d.rods[0]),'');
+ assert.throws(()=>calculateBuildBalance(d),/whole weight must be greater/);
+ d.rods[0].total='';
+ assert.equal(balanceWeightsReady(d),false);
+});
+
+test('existing manual snapshots keep their measured small end even when total and big disagree',()=>{
+ const d=currentFixture();
+ d.rods[0].total='265';d.rods[0].big='178';d.rods[0].small='84';
+ const saved=encodeBuildBalance(d,'baseline');
+ assert.equal(readSavedBuildBalance(saved).data.rods[0].small,84000);
+ const reopened=readBalanceDraft(JSON.stringify(d));
+ assert.notEqual(reopened.rodWeightMode,'derived');
+ reopened.rodWeightMode='derived';
+ assert.equal(calculateBuildBalance(reopened).data.rods[0].small,87000);
+ assert.equal(readSavedBuildBalance(saved).data.rods[0].small,84000);
 });
