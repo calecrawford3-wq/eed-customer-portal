@@ -10,7 +10,7 @@ function measured() {
   for(const h of d.hardware)h.rings='11';
   for(const p of d.pins)p.mass='55';
   for(const l of d.locks)l.mass='1';
-  for(const r of d.rods){r.small='85';r.big='170';}
+  for(const r of d.rods){r.total='255';r.big='170';}
   for(const b of d.bearings)b.mass='10';
   for(const t of d.bolts)t.mass='4';
   return d;

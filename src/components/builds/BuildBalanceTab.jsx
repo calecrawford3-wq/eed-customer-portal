@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import {
   balanceGroups, balanceLetters, balanceRows, balanceGram, readBalanceDraft,
   calculateBuildBalance, encodeBuildBalance, readSavedBuildBalance,
-  DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand, inline4Residual,
+  DEFAULT_BALANCE_TARGET_G, balanceWeightsReady, balanceOverBand, inline4Residual, derivedSmallEnd,
 } from "@/lib/engineBalanceLayout";
 
 import { chooseBenchMode } from "@/lib/balanceBench";
@@ -21,7 +21,7 @@ const help={
   hardware:"Rings stay in their original bore unless you explicitly pair them with pistons. Enter 0 if not used.",
   pins:"Pins can move unless you restrict a pin or pair pins with their pistons.",
   locks:"Weigh both locks or buttons as one set. Enter 0 if not used. A blank cylinder field lets that set move.",
-  rods:"Weigh the rod with its own matched cap, without bolts or bearing shells. Whole rod weight, if entered, also excludes bolts and shells.",
+  rods:"Use the same assembled rod and matched cap for both readings; exclude bearing shells. Follow the bolt measurement setting below.",
   bolts:"Weigh two compatible rod bolts together as one set. Leave Allowed cylinders blank to let the set move. Use only bolts approved for that rod and permitted for reuse.",
   bearings:"Weigh each matching shell pair together. Leave Allowed cylinders blank to let it move. Only use combinations that fit, and verify oil clearance on the final rod, shells, and journal.",
 };
@@ -41,7 +41,7 @@ function BalanceTable({data,plan,bench=false}) {
       return <tr key={k}><th scope="row" style={{...trimStyle,textAlign:"left"}}>{k+1}</th>
         <td style={trimStyle}><b>{balanceLetters[plan.p[k]]}</b> · {g(p.mass)}</td>
         <td style={trimStyle}><b>{balanceLetters[plan.i[k]]}</b> · {g(pin.mass)}</td>
-        <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
+        <td style={trimStyle}><b>{balanceLetters[plan.r[k]]}</b><br/><small>Small {g(r.small)} · Big {g(r.big)}</small>{data.rodWeightMode==='derived'?<><br/><small>Small end calculated from whole − big</small></>:r.total!==null&&<><br/><small>Ends minus whole: {g(r.small+r.big-r.total)}</small></>}</td>
         <td style={trimStyle}><small>Rings {g(hw.rings)} · Locks {lock?balanceLetters[plan.l[k]]+" · ":""}{g(lock?.mass??hw.locks)}<br/>Shells {shell?balanceLetters[plan.b[k]]+" · ":""}{g(shell?.mass??data.bearings[k])}{bolts&&<><br/>Bolts {balanceLetters[plan.t[k]]} · {g(bolts.mass)}</>}</small></td>
         <td style={trimStyle}>{plan.delta[k] ? <><b>{g(plan.delta[k])}</b><br/><small>Target piston {g(p.mass-plan.delta[k])}</small></> : "None"}</td>
         <td style={trimStyle}>{g(plan.final[k])}</td><td style={trimStyle}>{g(plan.rot[k])}</td></tr>;
@@ -58,6 +58,7 @@ export function BalancePrintSection({serialized}) {
     {saved.plan.recExcess>0&&<p>Reciprocating target not met.</p>}
     {saved.plan.rotExcess>0&&<p>Rotating target not met.</p>}
     <PhaseSummary data={saved.data} plan={saved.plan}/>
+    {saved.data.rodBoltsIncluded&&<p style={{fontSize:11}}>Rod bolts included in measured rod weights; no separate bolts added.</p>}
     <BalanceTable data={saved.data} plan={saved.plan} bench/>
     <p style={{fontSize:10,margin:"6px 0 0"}}>Reweigh adjusted parts and verify fit and clearances. This is component matching, not a dynamic crankshaft balance.</p>
   </section>;
@@ -74,6 +75,8 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
   const {logoUrl}=usePublicCompanyLogo();
   const printed=useMemo(()=>new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric"}).format(new Date()),[]);
   const ready=balanceWeightsReady(draft);
+  const derived=draft.rodWeightMode==='derived';
+  const boltsIncluded=draft.rodBoltsIncluded===true;
   const calculation=computed?.draftJson===draftJson?computed?.result:null;
   const plan=calculation?.[mode];
   const modify=next=>{editor.setField("balance_draft_json",JSON.stringify(next));setComputed(null);setError("");};
@@ -90,6 +93,13 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
     const timer=setTimeout(calculate,250);
     return ()=>clearTimeout(timer);
   },[ready,draftJson,preferredMode]);
+  const changeRodMethod=value=>modify(readBalanceDraft(JSON.stringify({...draft,rodWeightMode:value})));
+  const changeBoltMethod=included=>{
+    if(included===boltsIncluded)return;
+    const populated=draft.rods.some(r=>r.total||r.big||r.small);
+    if(populated&&!window.confirm("Changing whether bolts are included requires reweighing the rods. Clear the current rod measurements? Saved layouts and separate bolt weights stay intact."))return;
+    modify(readBalanceDraft(JSON.stringify({...draft,rodBoltsIncluded:included,rods:draft.rods.map(r=>({...r,total:'',big:'',small:''})),previousRodWeights:balanceRows.map(()=>({total:'',big:'',small:''}))})));
+  };
   const boreLock=(i,value)=>update("pistons",i,"allowed",value);
   const pistonSetLock=()=>modify({...draft,pistons:draft.pistons.map((p,i)=>({...p,allowed:String(i+1)}))});
   const customerPlan=unlinked?plan:(layoutJson===confirmedLayout?saved?.plan:null);
@@ -128,7 +138,9 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       <p className="mt-2 text-xs text-slate-600">Default: 0.50 g maximum spread in each group. That’s a shop target, not a Suzuki specification or an RPM guarantee. Only enter tighter targets your scale and fixture can repeat.</p>
     </div>
     <div className="grid gap-3">
-      {Object.entries(balanceGroups).map(([group,fields])=>{
+      {Object.entries(balanceGroups).map(([group,defaultFields])=>{
+        if(group==="bolts"&&boltsIncluded)return null;
+        const fields=group==="rods"&&derived?[["total","Total rod (g)"],["big","Big end (g)"],["small","Small end (calculated g)"],["allowed","Allowed cylinders"]]:defaultFields;
         const pairedHardware=group==="hardware"&&draft.pairRings;
         const source=pairedHardware?"pairedHardware":group;
         const rowsByCylinder=group==="hardware"&&!pairedHardware;
@@ -138,17 +150,26 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
           const key={pins:"locked",hardware:"pairRings",locks:"pairLocks"}[group];
           return <label className="mb-2 flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={draft[key]} onChange={e=>modify({...draft,[key]:e.target.checked})}/>{{pins:"Pair each pin with its piston (A–D)",hardware:"Pair each ring pack with its piston instead of its bore (A–D)",locks:"Pair each lock / button set with its piston (A–D)"}[group]}</label>;
         })()}
+        {group==="rods"&&<div className="mb-3 space-y-2 rounded-md bg-slate-50 p-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-sm font-semibold">Small-end method<select className={inputStyle+" mt-1"} value={derived?"derived":"measured"} onChange={e=>changeRodMethod(e.target.value)}><option value="derived">Calculate total minus big end</option><option value="measured">Enter both ends manually</option></select></label>
+            <label className="text-sm font-semibold">Rod bolts<select className={inputStyle+" mt-1"} value={boltsIncluded?"included":"separate"} onChange={e=>changeBoltMethod(e.target.value==="included")}><option value="separate">Weigh bolts separately (default)</option><option value="included">Bolts installed in rods</option></select></label>
+          </div>
+          <p className="text-xs text-slate-700">{boltsIncluded?"Measure total and big end with the bolts installed; the bolt mass is already included and will not be added again.":"Measure both total and big end without rod bolts. The two-bolt sets are weighed separately and added only to rotating weight."}</p>
+          {derived&&<p className="text-xs font-medium text-slate-700">Small end = total rod weight − big-end weight. No second fixture setup needed.</p>}
+        </div>}
         {group==="pistons"&&<Button type="button" variant="outline" size="sm" className="mb-2" onClick={pistonSetLock}>Lock used pistons A–D to cylinders 1–4</Button>}
         {group==="hardware"&&draft.legacyHardware.some(p=>p.rings||p.locks)&&<p className="mb-2 rounded bg-amber-50 p-2 text-sm text-amber-900">Earlier entries were tied to pistons. Check the correct piston or bore before re-entering them. Previous entries: {draft.legacyHardware.map((p,i)=>balanceLetters[i]+": "+(p.rings||"—")+" rings / "+(p.locks||"—")+" locks").join(" · ")} g.</p>}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm"><thead><tr className="border-b"><th scope="col" className="p-1">{rowsByCylinder?"Cylinder":pairedHardware?"Piston":"Part"}</th>{fields.map(([key,label])=><th className="p-1" scope="col" key={key}>{label}</th>)}</tr></thead>
           <tbody>{balanceRows.map(i=>{
             const id=rowsByCylinder?i+1:balanceLetters[i];
             return <tr key={i} className="border-b last:border-b-0"><th scope="row" className="p-1 w-12">{id}</th>
-              {fields.map(([key,label])=><td key={key} className="p-1">{group==="pistons"&&key==="allowed"?
+              {fields.map(([key,label])=><td key={key} className="p-1">{group==="rods"&&derived&&key==="small"?
+                <output aria-label={"Connecting rod "+id+" calculated small end"} className="block min-w-[5.25rem] rounded-md bg-slate-100 px-2 py-2 text-sm font-semibold tabular-nums">{derivedSmallEnd(draft.rods[i])||"—"}</output> : group==="pistons"&&key==="allowed"?
                 <select className={inputStyle} aria-label={"Piston "+id+" bore lock"} value={draft[group][i][key]} onChange={e=>boreLock(i,e.target.value)}>
                   <option value="">Any cylinder</option>{balanceRows.map(c=><option key={c} value={String(c+1)}>Cylinder {c+1}</option>)}
                   {draft[group][i][key]&&!/^[1-4]$/.test(draft[group][i][key])&&<option value={draft[group][i][key]}>Allowed: {draft[group][i][key]}</option>}
-                </select> : <input className={inputStyle} aria-label={(pairedHardware?"Piston hardware":pickTitle[group])+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"?"Optional":""} value={draft[source][i][key]} onChange={e=>update(source,i,key,e.target.value)}/>}</td>)}
+                </select> : <input className={inputStyle} aria-label={(pairedHardware?"Piston hardware":pickTitle[group])+" "+id+" "+label} maxLength={20} inputMode={key==="allowed"?"text":"decimal"} placeholder={key==="allowed"?"Any":key==="limit"?"0":key==="total"&&!derived?"Optional":""} value={draft[source][i][key]} onChange={e=>update(source,i,key,e.target.value)}/>}</td>)}
             </tr>;
           })}</tbody></table></div>
       </section>;})}
@@ -182,6 +203,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       {plan.recExcess>0&&<p>Reciprocating target not met. Do not exceed the approved trim caps.</p>}
       {plan.rotExcess>0&&<p>Rotating target not met. Piston trimming cannot correct it.</p>}
       <PhaseSummary data={calculation.data} plan={plan}/>
+      {calculation.data.rodBoltsIncluded&&<p>Rod bolts included in measured rod weights; no separate bolts added.</p>}
       <BalanceTable data={calculation.data} plan={plan} bench/>
       <p>Reweigh adjusted parts and verify fit and clearances. This worksheet does not replace dynamic crankshaft balancing.</p>
     </div></div>}
@@ -194,6 +216,6 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
       <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
     </section>}
-    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells + both rod bolts. Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
+    <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells + separately weighed rod bolts (if applicable). Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
   </section>;
 }

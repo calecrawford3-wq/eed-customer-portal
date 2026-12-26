@@ -162,12 +162,15 @@ function buildCurrent(raw,version=5,{restoreRodWeights=false,defaultPhase=false}
     }:{}),
     bearings:parts('bearings',i=>prior.bearings[i].mass),
     legacyHardware:current?range.map(i=>({rings:cleanText(raw.legacyHardware?.[i]?.rings),locks:cleanText(raw.legacyHardware?.[i]?.locks)})):prior.legacyHardware,
+    // Optional flags preserve the exact semantics of older saved v5 layouts.
+    ...(version===5&&(!raw||raw.rodWeightMode==='derived')?{rodWeightMode:'derived'}:{}),
+    ...(version===5&&raw?.rodBoltsIncluded===true?{rodBoltsIncluded:true}:{}),
   };
 }
 export function balanceWeightsReady(draft) {
   if([4,5].includes(draft.v))return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
-    draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
-    (draft.v!==5||draft.bolts.every(t=>t.mass.trim()))&&draft.locks.every(l=>l.mass.trim())&&(draft.pairRings?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim());
+    draft.rods.every(r=>(draft.v===5&&draft.rodWeightMode==='derived'?r.total.trim():r.small.trim())&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
+    (draft.v!==5||draft.rodBoltsIncluded===true||draft.bolts.every(t=>t.mass.trim()))&&draft.locks.every(l=>l.mass.trim())&&(draft.pairRings?draft.pairedHardware:draft.hardware).every(h=>h.rings.trim());
   // Don't show missing-field errors while the operator is still weighing.
   return draft.pistons.every(p=>p.mass.trim())&&draft.pins.every(p=>p.mass.trim())&&
     draft.rods.every(r=>r.small.trim()&&r.big.trim())&&draft.bearings.every(b=>b.mass.trim())&&
@@ -181,6 +184,13 @@ function milligrams(value,label,{optional=false,zero=false,fallback=null,max=400
   if(!t&&optional)return fallback;
   if(!/^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$/.test(t)||(!zero&&Number(t)<=0)||Number(t)>max)throw Error(label+' needs a gram weight'+(zero?' (use 0 if not applicable).':'.'));
   return Math.round(Number(t)*1000);
+}
+// Return an empty display value until both valid measurements are available.
+export function derivedSmallEnd(row) {
+  try {
+    const total=milligrams(row.total,'Whole rod'),big=milligrams(row.big,'Big end');
+    return total>big?balanceGram(total-big):'';
+  } catch { return ''; }
 }
 function cylinders(value,label) {
   const t=value.trim();if(!t)return range;
@@ -217,9 +227,15 @@ export function calculateBuildBalance(raw,{legacy=false}={}) {
     pins:d.pins.map((p,i)=>({mass:milligrams(p.mass,'Pin '+balanceLetters[i]),allowed:cylinders(p.allowed,'Pin '+balanceLetters[i])})),
     rods:d.rods.map((r,i)=>{
       const label='Rod '+balanceLetters[i];
-      return {small:milligrams(r.small,label+' small end'),big:milligrams(r.big,label+' big end'),total:milligrams(r.total,label+' whole weight',{optional:true}),allowed:cylinders(r.allowed,label)};
+      const derived=d.v===5&&d.rodWeightMode==='derived';
+      const big=milligrams(r.big,label+' big end'),total=milligrams(r.total,label+' whole weight',{optional:!derived});
+      if(derived&&total<=big)throw Error(label+' whole weight must be greater than its big-end weight.');
+      const small=derived?total-big:milligrams(r.small,label+' small end');
+      return {small,big,total,allowed:cylinders(r.allowed,label)};
     }),
-    ...(d.v===5?{bolts:d.bolts.map((t,i)=>({mass:milligrams(t.mass,'Rod bolt set '+balanceLetters[i]),allowed:cylinders(t.allowed,'Rod bolt set '+balanceLetters[i])}))}:{}),
+    ...(d.v===5&&d.rodWeightMode==='derived'?{rodWeightMode:'derived'}:{}),
+    ...(d.v===5&&d.rodBoltsIncluded===true?{rodBoltsIncluded:true}:{}),
+    ...(d.v===5&&!d.rodBoltsIncluded?{bolts:d.bolts.map((t,i)=>({mass:milligrams(t.mass,'Rod bolt set '+balanceLetters[i]),allowed:cylinders(t.allowed,'Rod bolt set '+balanceLetters[i])}))}:{}),
     bearings:d.bearings.map((b,i)=>modern?{mass:milligrams(b.mass,'Shell pair '+balanceLetters[i]),allowed:cylinders(b.allowed,'Shell pair '+balanceLetters[i])}:milligrams(b.mass,'Cylinder '+(i+1)+' shell pair')),
   };
   const out=matchLayout(data);
