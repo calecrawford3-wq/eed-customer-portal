@@ -33,6 +33,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import PrintableBuildSheet from "@/components/PrintableBuildSheet";
+import PrintBuildBalanceButton from "@/components/builds/PrintBuildBalanceButton";
+import {printCustomerDocument} from "@/lib/printCustomerDocument";
 import ReprintLabelModal from "@/components/engines/ReprintLabelModal";
 import BuildTimeline from "@/components/engines/BuildTimeline";
 import BuildDynoSheets from "@/components/engines/BuildDynoSheets";
@@ -263,28 +265,7 @@ function BuildDetailEditor({ buildId }) {
   const getSpecTypeLabel = (type) => SPEC_TYPES.find(t => t.value === type)?.label || type;
 
   const doPrint = () => {
-    const printContent = printRef.current;
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Build Sheet - ${build?.engine_serial_number}</title>
-          <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { font-family: Arial, sans-serif; padding: 20px; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; }
-          </style>
-        </head>
-        <body>
-          ${printContent?.innerHTML}
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    if(!printCustomerDocument(printRef.current,"Elite Engine Development - Engine Build Sheet"))toast.error("Allow pop-ups to print the build sheet.");
   };
 
   if (isLoading && buildId) {
@@ -366,8 +347,9 @@ function BuildDetailEditor({ buildId }) {
           </Button>
           <Button variant="outline" onClick={() => setShowPrintDialog(true)}>
             <Printer className="w-4 h-4 mr-2" />
-            Print
+            Print Build Sheet
           </Button>
+          <PrintBuildBalanceButton serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
           <Button
             variant="outline"
             className="text-red-600 border-red-300 hover:bg-red-50"
@@ -532,7 +514,6 @@ function BuildDetailEditor({ buildId }) {
                   ? `${linkedCustomer.first_name} ${linkedCustomer.last_name}`.trim()
                   : build.customer_name,
               }}
-              internalBalanceLayout={build.balance_layout_json}
               platform={platform}
               specSheet={specSheet}
             />

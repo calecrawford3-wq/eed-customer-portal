@@ -4,8 +4,9 @@ import { balanceGram as grams, balanceRows } from "../../lib/engineBalanceLayout
 export const customerBalancePrintStyle = `
 @page { size: letter portrait; margin: .55in; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 11pt Arial, sans-serif; color: #191919; }
-.report { max-width: 7.4in; margin: 0 auto; }
+body { margin: 0; font: 11pt Arial, sans-serif; color: #191919; background: white; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.report { max-width: 7.4in; margin: 0 auto; padding: 12pt; }
 .report-head { padding: 0 0 15pt; border-bottom: 3px solid #d91018; }
 .report-logo { display: block; max-width: 175pt; max-height: 44pt; object-fit: contain; object-position: left center; margin-bottom: 10pt; }
 .brand { margin: 0 0 3pt; font-weight: bold; color: #a31318; letter-spacing: .08em; text-transform: uppercase; font-size: 9pt; }
@@ -19,6 +20,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 8pt; font-variant-nu
 td, th { border-bottom: 1px solid #c5c5c5; padding: 9pt 6pt; text-align: right; }
 th:first-child { text-align: left; }
 thead th, tfoot th, tfoot td { font-weight: bold; }
+thead { background: #f3f4f6; }
 tfoot th, tfoot td { border-top: 2px solid #343434; }
 .note { margin-top: 12pt; font-size: 10pt; }
 footer { border-top: 1px solid #bcbcbc; padding-top: 8pt; margin-top: 19pt; color: #454545; font-size: 9pt; }

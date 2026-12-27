@@ -45,11 +45,12 @@ test('same build is verified and saved with the actual draft and chosen plan; cu
  assert.equal(safe.balance_draft_json,undefined);assert.equal(safe.balance_layout_json,undefined);
  assert.throws(()=>calculateBuildBalance(readBalanceDraft('{"pistons":[{"mass":"-2"}]}')),/gram weight/);
 });
-test('native tab appears in job build sheet and full build; only internal print call sites opt in',()=>{
+test('native tab appears in job build sheet and full build; separate print controls appear on both build surfaces',()=>{
  for(const file of ['../src/components/jobs/JobBuildTab.jsx','../src/pages/BuildDetail.jsx']){
   const source=readFileSync(new URL(file,import.meta.url),'utf8');
   assert.match(source,/<TabsTrigger value="balance">Engine Balance/);
-  assert.match(source,/internalBalanceLayout=\{build.balance_layout_json\}/);
+  assert.doesNotMatch(source,/internalBalanceLayout/);
+  assert.match(source,/<PrintBuildBalanceButton[^\n]+serialized=\{build.balance_layout_json\}/);
  }
  const customer=readFileSync(new URL('../src/pages/CustomerPortal.jsx',import.meta.url),'utf8');
  assert.match(customer,/<PrintableBuildSheet/);assert.doesNotMatch(customer,/internalBalanceLayout/);

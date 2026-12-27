@@ -16,6 +16,8 @@ import { Wrench, Save, Printer, Tag } from "lucide-react";
 import { toast } from "sonner";
 import ReprintLabelModal from "@/components/engines/ReprintLabelModal";
 import PrintableBuildSheet from "@/components/PrintableBuildSheet";
+import PrintBuildBalanceButton from "@/components/builds/PrintBuildBalanceButton";
+import {printCustomerDocument} from "@/lib/printCustomerDocument";
 import BuildDetailsTab from "@/components/builds/BuildDetailsTab";
 import BuildCamTab from "@/components/builds/BuildCamTab";
 import BuildValveLashTab from "@/components/builds/BuildValveLashTab";
@@ -204,16 +206,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
   const getSpecTypeLabel = (type) => SPEC_TYPES.find(t => t.value === type)?.label || type;
 
   const doPrint = () => {
-    const printContent = printRef.current;
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(`
-      <html><head><title>Build Sheet - ${build.engine_serial_number}</title>
-      <style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;padding:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}</style>
-      </head><body>${printContent?.innerHTML}</body></html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+    if(!printCustomerDocument(printRef.current,"Elite Engine Development - Engine Build Sheet"))toast.error("Allow pop-ups to print the build sheet.");
   };
 
   return (
@@ -241,8 +234,9 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
                 <Tag className="w-3.5 h-3.5 mr-1" /> Engine Tag
               </Button>
               <Button size="sm" variant="outline" onClick={() => setShowPrintDialog(true)}>
-                <Printer className="w-3.5 h-3.5 mr-1" /> Print
+                <Printer className="w-3.5 h-3.5 mr-1" /> Print Build Sheet
               </Button>
+              <PrintBuildBalanceButton size="sm" serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
             </div>
           </div>
         </CardContent>
@@ -330,7 +324,6 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
                 invoice_number: editor.value("invoice_number")?.trim() || linkedInvoice?.invoice_number || "",
                 customer_name: customer ? `${customer.first_name} ${customer.last_name}`.trim() : build.customer_name,
               }}
-              internalBalanceLayout={build.balance_layout_json}
               platform={platform}
               specSheet={specSheet}
             />

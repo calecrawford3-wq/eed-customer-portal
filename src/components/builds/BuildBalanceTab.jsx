@@ -71,7 +71,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
   const [computed,setComputed]=useState(null);
   const [mode,setMode]=useState("baseline");
   const [error,setError]=useState("");
-  const printRef=useRef(null), customerPrintRef=useRef(null);
+  const printRef=useRef(null), customerPrintRef=useRef(null), savedShopPrintRef=useRef(null);
   const {logoUrl}=usePublicCompanyLogo();
   const printed=useMemo(()=>new Intl.DateTimeFormat("en-US",{month:"long",day:"numeric",year:"numeric"}).format(new Date()),[]);
   const ready=balanceWeightsReady(draft);
@@ -214,7 +214,8 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
         <Button type="button" size="sm" variant="outline" disabled={!customerPlan} onClick={()=>printDocument(customerPrintRef,true)}><Printer className="mr-2 h-4 w-4"/>Print customer report</Button>
       </div>
       <div className="min-w-[620px]"><BalancePrintSection serialized={layoutJson}/></div>
-      <p className="text-xs text-slate-600">Use the build sheet’s Print button for the saved cylinder map. It is not included in the customer-facing build sheet.</p>
+      {customerPlan&&<><Button type="button" size="sm" variant="outline" onClick={()=>printDocument(savedShopPrintRef)}><Printer className="mr-2 h-4 w-4"/>Print shop worksheet</Button><div hidden><div ref={savedShopPrintRef}><h1>Elite Engine Development · Engine Balance</h1><p>{[reportReference?.jobNumber,reportReference?.buildNumber,reportReference?.eedId,reportReference?.serial].filter(Boolean).join(" · ")}</p><BalancePrintSection serialized={layoutJson}/></div></div></>}
+      <p className="text-xs text-slate-600">Print the customer report separately from the build sheet. The shop worksheet contains the internal cylinder map and trim plan.</p>
     </section>}
     <p className="text-xs text-slate-600">Reciprocating = piston + pin + rings + locks + rod small end. Rotating = rod big end + bearing shells + separately weighed rod bolts (if applicable). Verify oil clearance on the final rod, bearing shells, and crank journal. Reweigh adjusted parts. This tool does not replace dynamic crank balancing.</p>
   </section>;
