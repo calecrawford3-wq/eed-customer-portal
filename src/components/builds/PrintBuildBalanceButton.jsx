@@ -17,6 +17,6 @@ export default function PrintBuildBalanceButton({serialized,reference,size="defa
       onClick={()=>{if(!printCustomerDocument(ref.current,"Elite Engine Development - Engine Balance Report",customerBalancePrintStyle))toast.error("Allow pop-ups to print the balance report.");}}>
       <Printer className="w-4 h-4 mr-2"/>Print Balance Report
     </Button>
-    {saved&&<div hidden><div ref={ref}><CustomerBalanceReport plan={saved.plan} logoUrl={logoUrl} reference={reference} printed={printed}/></div></div>}
+    {saved&&<div hidden><div ref={ref}><CustomerBalanceReport plan={saved.plan} data={saved.data} logoUrl={logoUrl} reference={reference} printed={printed}/></div></div>}
   </>;
 }

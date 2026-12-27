@@ -349,7 +349,7 @@ function BuildDetailEditor({ buildId }) {
             <Printer className="w-4 h-4 mr-2" />
             Print Build Sheet
           </Button>
-          <PrintBuildBalanceButton serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
+          <PrintBuildBalanceButton serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{customerName:linkedCustomer ? `${linkedCustomer.first_name} ${linkedCustomer.last_name}`.trim() : build.customer_name,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
           <Button
             variant="outline"
             className="text-red-600 border-red-300 hover:bg-red-50"
@@ -454,7 +454,7 @@ function BuildDetailEditor({ buildId }) {
           />
         </TabsContent>
 
-        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
+        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{customerName:linkedCustomer ? `${linkedCustomer.first_name} ${linkedCustomer.last_name}`.trim() : build.customer_name,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
         <TabsContent value="specs" className="mt-6">
           <BuildSpecsTab
             specSheet={specSheet}

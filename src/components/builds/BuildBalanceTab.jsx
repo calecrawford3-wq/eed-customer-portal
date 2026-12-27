@@ -207,7 +207,7 @@ export default function BuildBalanceTab({editor, confirmedLayout, reportReferenc
       <BalanceTable data={calculation.data} plan={plan} bench/>
       <p>Reweigh adjusted parts and verify fit and clearances. This worksheet does not replace dynamic crankshaft balancing.</p>
     </div></div>}
-    {customerPlan&&<div hidden><div ref={customerPrintRef}><CustomerBalanceReport plan={customerPlan} logoUrl={logoUrl} reference={unlinked?null:reportReference} printed={printed}/></div></div>}
+    {customerPlan&&<div hidden><div ref={customerPrintRef}><CustomerBalanceReport plan={customerPlan} data={unlinked?calculation?.data:saved?.data} logoUrl={logoUrl} reference={unlinked?null:reportReference} printed={printed}/></div></div>}
     {!unlinked&&saved&&<section className="rounded-lg border bg-slate-50 p-4 overflow-x-auto">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">{layoutJson===confirmedLayout?"Saved to this build":"Selected layout · save pending"}</p>

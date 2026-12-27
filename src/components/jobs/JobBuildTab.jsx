@@ -236,7 +236,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
               <Button size="sm" variant="outline" onClick={() => setShowPrintDialog(true)}>
                 <Printer className="w-3.5 h-3.5 mr-1" /> Print Build Sheet
               </Button>
-              <PrintBuildBalanceButton size="sm" serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
+              <PrintBuildBalanceButton size="sm" serialized={build.balance_layout_json} pending={editor.value("balance_layout_json")!==build.balance_layout_json} reference={{customerName:customer ? `${customer.first_name} ${customer.last_name}`.trim() : build.customer_name,jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/>
             </div>
           </div>
         </CardContent>
@@ -301,7 +301,7 @@ function JobBuildEditor({ job, build, platform, customer, customers, platforms, 
             priorBuild={priorBuild}
           />
         </TabsContent>
-        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
+        <TabsContent value="balance" className="mt-4"><BuildBalanceTab editor={editor} confirmedLayout={build.balance_layout_json} reportReference={{customerName:customer ? `${customer.first_name} ${customer.last_name}`.trim() : build.customer_name,jobNumber:job?.job_number,buildNumber:build.build_number,eedId:build.eed_id,serial:build.engine_serial_number,engine:[platform?.manufacturer,platform?.name].filter(Boolean).join(" ")}}/></TabsContent>
         <TabsContent value="specs" className="mt-4">
           <BuildSpecsTab specSheet={specSheet} getSpecTypeLabel={getSpecTypeLabel} />
         </TabsContent>
