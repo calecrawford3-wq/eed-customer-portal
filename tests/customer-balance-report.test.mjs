@@ -28,3 +28,62 @@ test('both build surfaces use the shared report; private shop data is not added 
  assert.match(widget,/Print shop worksheet/);assert.match(widget,/Print customer report/);
  assert.doesNotMatch(readFileSync(new URL('../src/pages/CustomerPortal.jsx',import.meta.url),'utf8'),/CustomerBalanceReport|balance_layout_json/);
 });
+
+const {calculateBuildBalance,readBalanceDraft,encodeBuildBalance,readSavedBuildBalance}=await import('../src/lib/engineBalanceLayout.js');
+const expanded=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const components=expanded.customerBalanceComponents;
+
+function measuredFixture() {
+ const d=readBalanceDraft(null);
+ d.recTarget='.50';d.rotTarget='.50';d.locked=false;
+ d.pistons.forEach((p,i)=>Object.assign(p,{mass:String(115+i),limit:'5',allowed:String(i+1)}));
+ d.pins.forEach((p,i)=>Object.assign(p,{mass:String(32+i/10),allowed:String(4-i)}));
+ d.rods.forEach((r,i)=>Object.assign(r,{big:String(176+i/10),total:String(240+i/10),allowed:String(4-i)}));
+ d.hardware.forEach((h,i)=>h.rings=String(9+i/10));
+ d.locks.forEach((l,i)=>Object.assign(l,{mass:String(.4+i/10),allowed:String(4-i)}));
+ d.bearings.forEach((b,i)=>Object.assign(b,{mass:String(18+i/10),allowed:String(4-i)}));
+ d.bolts.forEach((b,i)=>Object.assign(b,{mass:String(36+i/10),allowed:String(4-i)}));
+ return d;
+}
+test('component breakdown matches actual assigned cylinder totals, including separate bolts and calculated rod end',()=>{
+ const d=measuredFixture();
+ const {data,plan}=readSavedBuildBalance(encodeBuildBalance(d,'baseline'));
+ const rows=components(data,plan);
+ assert.ok(rows);
+ assert.equal(rows[0].barePiston,115000);
+ assert.equal(rows[0].pins,32300);
+ assert.equal(rows[0].smallEnd,64000);
+ assert.equal(rows[0].bigEnd,176300);
+ assert.equal(rows[0].rings,9000);
+ assert.equal(rows[0].locks,700);
+ assert.equal(rows[0].shells,18300);
+ assert.equal(rows[0].bolts,36300);
+ for(let i=0;i<4;i++){
+  const r=rows[i];
+  assert.equal(r.adjustedPiston+r.pins+r.rings+r.locks+r.smallEnd,plan.final[i]);
+  assert.equal(r.bigEnd+r.shells+r.bolts,plan.rot[i]);
+ }
+ const html=renderToStaticMarkup(createElement(Report,{data,plan,reference:{customerName:"Example Customer",serial:"AB123"}}));
+ for(const label of ['Example Customer','Matching summary','Within target','Above target','Piston','Wrist pin','Ring pack','Pin locks / buttons','Rod small end (calculated)','Bearing shell pair','Rod bolt set','Difference from lightest','Opposing-cylinder pair difference'])assert.ok(html.includes(label),label);
+});
+test('planned masses explicitly labeled and bolt-installed report never double counts bolts',()=>{
+ const d=measuredFixture();d.rodBoltsIncluded=true;d.rods.forEach(r=>r.total=String(Number(r.total)+36));
+ const {data,plan}=readSavedBuildBalance(encodeBuildBalance(d,'planned'));
+ assert.ok(plan.delta.some(n=>n>0));const rows=components(data,plan);assert.ok(rows);
+ for(let i=0;i<4;i++){
+  assert.equal(rows[i].adjustedPiston,rows[i].barePiston-plan.delta[i]);
+  assert.equal(rows[i].bolts,null);
+  assert.equal(rows[i].bigEnd+rows[i].shells,plan.rot[i]);
+ }
+ const html=renderToStaticMarkup(createElement(Report,{data,plan}));
+ assert.match(html,/Piston \(recorded\)/);assert.match(html,/Piston \(projected\)/);assert.match(html,/not post-adjustment measurements/);
+ assert.match(html,/included in the measured rod weights/);assert.doesNotMatch(html,/>Rod bolt set</);
+});
+test('legacy hardware follows the actual saved assignment, not a v5 assumption',()=>{
+ const d=measuredFixture();
+ d.v=3;d.pairedPistonParts=false;d.hardware.forEach((h,i)=>h.locks=(.1*(i+1)).toFixed(1));d.rods.forEach(r=>r.small='64');
+ const {data,plan}=readSavedBuildBalance(encodeBuildBalance(d,'baseline'));
+ const rows=components(data,plan);
+ assert.ok(rows);assert.equal(rows[0].rings,9000);assert.equal(rows[0].locks,100);assert.equal(rows[0].shells,18000);
+ assert.equal(rows[0].bolts,null);
+});
