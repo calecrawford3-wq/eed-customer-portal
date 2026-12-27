@@ -5,7 +5,7 @@ export const customerBalancePrintStyle = `
 @page { size: letter portrait; margin: .45in; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; font: 10pt Arial, sans-serif; color: #191919; background: white; }
-.report { max-width: 7.6in; margin: 0 auto; padding: 8pt; }
+.report { max-width: 7.6in; margin: 0 auto; padding: 4pt 8pt; }
 .report-head { padding: 0 0 10pt; border-bottom: 3px solid #d91018; }
 .report-logo { display: block; max-width: 150pt; max-height: 38pt; object-fit: contain; object-position: left center; margin-bottom: 6pt; }
 .brand { margin: 0 0 3pt; font-weight: bold; color: #a31318; letter-spacing: .08em; text-transform: uppercase; font-size: 8.5pt; }
@@ -16,7 +16,7 @@ p { margin: 0; line-height: 1.35; }
 .report-meta dt { color: #454545; font-size: 8pt; }
 .report-meta dd { margin: 1pt 0 0; font-weight: bold; overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; margin-top: 4pt; font-variant-numeric: tabular-nums; font-size: 9pt; }
-td, th { border-bottom: 1px solid #d6d9de; padding: 4pt 5pt; text-align: right; }
+td, th { border-bottom: 1px solid #d6d9de; padding: 3pt 5pt; text-align: right; }
 th:first-child { text-align: left; }
 thead th, tfoot th, tfoot td { font-weight: bold; }
 thead { background: #eef0f3; }
@@ -30,7 +30,7 @@ tfoot th, tfoot td { border-top: 1.5px solid #343434; }
 .missed { color: #a31318; }
 .note { margin-top: 6pt; font-size: 8.5pt; color: #393939; }
 .callout { padding: 5pt 7pt; border-left: 3px solid #a31318; background: #f7f7f7; margin-top: 6pt; font-size: 9pt; }
-footer { border-top: 1px solid #bcbcbc; padding-top: 6pt; margin-top: 10pt; color: #454545; font-size: 8pt; }
+footer { border-top: 1px solid #bcbcbc; padding-top: 6pt; margin-top: 7pt; color: #454545; font-size: 8pt; }
 tr, header, footer, .summary { break-inside: avoid; }
 thead { display: table-header-group; }
 `;
