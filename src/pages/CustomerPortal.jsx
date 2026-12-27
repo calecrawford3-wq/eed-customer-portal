@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import PrintableBuildSheet from "@/components/PrintableBuildSheet";
+import {flushSync} from "react-dom";
+import {printCustomerDocument} from "@/lib/printCustomerDocument";
 import PrintableInvoice from "@/components/PrintableInvoice";
 import BuildProgressModal from "@/components/portal/BuildProgressModal";
 import PrintableBuildBook from "@/components/builds/PrintableBuildBook";
@@ -107,6 +109,7 @@ export default function CustomerPortal() {
   const [refreshBuild, setRefreshBuild] = useState(null);
   const [refreshMessage, setRefreshMessage] = useState("");
   const [printBuild, setPrintBuild] = useState(null);
+  const buildPrintRef = useRef(null);
   const [detailInvoice, setDetailInvoice] = useState(null);
   const [printInvoice, setPrintInvoice] = useState(false);
   const [progressBuild, setProgressBuild] = useState(null);
@@ -235,8 +238,9 @@ export default function CustomerPortal() {
   };
 
   const handlePrintBuildSheet = (build) => {
-    setPrintBuild(build);
-    setTimeout(() => window.print(), 300);
+    flushSync(()=>setPrintBuild(build));
+    if(!printCustomerDocument(buildPrintRef.current,"Elite Engine Development - Engine Build Sheet"))toast.error("Allow pop-ups to print the build sheet.");
+    setPrintBuild(null);
   };
 
   // Tax year summary
@@ -387,7 +391,7 @@ export default function CustomerPortal() {
     <div className="min-h-screen bg-slate-50">
       {/* Print-only build sheet */}
       {printBuild && (
-        <div className="hidden print:block">
+        <div hidden><div ref={buildPrintRef}>
           <PrintableBuildSheet
             build={{
               ...printBuild,
@@ -396,7 +400,7 @@ export default function CustomerPortal() {
             platform={platforms.find(p => p.id === printBuild.platform_id)}
             specSheet={specSheets.find(s => s.id === printBuild.spec_sheet_id)}
           />
-        </div>
+        </div></div>
       )}
 
       {/* Print-only invoice */}
