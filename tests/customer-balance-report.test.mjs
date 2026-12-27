@@ -40,9 +40,9 @@ function measuredFixture() {
  d.pins.forEach((p,i)=>Object.assign(p,{mass:String(32+i/10),allowed:String(4-i)}));
  d.rods.forEach((r,i)=>Object.assign(r,{big:String(176+i/10),total:String(240+i/10),allowed:String(4-i)}));
  d.hardware.forEach((h,i)=>h.rings=String(9+i/10));
- d.locks.forEach((l,i)=>Object.assign(l,{mass:String(.4+i/10),allowed:String(4-i)}));
+ d.locks.forEach((l,i)=>Object.assign(l,{mass:(.4+i/10).toFixed(1),allowed:String(4-i)}));
  d.bearings.forEach((b,i)=>Object.assign(b,{mass:String(18+i/10),allowed:String(4-i)}));
- d.bolts.forEach((b,i)=>Object.assign(b,{mass:String(36+i/10),allowed:String(4-i)}));
+ d.bolts.forEach((b,i)=>Object.assign(b,{mass:String(36+i/10),allowed:String(i+1)}));
  return d;
 }
 test('component breakdown matches actual assigned cylinder totals, including separate bolts and calculated rod end',()=>{
@@ -57,7 +57,7 @@ test('component breakdown matches actual assigned cylinder totals, including sep
  assert.equal(rows[0].rings,9000);
  assert.equal(rows[0].locks,700);
  assert.equal(rows[0].shells,18300);
- assert.equal(rows[0].bolts,36300);
+ assert.equal(rows[0].bolts,36000);
  for(let i=0;i<4;i++){
   const r=rows[i];
   assert.equal(r.adjustedPiston+r.pins+r.rings+r.locks+r.smallEnd,plan.final[i]);
