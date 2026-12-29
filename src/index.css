@@ -133,9 +133,14 @@
     min-height: 0;
     flex: 1 1 0%;
   }
+  [data-elite-page-scroll].elite-inbox-scroll > nav { flex: none; }
   @media (max-width: 767px) {
     [data-elite-page-scroll].elite-mobile-nav-space {
       padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    }
+    /* Reserve room for the raised Create control as well as the bottom bar. */
+    [data-elite-page-scroll].elite-inbox-scroll.elite-mobile-nav-space {
+      padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
     }
   }
 

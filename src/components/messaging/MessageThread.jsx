@@ -66,7 +66,7 @@ export default function MessageThread({
   let lastDay = "";
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-1">
+    <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 space-y-1">
       {allMessages.map((message) => {
         const dayLabel = formatDayLabel(message.sent_at);
         const showDay = dayLabel !== lastDay;

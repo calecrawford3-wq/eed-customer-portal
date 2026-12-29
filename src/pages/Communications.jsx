@@ -22,8 +22,8 @@ export default function Communications() {
   };
 
   return (
-    <div>
-      <div className="border-b border-slate-200 bg-white sticky top-14 md:top-12 z-10 print:hidden">
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div className="border-b border-slate-200 bg-white shrink-0 print:hidden">
         <div className="px-4 md:px-8 flex gap-1">
           <button
             onClick={() => setTab("messages")}
@@ -45,7 +45,7 @@ export default function Communications() {
           </button>
         </div>
       </div>
-      {tab === "messages" ? <Messaging /> : <Emails />}
+      {tab === "messages" ? <Messaging /> : <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain"><Emails /></div>}
     </div>
   );
 }

@@ -37,6 +37,7 @@ export default function Layout({children,currentPageName,staffMode=false,staffAl
  usePushNotifications();
  const isHome=currentPageName==='Dashboard';
  const isFullScreen=currentPageName==='BuildWorkflow'||currentPageName==='MachiningStation'||currentPageName==='ShopManuals';
+ const isInbox=currentPageName==='Communications'||currentPageName==='Messaging';
  const canUse=page=>!staffMode||staffAllowedPages.includes(page);
  return <div className="elite-app-shell fixed inset-0 flex flex-col overflow-hidden print:static print:overflow-visible" style={{backgroundColor:'#000000'}}>
    {!staffMode&&<GlobalBarcodeListener/>}
@@ -61,9 +62,9 @@ export default function Layout({children,currentPageName,staffMode=false,staffAl
       </div>
     </div>
    </header>
-   <div ref={pageScroller} data-elite-page-scroll className={'flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50 '+(!staffMode&&!isFullScreen?'elite-mobile-nav-space':'')} style={{WebkitOverflowScrolling:'touch'}}>
+   <div ref={pageScroller} data-elite-page-scroll className={(isInbox?'flex-1 min-h-0 flex flex-col overflow-hidden elite-inbox-scroll':'flex-1 min-h-0 overflow-y-auto overscroll-contain')+' bg-slate-50 '+(!staffMode&&!isFullScreen?'elite-mobile-nav-space':'')} style={{WebkitOverflowScrolling:'touch'}}>
     {!isHome&&!isFullScreen&&<AppSectionNav page={currentPageName} allowedPages={staffMode?staffAllowedPages:null}/>}
-    <main className="mx-auto max-w-screen-2xl min-w-0 min-h-full">{children}</main>
+    <main className={'mx-auto max-w-screen-2xl min-w-0 w-full '+(isInbox?'flex flex-col flex-1 min-h-0 overflow-hidden':'min-h-full')}>{children}</main>
    </div>
    {!staffMode&&!isFullScreen&&<MobileBottomNav/>}
    {debugLayout&&<div style={{position:'absolute',bottom:0,left:0,right:0,zIndex:99999,background:'#111827',color:'white',fontSize:12,padding:'8px 12px',fontFamily:'monospace',pointerEvents:'none'}}>{JSON.stringify(layoutMetrics)}</div>}

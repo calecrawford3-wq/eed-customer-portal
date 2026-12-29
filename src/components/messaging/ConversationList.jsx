@@ -1,7 +1,6 @@
 import React from "react";
 import { MessageSquare, Search, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import {
   resolveConversationParty,
@@ -22,7 +21,8 @@ export default function ConversationList({
   isLoading,
 }) {
   return (
-    <div className="p-3 border-b border-slate-100">
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div className="shrink-0 p-3 border-b border-slate-100">
       <div className="relative">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <Input
@@ -32,8 +32,9 @@ export default function ConversationList({
           className="pl-8"
         />
       </div>
+      </div>
 
-      <ScrollArea className="flex-1">
+      <div data-inbox-conversation-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain" style={{ WebkitOverflowScrolling: "touch" }}>
         {isLoading ? (
           <div className="p-4 text-sm text-slate-400">Loading messages...</div>
         ) : conversations.length === 0 ? (
@@ -91,7 +92,7 @@ export default function ConversationList({
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-slate-500 truncate">
+                      <span className="text-xs text-slate-500 truncate min-w-0 flex-1">
                         {lastMessage?.direction === "outbound" && "You: "}
                         {getConversationPreview(lastMessage)}
                       </span>
@@ -113,7 +114,7 @@ export default function ConversationList({
             })}
           </div>
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }

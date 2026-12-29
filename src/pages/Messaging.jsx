@@ -40,7 +40,7 @@ export default function Messaging() {
 
 function RestrictedMessaging() {
   const [calls,setCalls]=useState(()=>new URLSearchParams(window.location.search).has("callId"));
-  return <section className="p-4 md:p-6 space-y-3">
+  return <section className="p-4 md:p-6 flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
     {!calls && <div><h2 className="font-semibold">Text inbox is private</h2><p className="text-slate-600">Cale can grant access in Communications settings.</p></div>}
     <Button type="button" variant="outline" onClick={()=>setCalls(!calls)}>{calls?"Back to messages":"View call history"}</Button>
     {calls && <CallsView />}
@@ -373,9 +373,9 @@ function MessagingInbox({canSend,canDelete}) {
     : null;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-screen bg-slate-50">
+    <div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-slate-50">
       {/* Top bar */}
-      <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between flex-shrink-0">
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-4 py-3 flex flex-wrap gap-2 items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <MessageSquare className="w-5 h-5 text-[#e20404]" />
@@ -438,7 +438,7 @@ function MessagingInbox({canSend,canDelete}) {
           {/* Conversation list sidebar */}
           <div
             className={cn(
-              "w-full sm:w-80 border-r border-slate-200 bg-white flex flex-col",
+              "w-full sm:w-80 sm:shrink-0 min-w-0 min-h-0 border-r border-slate-200 bg-white flex flex-col",
               selectedPhone ? "hidden sm:flex" : "flex"
             )}
           >
@@ -456,7 +456,7 @@ function MessagingInbox({canSend,canDelete}) {
 
           {/* Selected conversation */}
           {selectedPhone && selectedConversation ? (
-            <div className="flex-1 flex flex-col min-w-0 bg-slate-50">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-slate-50">
               <ConversationHeader
                 party={selectedParty}
                 selectedPhone={selectedPhone}

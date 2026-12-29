@@ -607,7 +607,7 @@ export default function Emails() {
           </div>
 
           {searching && <div className="text-xs text-slate-400 mb-1">Searching across all mail…</div>}
-          <div className="border rounded-lg bg-white max-h-[62vh] overflow-y-auto min-w-0">
+          <div className="border rounded-lg bg-white lg:max-h-[62vh] lg:overflow-y-auto min-w-0">
             {isLoading ? (
               <div className="p-4 space-y-3">
                 {Array.from({length: 5}).map((_,i) => (
@@ -695,7 +695,7 @@ export default function Emails() {
         </div>
 
         {/* Thread / detail — full-screen on mobile when a thread is selected */}
-        <div className={`${selectedThread ? "block" : "hidden lg:block"} lg:col-span-7 xl:col-span-8 border rounded-lg bg-white max-h-[70vh] overflow-y-auto min-w-0`}>
+        <div className={`${selectedThread ? "block" : "hidden lg:block"} lg:col-span-7 xl:col-span-8 border rounded-lg bg-white lg:max-h-[70vh] lg:overflow-y-auto min-w-0`}>
           {!selectedThread ? (
             <div className="p-12 text-center text-slate-400 text-sm">Select a thread to read its messages.</div>
           ) : (
