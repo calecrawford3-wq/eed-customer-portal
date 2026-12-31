@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 
 function setup(name) {
-  const s = { env: {}, user: { role: 'admin' }, writes: [], notifications: 0, failDedup: false,
+  const s = { env: {}, user: { role: 'admin' }, writes: [], notifications: 0, pushes: [], failDedup: false,
     po: { id: 'p1', po_number: '<PO-1>', status: 'sent', updated_date: 'revision1', supplier_access_token: 'random-token', supplier_token_expires_at: new Date(Date.now() + 86400000).toISOString() }, messages: [] };
   const entities = {
     PurchaseOrder: { filter: async q => q.id === s.po.id ? [structuredClone(s.po)] : [], update: async (_, data) => Object.assign(s.po, data),
@@ -15,7 +15,7 @@ function setup(name) {
   const sdk = { auth: { me: async () => s.user }, asServiceRole: { entities, functions: { invoke: async () => { s.notifications++; } } } };
   let handler;
   const source = ts.transpile(readFileSync(`base44/functions/${name}/entry.ts`, 'utf8'), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 });
-  new Function('require', 'exports', 'Deno', source)(n => n.startsWith('npm:') ? { createClientFromRequest: () => sdk } : n.includes('resolveCaller') ? { resolveCaller: async () => ({}) } : { sendPushToAllSubscriptions: async () => {} }, {}, { env: { get: key => s.env[key] }, serve: fn => { handler = fn; } });
+  new Function('require', 'exports', 'Deno', source)(n => n.startsWith('npm:') ? { createClientFromRequest: () => sdk } : n.includes('resolveCaller') ? { resolveCaller: async () => ({customer_name:'Test Racer'}) } : n.includes('smsInboxAccess') ? {SMS_OWNER_ID:'owner'} : { sendPushToAllSubscriptions: async (_, payload) => { s.pushes.push(payload); } }, {}, { env: { get: key => s.env[key] }, serve: fn => { handler = fn; } });
   return { s, call: (query, method = 'GET') => handler(new Request(`https://portal.test/functions/${name}${method === 'GET' ? '?' + new URLSearchParams(query) : ''}`, method === 'GET' ? {} : { method, body: new URLSearchParams(query) })) };
 }
 const link = { po_id: 'p1', token: 'random-token' };
@@ -55,10 +55,12 @@ test('phone dedicated secret supersedes API password; GET success and retries re
   assert.equal((await call(q)).status, 403); assert.equal(s.writes.length, 0);
   q.api_key = 'dedicated'; assert.equal(await (await call(q)).text(), 'ok');
   assert.equal(await (await call(q)).text(), 'ok'); assert.equal(s.writes.length, 1);
+  assert.equal(s.pushes.length, 1);
+  assert.deepEqual(s.pushes[0], {title:'New SMS from Test Racer', body:'private-text', url:'/Messaging?phone=15551234567', recipientUserId:'owner', urgent:true});
 });
 test('phone preserves legacy credentials and photo-only MMS; failed dedup does not write', async () => {
   const { s, call } = setup('receiveVoipSms'); s.env.VOIP_MS_API_PASSWORD = 'legacy';
   const q = { API_KEY: 'legacy', from: '5551234567', media: 'https://example.test/photo.jpg', id: 'm1' };
   s.failDedup = true; assert.equal((await call(q)).status, 503); assert.equal(s.writes.length, 0);
-  s.failDedup = false; assert.equal(await (await call(q)).text(), 'ok'); assert.equal(s.messages[0].channel, 'mms');
+  s.failDedup = false; assert.equal(await (await call(q)).text(), 'ok'); assert.equal(s.messages[0].channel, 'mms'); assert.equal(s.pushes[0].body,'Sent a photo');
 });
