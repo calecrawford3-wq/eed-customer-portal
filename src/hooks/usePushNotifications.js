@@ -25,78 +25,115 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-export default function usePushNotifications() {
-  const [permission, setPermission] = useState(
-    typeof Notification !== "undefined" ? Notification.permission : "default"
-  );
-  const [subscribed, setSubscribed] = useState(false);
+// On iPhone, Web Push works only in the installed Home Screen web app.
+function unsupportedMessage() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios && !window.matchMedia("(display-mode: standalone)").matches && !navigator.standalone) {
+    return "Open EED in Safari, tap Share > Add to Home Screen, and open the EED icon to enable alerts.";
+  }
+  return "Push notifications are unavailable on this device or browser.";
+}
 
-  // Register the service worker
-  const registerSW = useCallback(async () => {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+function currentPermission() {
+  return typeof Notification !== "undefined" ? Notification.permission : "unsupported";
+}
+
+// Layout and Inbox can mount together; share concurrent subscription registration.
+let registrationInFlight;
+async function syncDevice() {
+  if (registrationInFlight) return registrationInFlight;
+  registrationInFlight = (async () => {
+    if (currentPermission() !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      throw new Error(unsupportedMessage());
+    }
+    await navigator.serviceWorker.register(SW_PATH, { scope: "/", updateViaCache: "none" });
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    }
+    const {data} = await base44.functions.invoke("subscribeToPush", {
+      endpoint: sub.endpoint,
+      p256dh: arrayBufferToBase64(sub.getKey("p256dh")),
+      auth: arrayBufferToBase64(sub.getKey("auth")),
+      user_agent: navigator.userAgent,
+    });
+    if (!data?.success) throw new Error("Your notification subscription could not be saved. Try again.");
+    return sub;
+  })();
+  try { return await registrationInFlight; }
+  finally { registrationInFlight = undefined; }
+}
+
+export default function usePushNotifications() {
+  const [permission, setPermission] = useState(currentPermission);
+  const [subscribed, setSubscribed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const sync = useCallback(async () => {
+    setPermission(currentPermission());
+    if (currentPermission() !== "granted") { setSubscribed(false); return null; }
     try {
-      const reg = await navigator.serviceWorker.register(SW_PATH, { scope: "/" });
-      await navigator.serviceWorker.ready;
-      return reg;
-    } catch (err) {
-      console.error("SW registration failed:", err);
+      const sub = await syncDevice();
+      setSubscribed(true);
+      return sub;
+    } catch (_) {
+      setSubscribed(false);
       return null;
     }
   }, []);
 
-  // Subscribe to push and send subscription to backend
-  const subscribe = useCallback(async (reg) => {
-    try {
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-        });
-      }
-      setSubscribed(true);
-
-      await base44.functions.invoke("subscribeToPush", {
-        endpoint: sub.endpoint,
-        p256dh: arrayBufferToBase64(sub.getKey("p256dh")),
-        auth: arrayBufferToBase64(sub.getKey("auth")),
-        user_agent: navigator.userAgent,
-      });
-    } catch (err) {
-      console.error("Push subscription failed:", err);
-      setSubscribed(false);
-    }
-  }, []);
-
-  // On mount: register SW and subscribe if permission already granted
   useEffect(() => {
-    if (typeof Notification === "undefined") return;
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if ("serviceWorker" in navigator && "PushManager" in window && currentPermission() !== "unsupported") {
+      // Install the worker even before permission, and refresh the server record on reopen.
+      if (currentPermission() === "granted") void sync();
+      else navigator.serviceWorker.register(SW_PATH, {scope:"/", updateViaCache:"none"}).catch(() => {});
+    }
+    const onVisible = () => { if (!document.hidden) void sync(); };
+    const onWorkerMessage = event => { if (event.data?.type === "ELITE_PUSH_REFRESH") void sync(); };
+    document.addEventListener("visibilitychange", onVisible);
+    navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
+    };
+  }, [sync]);
 
-    (async () => {
-      if (Notification.permission === "granted") {
-        const reg = await registerSW();
-        if (reg) await subscribe(reg);
-      } else {
-        // Still register the SW so it's ready when the user enables notifications
-        await registerSW();
-      }
-    })();
-  }, [registerSW, subscribe]);
+  const enable = useCallback(async () => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || currentPermission() === "unsupported") {
+      throw new Error(unsupportedMessage());
+    }
+    let result = currentPermission();
+    if (result === "default") result = await Notification.requestPermission();
+    setPermission(result);
+    if (result !== "granted") {
+      throw new Error("Notifications are blocked. In iPhone Settings > Notifications > EED, turn on Allow Notifications.");
+    }
+    const sub = await sync();
+    if (!sub) throw new Error("Could not register this device for alerts. Reopen the EED app and try again.");
+    return sub;
+  }, [sync]);
 
   const requestPermission = useCallback(async () => {
-    if (typeof Notification === "undefined") return;
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      alert("Push notifications are not supported in this browser.");
-      return;
-    }
-    const result = await Notification.requestPermission();
-    setPermission(result);
-    if (result === "granted") {
-      const reg = await registerSW();
-      if (reg) await subscribe(reg);
-    }
-  }, [registerSW, subscribe]);
+    setBusy(true);
+    try { await enable(); return true; }
+    finally { setBusy(false); }
+  }, [enable]);
 
-  return { permission, subscribed, requestPermission };
+  const sendTest = useCallback(async () => {
+    setBusy(true);
+    try {
+      const sub = await enable();
+      const {data} = await base44.functions.invoke("sendPushNotification", {endpoint: sub.endpoint});
+      if (!data?.configured) throw new Error("Portal push configuration is unavailable.");
+      if (!data?.sent) throw new Error("The push service did not accept the test. Reopen EED and try again.");
+      return true;
+    } finally { setBusy(false); }
+  }, [enable]);
+
+  return { permission, subscribed, busy, requestPermission, sendTest };
 }

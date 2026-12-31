@@ -73,7 +73,7 @@ function MessagingInbox({canSend,canDelete}) {
 
   const [tab, setTab] = useState("messages");
 
-  const { permission, requestPermission } = usePushNotifications();
+  const { permission, subscribed, busy: alertsBusy, sendTest } = usePushNotifications();
   const { pendingMessages, sendMessage, retrySend } = useMessaging();
 
   // Handle URL params (?phone=, ?compose=, ?callId=)
@@ -406,13 +406,21 @@ function MessagingInbox({canSend,canDelete}) {
         <div className="flex items-center gap-2">
           {tab === "messages" && (
             <>
-              {permission !== "granted" && (
-                <Button variant="ghost" size="sm" onClick={requestPermission} title="Enable push notifications">
-                  <BellOff className="w-4 h-4" />
-                  <span className="hidden sm:inline ml-1">Enable Alerts</span>
+              {canDelete && (
+                <Button variant="ghost" size="sm" disabled={alertsBusy} aria-label="Enable or test text message alerts"
+                  title="Enable or test text message alerts"
+                  onClick={async () => {
+                    try {
+                      await sendTest();
+                      toast.success("Test alert accepted. Check your phone's notification banner.");
+                    } catch (error) {
+                      toast.error(error?.message || "Could not enable alerts. Try again.");
+                    }
+                  }}>
+                  {subscribed && permission === "granted" ? <Bell className="w-4 h-4 text-[#e20404]" /> : <BellOff className="w-4 h-4" />}
+                  <span className="ml-1 whitespace-nowrap">{alertsBusy ? "Testing…" : subscribed && permission === "granted" ? "Test alerts" : "Enable alerts"}</span>
                 </Button>
               )}
-              {permission === "granted" && <Bell className="w-4 h-4 text-[#e20404]" />}
               {canSend && <Button variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
                 <PenSquare className="w-4 h-4 mr-1" />
                 <span className="hidden sm:inline">New</span>
