@@ -19,11 +19,9 @@ self.addEventListener('push', (event) => {
   const options = {
     body: data.body,
     icon: 'https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/698c030b5d990c423f12b5d8/a0d24b852_EliteEDNoBG1.png',
-    tag: data.phone ? 'msg-' + data.phone : 'message',
     data: { phone: data.phone || '', url: data.url || '/Messaging' },
     requireInteraction: false,
     vibrate: [200, 100, 200],
-    renotify: !!data.phone,
   };
 
   event.waitUntil(
@@ -36,18 +34,22 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
   const phone = data.phone || '';
   const base = data.url || '/Messaging';
-  const targetUrl = phone ? base + '?phone=' + encodeURIComponent(phone) : base;
+  let target;
+  try {
+    target = new URL(base, self.location.origin);
+    if (target.origin !== self.location.origin) target = new URL('/Messaging', self.location.origin);
+    if (phone && !target.searchParams.has('phone')) target.searchParams.set('phone', phone);
+  } catch (_) { target = new URL('/Messaging', self.location.origin); }
+  const targetUrl = target.href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
         if ('focus' in client) {
-          client.focus();
-          if ('navigate' in client) {
-            client.navigate(targetUrl);
-          }
-          return;
+          return Promise.resolve('navigate' in client ? client.navigate(targetUrl) : client)
+            .then((updated) => updated ? updated.focus() : self.clients.openWindow(targetUrl))
+            .catch(() => self.clients.openWindow(targetUrl));
         }
       }
       if (self.clients.openWindow) {
@@ -58,26 +60,6 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 self.addEventListener('pushsubscriptionchange', (event) => {
-  // The push service changed the endpoint — re-subscribe and notify the server
-  event.waitUntil(
-    self.registration.pushManager.subscribe({ userVisibleOnly: true }).then(function (newSub) {
-      // Post the new subscription to the backend via fetch
-      return fetch('/base44/functions/subscribeToPush', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          endpoint: newSub.endpoint,
-          p256dh: b64(newSub.getKey('p256dh')),
-          auth: b64(newSub.getKey('auth')),
-        }),
-      });
-    })
-  );
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then(clients => clients.forEach(client => client.postMessage({ type: 'ELITE_PUSH_REFRESH' }))));
 });
-
-function b64(buffer) {
-  var bytes = new Uint8Array(buffer);
-  var binary = '';
-  for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
-}

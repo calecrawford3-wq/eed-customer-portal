@@ -3,34 +3,26 @@ import { sendPushToAllSubscriptions } from '../../shared/sendPush.ts';
 
 Deno.serve(async (req) => {
   try {
+    if (req.method !== 'POST') return Response.json({error:'Method not allowed'}, {status:405});
     const base44 = createClientFromRequest(req);
-
-    // Require admin auth for direct frontend calls
-    const isAuthenticated = await base44.auth.isAuthenticated();
-    if (!isAuthenticated) {
-      return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    const user = await base44.auth.me().catch(() => null);
+    if (!user) return Response.json({error:'Unauthorized'}, {status:401});
+    if (user.role !== 'admin') return Response.json({error:'Forbidden'}, {status:403});
+    const {endpoint} = await req.json().catch(() => ({}));
+    if (typeof endpoint !== 'string' || !endpoint.startsWith('https://') || endpoint.length > 4096) {
+      return Response.json({error:'Current device subscription required'}, {status:400});
     }
-    const user = await base44.auth.me();
-    if (user && user.role !== 'admin') {
-      return Response.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
-    const body = await req.json().catch(() => ({}));
-    const { title, body: messageBody, phone, url } = body;
-
-    if (!title || !messageBody) {
-      return Response.json({ error: 'Missing title or body' }, { status: 400 });
-    }
-
     const result = await sendPushToAllSubscriptions(base44, {
-      title,
-      body: messageBody,
-      url: url || '/Messaging',
+      title: 'Elite message alert test',
+      body: 'Message previews are ready. Tap to open the shop inbox.',
+      url: '/Messaging',
+      recipientUserId: user.id,
+      recipientEndpoint: endpoint,
+      urgent: true,
     });
-
-    return Response.json({ success: true, ...result });
-  } catch (error) {
-    console.error('sendPushNotification error:', error?.message || error);
-    return Response.json({ error: error?.message || 'Internal error' }, { status: 500 });
+    return Response.json({success: result.sent > 0, ...result});
+  } catch (_) {
+    console.error('Push test failed');
+    return Response.json({error:'Could not send test notification'}, {status:500});
   }
 });

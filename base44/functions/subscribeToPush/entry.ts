@@ -19,6 +19,8 @@ Deno.serve(async (req) => {
       // Update user_id in case it's a different user on the same device
       await base44.asServiceRole.entities.PushSubscription.update(existing[0].id, {
         user_id: user.id,
+        p256dh_key: p256dh,
+        auth_key: auth,
         user_agent: user_agent || existing[0].user_agent,
       });
       return Response.json({ success: true, updated: true });

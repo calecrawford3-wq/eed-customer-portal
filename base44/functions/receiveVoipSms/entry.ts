@@ -297,10 +297,11 @@ Deno.serve(async (req) => {
 
       // Push notification — mobile
       await sendPushToAllSubscriptions(base44, {
-        title: isMms ? "New shop MMS" : "New shop SMS",
-        body: "Open your Elite text inbox to read it.",
-        url: "/Messaging",
+        title: pushTitle,
+        body: pushBody,
+        url: deepLink,
         recipientUserId: SMS_OWNER_ID,
+        urgent: true,
       });
     } catch (pushError) {
       console.error('Push notification failed');
